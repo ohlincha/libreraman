@@ -53,29 +53,25 @@ SnrDialog::SnrDialog(Controller* ctl, MeasurePage* page, QWidget* parent)
     resize(520, 360);
     auto* v = new QVBoxLayout(this);
     auto* intro = new QLabel(QStringLiteral(
-        "Short frames are added up until the chosen band reaches the target signal-to-noise ratio, the time limit "
-        "runs out, or the sample starts changing under the laser. Useful for weak or heat-sensitive samples. "
-        "Sample name, folder, background and laser come from the Measure page."));
+        "Short frames are added up until the band reaches the target signal-to-noise ratio, the time limit runs "
+        "out, or the sample changes under the laser. Sample name, folder, background and laser: as on the Measure "
+        "page."));
     intro->setWordWrap(true);
     v->addWidget(intro);
     auto* f = new QFormLayout;
     m_target = doubleBox(0, 2, 100000, 100);
     m_target->setToolTip(QStringLiteral("<p>Band height above the background divided by the noise. ~10: band clearly "
-                                        "visible; 50–100: positions and ratios reliable; S/N grows with the square "
-                                        "root of the number of frames.</p>"));
+                                        "visible; 50–100: positions and ratios reliable.</p>"));
     m_band = doubleBox(0, 0, 4000, 0, QStringLiteral(" cm⁻¹"));
     m_band->setSpecialValueText(QStringLiteral("strongest"));
     m_band->setToolTip(QStringLiteral("The band whose S/N counts: the strongest (0), or the one at this shift (±15 cm⁻¹)"));
     m_exposure = doubleBox(2, 0.01, 600, page ? page->exposureBox()->value() : 1.0, QStringLiteral(" s"));
-    m_exposure->setToolTip(QStringLiteral("<p>Exposure of each frame. Short frames on dark samples: less heating per "
-                                          "frame, and the damage check sees a change early.</p>"));
+    m_exposure->setToolTip(QStringLiteral("Exposure of each frame"));
     m_minutes = doubleBox(1, 0.1, 600, 10, QStringLiteral(" min"));
     m_minutes->setToolTip(QStringLiteral("Stop after this time even if the target is not reached (laser-on time)"));
     m_stopOnDamage = new QCheckBox(QStringLiteral("stop if the sample changes under the laser"));
     m_stopOnDamage->setChecked(true);
-    m_stopOnDamage->setToolTip(QStringLiteral("<p>The first and the last third of the frames are compared (band "
-                                              "positions, band heights, background). The spectrum so far is saved "
-                                              "either way, marked in its file.</p>"));
+    m_stopOnDamage->setToolTip(QStringLiteral("The spectrum so far is saved and marked in its file"));
     f->addRow(QStringLiteral("Target S/N"), m_target);
     f->addRow(QStringLiteral("Band"), m_band);
     f->addRow(QStringLiteral("Frame exposure"), m_exposure);
@@ -169,9 +165,8 @@ RepeatDialog::RepeatDialog(Controller* ctl, MeasurePage* page, QWidget* parent)
     resize(900, 680);
     auto* v = new QVBoxLayout(this);
     auto* intro = new QLabel(QStringLiteral(
-        "A powder is not the same everywhere, and the laser sees one spot. Measure the vial several times, shaking "
-        "or rotating it in between; you get each spectrum, their mean and spread, and the band results as mean ± sd. "
-        "Each measurement uses the Measure page's settings (exposure, scans, sample name, folder)."));
+        "Measure the vial several times, shaking or rotating it in between: each spectrum, their mean and spread, "
+        "and the band results as mean ± sd. Settings as on the Measure page (exposure, scans, sample name, folder)."));
     intro->setWordWrap(true);
     v->addWidget(intro);
     auto* row = new QHBoxLayout;
@@ -216,10 +211,8 @@ RepeatDialog::RepeatDialog(Controller* ctl, MeasurePage* page, QWidget* parent)
     m_table->horizontalHeader()->setStretchLastSection(true);
     m_table->verticalHeader()->setVisible(false);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_table->setToolTip(QStringLiteral("<p>Untick a spectrum to leave it out of the mean and the band results (e.g. a "
-                                       "burnt spot). <i>Shape distance</i>: difference from the median spectrum after "
-                                       "scaling each to the same total, 0.1 = 10 %; flagged spectra differ much more "
-                                       "than the others.</p>"));
+    m_table->setToolTip(QStringLiteral("<p>Untick a spectrum to leave it out of the mean and the band results. "
+                                       "<i>Shape distance</i>: difference from the median spectrum, 0.1 = 10 %.</p>"));
     m_bands = new QTableWidget(0, 4);
     m_bands->setHorizontalHeaderLabels({QStringLiteral("Position (cm⁻¹)"), QStringLiteral("Height (counts)"),
                                         QStringLiteral("Ratio"), QStringLiteral("n")});
@@ -228,7 +221,7 @@ RepeatDialog::RepeatDialog(Controller* ctl, MeasurePage* page, QWidget* parent)
     m_bands->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_bands->setToolTip(QStringLiteral("<p>Strongest bands of the mean spectrum, measured in every included spectrum: "
                                        "mean ± standard deviation. Ratio: height relative to the strongest band in the "
-                                       "same spectrum (independent of how well the powder is packed).</p>"));
+                                       "same spectrum.</p>"));
     m_plot = new PlotWidget;
     m_plot->setMinimumHeight(180);
     split->addWidget(m_plot);
@@ -317,8 +310,8 @@ void RepeatDialog::onBusy(bool busy) {
         return;
     }
     m_waiting = true;
-    m_promptText->setText(QStringLiteral("<b>Measurement %1 of %2 done.</b> Shake or rotate the vial, put it back and "
-                                         "close the lid (press ARM again after opening), then press Continue.")
+    m_promptText->setText(QStringLiteral("<b>Measurement %1 of %2 done.</b> Shake or rotate the vial, put it back, "
+                                         "close the lid, press ARM, then Continue.")
                               .arg(m_spectra.size())
                               .arg(m_total));
     m_prompt->setVisible(true);

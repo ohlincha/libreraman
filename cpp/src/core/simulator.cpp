@@ -256,7 +256,7 @@ void SimCora::resume() {
 
 void SimCora::selectChannel(int ch, bool /*waitCooling*/) {
     if (ch == 1064)
-        throw Error("The simulator has no 1064 nm data (the development unit's 1064 nm channel is faulty).");
+        throw Error("The simulator has no 1064 nm data.");
     std::lock_guard<std::recursive_mutex> lk(lock_);
     channel_ = ch;
 }

@@ -211,9 +211,7 @@ MeasurePage::MeasurePage(Controller* ctl, QWidget* parent) : Page(parent), m_ctl
     row->addWidget(new QLabel(QStringLiteral("band at")));
     m_band = intBox(100, 4000, 1000);
     m_band->setSuffix(QStringLiteral(" cm⁻¹"));
-    m_band->setToolTip(QStringLiteral("<p>Band followed in the trend. Set automatically to the tallest peak of the "
-                                      "first spectrum; change it here, pick a peak, or right-click in the "
-                                      "spectrum.</p>"));
+    m_band->setToolTip(QStringLiteral("Band followed in the trend (default: the tallest peak)"));
     connect(m_band, &QSpinBox::valueChanged, this, &MeasurePage::recomputeTrend);
     connect(m_band, &QSpinBox::editingFinished, this, [this] { m_bandAuto = false; });
     row->addWidget(m_band);
@@ -280,7 +278,7 @@ MeasurePage::MeasurePage(Controller* ctl, QWidget* parent) : Page(parent), m_ctl
     m_lblPeaks->setWordWrap(true);
     m_moreBtn = new QToolButton;
     m_moreBtn->setText(QStringLiteral("⋯"));
-    m_moreBtn->setToolTip(QStringLiteral("Add to library…, Clear (also in the plot's right-click menu)"));
+    m_moreBtn->setToolTip(QStringLiteral("Add to library…, Clear"));
     m_moreBtn->setPopupMode(QToolButton::InstantPopup);
     m_moreBtn->setAutoRaise(true);
     m_moreBtn->setStyleSheet(QStringLiteral("QToolButton { font-size: 13pt; font-weight: bold; padding: 0 6px; }"
@@ -345,12 +343,10 @@ QWidget* MeasurePage::buildSettingsPanel() {
         b->setMinimumHeight(46);
     for (QPushButton* b : {m_btnStop, m_btnPause})
         b->setMinimumHeight(28);
-    m_btnOnce->setToolTip(QStringLiteral("<p>Take one spectrum with the settings below (laser on only while "
-                                         "measuring)</p>"));
+    m_btnOnce->setToolTip(QStringLiteral("Take one spectrum with the settings below"));
     m_btnSeries->setToolTip(QStringLiteral("Start the time series set up below"));
     m_btnStop->setToolTip(QStringLiteral("Stop the measurement; the laser goes off at once"));
-    m_btnPause->setToolTip(QStringLiteral("<p>Pause the series before its next spectrum (the laser stays off); "
-                                          "press again to continue</p>"));
+    m_btnPause->setToolTip(QStringLiteral("Pause the series before its next spectrum; press again to continue"));
     m_btnPause->setCheckable(true);
     m_btnClear = new QPushButton(QStringLiteral("Clear"));
     m_btnClear->setMinimumHeight(46);
@@ -378,8 +374,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
     ov->addLayout(stopRow);
     auto* focusBtn = new QPushButton(QStringLiteral("◎  Focus…"));
     focusBtn->setObjectName(QStringLiteral("focus"));
-    focusBtn->setToolTip(QStringLiteral("Focus mode: laser on continuously and live spectra, to set the sample "
-                                        "distance (the instrument's distance knob)"));
+    focusBtn->setToolTip(QStringLiteral("Live spectra with the laser on, to set the sample distance"));
     connect(focusBtn, &QPushButton::clicked, this, &MeasurePage::openFocus);
     ov->addWidget(focusBtn);
 
@@ -428,11 +423,9 @@ QWidget* MeasurePage::buildSettingsPanel() {
     m_averages = intBox(1, 10000, 3);
     m_averages->setToolTip(QStringLiteral("Number of scans averaged into one spectrum"));
     m_acq = doubleBox(1, 0.01, 36000, 3.0, QStringLiteral(" s"));
-    m_acq->setToolTip(QStringLiteral("<p>Total acquisition time = exposure × scans. Change it and the number of "
-                                     "scans follows.</p>"));
+    m_acq->setToolTip(QStringLiteral("Total acquisition time = exposure × scans"));
     m_prebleach = doubleBox(0, 0, 3600, 0, QStringLiteral(" s"));
-    m_prebleach->setToolTip(QStringLiteral("<p>Laser on for this long before measuring: photobleaching reduces "
-                                           "fluorescence background. Not counted as acquisition.</p>"));
+    m_prebleach->setToolTip(QStringLiteral("Laser on for this long before measuring, to bleach fluorescence"));
     auto fromScans = [this] {
         if (m_sync)
             return;
@@ -452,8 +445,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
     connect(m_acq, &QDoubleSpinBox::valueChanged, this, fromAcq);
     m_background = new QComboBox;
     m_background->addItems({QStringLiteral("each spectrum"), QStringLiteral("once (series)"), QStringLiteral("none")});
-    m_background->setToolTip(QStringLiteral("<p>Background (laser off) frames subtracted from the spectrum: taken "
-                                            "with each spectrum, once at the start of a series, or not at all.</p>"));
+    m_background->setToolTip(QStringLiteral("Laser-off background subtracted: with each spectrum, once per series, or none"));
     m_channel = new QComboBox;
     m_channel->addItems({QStringLiteral("532 nm"), QStringLiteral("1064 nm")});
     g->addWidget(new QLabel(QStringLiteral("Exposure")), 0, 0);
@@ -499,8 +491,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
     srow->addWidget(m_start, 1);
     srow->addWidget(m_startAt);
     m_fastest = new QCheckBox(QStringLiteral("as fast as possible (laser stays on)"));
-    m_fastest->setToolTip(QStringLiteral("<p>Back-to-back spectra with the laser on throughout; the background "
-                                         "is taken once at the start.</p>"));
+    m_fastest->setToolTip(QStringLiteral("Back-to-back spectra; background taken once at the start"));
     m_minLabel = new QLabel;
     fl->addRow(m_seriesOn);
     fl->addRow(m_fastest);
@@ -532,8 +523,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
     m_procToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     m_procToggle->setAutoRaise(true);
     m_procToggle->setStyleSheet(QStringLiteral("QToolButton { font-weight: bold; border: none; }"));
-    m_procToggle->setToolTip(QStringLiteral("Cosmic rays, smoothing, intensity correction, normalisation, derivative "
-                                            "(baseline and what is shown: above the plot)"));
+    m_procToggle->setToolTip(QStringLiteral("Cosmic rays, smoothing, intensity correction, normalisation, derivative"));
     v->addWidget(m_procToggle);
     s = box(QString());
     m_procBody = s;
@@ -551,10 +541,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
         m_baseline->addItem(desc, key);
     }
     m_baseline->setCurrentIndex(snip);
-    m_baseline->setToolTip(QStringLiteral("<p>arPLS (default) suits clean and fluorescent samples alike (CCl₄, ZnS); "
-                                          "polynomial order 1 (straight line) for clean samples on a flat or sloping "
-                                          "background; SNIP 4th order and ALS leave part of a fluorescence dome under "
-                                          "the bands. Baselines are fitted above 150 cm⁻¹ only.</p>"));
+    m_baseline->setToolTip(QStringLiteral("Baseline method (arPLS suits most samples)"));
     m_normalise = new QComboBox;
     m_normalise->addItems({QStringLiteral("none"), QStringLiteral("max"), QStringLiteral("area")});
     m_derivative = new QComboBox;
@@ -573,9 +560,8 @@ QWidget* MeasurePage::buildSettingsPanel() {
     m_despike->setChecked(true);
     m_smoothing = new QCheckBox(QStringLiteral("smooth (Savitzky–Golay)"));
     m_intensity = new QCheckBox(QStringLiteral("intensity correction"));
-    m_intensity->setToolTip(QStringLiteral("<p>Correct the instrument's spectral sensitivity with the intensity "
-                                           "response measured on the Calibration page (tab <i>Intensity</i>). "
-                                           "Without one for this instrument nothing changes.</p>"));
+    m_intensity->setToolTip(QStringLiteral("<p>Correct for the instrument's spectral sensitivity (Calibration page, tab "
+                                           "<i>Intensity</i>)</p>"));
     m_showRaw = new QRadioButton(QStringLiteral("raw"));
     m_showCor = new QRadioButton(QStringLiteral("corrected"));
     m_showBoth = new QRadioButton(QStringLiteral("both"));
@@ -869,8 +855,7 @@ bool MeasurePage::confirmSampleName() {
         return true;                                   // tests / self-test: falls back to "sample"
     bool ok = false;
     const QString t = QInputDialog::getText(this, QStringLiteral("Sample name"),
-                                            QStringLiteral("Name of the sample (used in the file names, so the "
-                                                           "spectra can be found later):"),
+                                            QStringLiteral("Sample name (used in the file names):"),
                                             QLineEdit::Normal, n, &ok).trimmed();
     if (!ok)
         return false;
@@ -902,8 +887,8 @@ void MeasurePage::startSeries() {
         if (dialogsEnabled()) {
             const auto r = QMessageBox::question(
                 this, QStringLiteral("Interval too short"),
-                QStringLiteral("With these settings one spectrum takes at least %1 s, so an interval of %2 s is not "
-                               "possible.\n\nUse %1 s instead?")
+                QStringLiteral("An interval of %2 s is too short: one spectrum takes at least %1 s.\n\n"
+                               "Use %1 s?")
                     .arg(mi, 0, 'f', 1)
                     .arg(lr::py::g(s.interval_s)));
             if (r != QMessageBox::Yes)
@@ -985,18 +970,14 @@ void MeasurePage::addSpectrum(const lr::Spectrum& sp) {
         m_lblFluor->setText(!std::isfinite(r) ? QStringLiteral("—")
                             : fluo ? QStringLiteral("background ≈ %1× the strongest band").arg(r, 0, 'f', r < 10 ? 1 : 0)
                                    : QStringLiteral("low"));
-        m_lblFluor->setToolTip(fluo ? QStringLiteral("<p>A broad fluorescence background dominates the spectrum. "
-                                                     "The <i>arPLS</i> baseline (default) handles it best. It often "
-                                                     "fades with longer laser exposure (photobleaching).</p>")
+        m_lblFluor->setToolTip(fluo ? QStringLiteral("<p>Strong fluorescence background; use the <i>arPLS</i> baseline.</p>")
                                     : QString());
     }
     {
         const bool dmg = sp.metaValue(QStringLiteral("laser_damage")) == QLatin1String("suspected");
         m_lblDamage->setText(dmg ? lr::acq::damageAdvice() : QString());
-        m_lblDamage->setToolTip(dmg ? QStringLiteral("<p>The first and the last scans of this spectrum differ: %1. "
-                                                     "The sample is probably heating or changing under the laser, so "
-                                                     "the averaged spectrum may not be the original sample. The file "
-                                                     "is marked (laser_damage: suspected).</p>")
+        m_lblDamage->setToolTip(dmg ? QStringLiteral("<p>The first and the last scans differ: %1. The sample may be changing "
+                                                     "under the laser; the file is marked.</p>")
                                           .arg(sp.metaValue(QStringLiteral("laser_damage_check")).toHtmlEscaped())
                                     : QString());
         m_detForm->setRowVisible(m_lblDamage, dmg);

@@ -52,9 +52,8 @@ void Instrument::selectFactoryCalibration(const QString& serial) {
             log(QString("Could not read the factory calibration of S/N %1: %2").arg(serial, e.what()));
         }
     } else if (serial != cal_.serial) {
-        log(QString("No factory calibration for S/N %1: using the built-in values of S/N %2, which are only "
-                    "approximate for this instrument. Load its BS_Device_Settings.ini with Instrument > Load "
-                    "factory calibration (the file is in the BS_System folder of the instrument PC).")
+        log(QString("No factory calibration for S/N %1: using the approximate built-in values of S/N %2. Load "
+                    "its BS_Device_Settings.ini (BS_System folder) with Instrument > Load factory calibration.")
                 .arg(serial, cal_.serial));
         cal_.source = QString("built-in values of S/N %1, not this instrument").arg(cal_.serial);
         cal_.serial = serial;                      // user calibrations belong to this instrument

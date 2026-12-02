@@ -70,17 +70,16 @@ IntensityPanel::IntensityPanel(Host host, QWidget* parent) : QWidget(parent), m_
     auto* f = new QFormLayout(b);
     f->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     f->addRow(muted(QStringLiteral(
-        "Measure a reference whose true emission curve is known. The correction removes the instrument's "
-        "spectral sensitivity, so that band ratios across the spectrum can be compared. Raw data are not "
-        "changed: tick <i>intensity correction</i> in Measure or Data to apply it.")));
+        "Measure a reference with a known emission curve. To apply the correction, tick <i>intensity "
+        "correction</i> in Measure or Data; raw data are not changed.")));
     m_kind = new QComboBox;
     m_kind->addItem(QStringLiteral("NIST SRM 2242 (glass, 532 nm)"), int(response::Reference::Kind::Srm2242));
     m_kind->addItem(QStringLiteral("Tungsten-halogen lamp (blackbody)"), int(response::Reference::Kind::Blackbody));
     m_kind->addItem(QStringLiteral("Table from a file (shift, intensity)"), int(response::Reference::Kind::Table));
     m_kind->setToolTip(QStringLiteral(
-        "<p><b>SRM 2242</b>: certified curve, the same coefficients as in the instrument's factory file.<br>"
-        "<b>Lamp</b>: Planck curve at the lamp's colour temperature (a few % approximation for tungsten).<br>"
-        "<b>Table</b>: e.g. a certificate, two columns: Raman shift (cm⁻¹) and relative intensity.</p>"));
+        "<p><b>SRM 2242</b>: certified curve.<br>"
+        "<b>Lamp</b>: Planck curve at the lamp's colour temperature.<br>"
+        "<b>Table</b>: two columns, Raman shift (cm⁻¹) and relative intensity.</p>"));
     connect(m_kind, &QComboBox::currentIndexChanged, this, [this] {
         updateForm();
         redraw();

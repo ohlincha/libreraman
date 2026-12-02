@@ -1,6 +1,6 @@
 # LibreRaman — quick start
 
-For students and technicians measuring on the Anton Paar Cora 5000 with LibreRaman (version 0.4.1). It covers
+For students and technicians measuring on the Anton Paar Cora 5000 with LibreRaman (version 0.4.2). It covers
 the everyday steps; everything else is in the [full manual](MANUAL.md). In the program both are under **Help**.
 
 ## 1. Install
