@@ -341,7 +341,7 @@ void MainWindow::buildMenus() {
     m_remoteAction = m->addAction(QStringLiteral("Allow remote measurements"));
     m_remoteAction->setCheckable(true);
     m_remoteAction->setChecked(m_api->remoteControl());
-    m_remoteAction->setToolTip(QStringLiteral("Let the command line, scripts and AI agents start measurements (laser on)"));
+    m_remoteAction->setToolTip(QStringLiteral("Let the command line, scripts and AI agents start measurements (laser on). ARM on the instrument is still required."));
     connect(m_remoteAction, &QAction::toggled, this, [this](bool on) {
         QSettings().setValue(QLatin1String(kRemoteControlKey), on);
         m_api->setRemoteControl(on);
