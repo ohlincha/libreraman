@@ -240,11 +240,8 @@ void DataPage::build() {
     }
     m_baseline->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_baseline->setMinimumContentsLength(14);
-    m_baseline->setToolTip(tr("<p>Baseline correction. <i>as Measure page</i> uses the Measure page's method and "
-                              "strength. arPLS (the default) suits clean and fluorescent samples (CCl₄, ZnS); a polynomial of "
-                              "order 1 (straight line) suits clean samples on a flat or sloping background. Baselines are fitted from the shift set under "
-                              "<i>fit from</i> (150 cm⁻¹: below it the instrument's edge filter cuts the "
-                              "signal).</p>"));
+    m_baseline->setToolTip(tr("<p>Baseline correction. <i>as Measure page</i>: the Measure page's method and "
+                              "strength.</p>"));
     m_strength = new QDoubleSpinBox;
     m_strength->setRange(0.0, 10.0);
     m_strength->setSingleStep(0.5);
@@ -272,8 +269,7 @@ void DataPage::build() {
     m_fitMin->setPrefix(tr("fit from "));
     m_fitMin->setSuffix(tr(" cm⁻¹"));
     m_fitMin->setToolTip(tr("<p>The baseline is fitted from this shift upwards; below it the corrected spectrum is "
-                            "zero. 150 cm⁻¹ suits this instrument (its edge filter cuts the signal below). For "
-                            "imported spectra with real bands lower down, use 0.</p>"));
+                            "zero.</p>"));
     connect(m_fitMin, qOverload<int>(&QSpinBox::valueChanged), this, [this] {
         saveBaselineSettings();
         redraw();
@@ -304,9 +300,7 @@ void DataPage::build() {
     m_angle->setValue(0);
     m_angle->setMinimumWidth(120);
     m_angle->setMaximumWidth(220);
-    m_angle->setToolTip(tr("<p>Stacked view: shifts each spectrum sideways for a 3D (waterfall) look; the "
-                           "shift follows the zoomed range, so narrow regions can be compared. Double-click "
-                           "the slider for 0.</p>"));
+    m_angle->setToolTip(tr("<p>Stacked view: shift each spectrum sideways (waterfall). Double-click for 0.</p>"));
     connect(m_angle, &QSlider::valueChanged, this, &DataPage::redraw);
     bar2->addWidget(m_angle);
     bar2->addSpacing(8);
@@ -318,11 +312,8 @@ void DataPage::build() {
     bar2->addWidget(new QLabel(tr("Band help:")));
     m_bandOrganic = new QCheckBox(tr("organic"));
     m_bandInorganic = new QCheckBox(tr("inorganic"));
-    const QString bandTip = tr("<p>Shows typical Raman ranges of functional groups (organic) or of ions, minerals and "
-                               "oxides (inorganic) above the spectrum; tick both for mixed samples. Hover over a bar "
-                               "for details; the peak table lists candidate assignments. Zoom in to see more bands. "
-                               "Ranges are typical values: positions shift with phase, hydrogen bonding and "
-                               "neighbouring groups.</p>");
+    const QString bandTip = tr("<p>Typical Raman ranges of functional groups (organic) or of ions, minerals and "
+                               "oxides (inorganic) above the spectrum. Hover over a bar for details.</p>");
     for (QCheckBox* c : {m_bandOrganic, m_bandInorganic}) {
         c->setToolTip(bandTip);
         connect(c, &QCheckBox::toggled, this, [this] {
@@ -333,9 +324,8 @@ void DataPage::build() {
     }
     bar2->addSpacing(16);
     m_intensity = new QCheckBox(tr("intensity correction"));
-    m_intensity->setToolTip(tr("<p>Correct each spectrum with the intensity response of the instrument it was "
-                               "measured on (Calibration page, tab <i>Intensity</i>; matched by the serial number in "
-                               "the file). Spectra without one are shown unchanged.</p>"));
+    m_intensity->setToolTip(tr("<p>Correct each spectrum for the spectral sensitivity of its instrument "
+                               "(Calibration page, tab <i>Intensity</i>)</p>"));
     connect(m_intensity, &QCheckBox::toggled, this, &DataPage::redraw);
     bar2->addWidget(m_intensity);
     bar2->addStretch();
@@ -436,8 +426,7 @@ void DataPage::build() {
     auto* prow = new QHBoxLayout;
     auto* ptitle = new QLabel(tr("<b>Peaks</b>"));
     ptitle->setToolTip(tr("<p>Peaks of the current spectrum (≥ 100 cm⁻¹). <b>Click</b> the plot to add a peak, "
-                          "<b>right-click</b> near a peak to remove it (or to add one there). The peaks inside the "
-                          "fit window are the start values of the fit; editing them refits.</p>"));
+                          "<b>right-click</b> near a peak to remove it.</p>"));
     prow->addWidget(ptitle);
     prow->addSpacing(6);
     prow->addWidget(new QLabel(tr("S/N ≥")));
@@ -460,8 +449,7 @@ void DataPage::build() {
     m_labels = new QComboBox;
     m_labels->addItems({tr("off"), tr("current"), tr("all ticked")});
     m_labels->setCurrentIndex(int(Labels::Current));
-    m_labels->setToolTip(tr("<p>Peak labels on the plot: none, the current spectrum, or every ticked spectrum "
-                            "(also the spectra written by Export ▸ Peak table)</p>"));
+    m_labels->setToolTip(tr("<p>Peak labels on the plot: none, the current spectrum, or every ticked spectrum</p>"));
     connect(m_labels, qOverload<int>(&QComboBox::currentIndexChanged), this, &DataPage::updatePeakOverlay);
     prow->addWidget(m_labels);
     prow->addStretch();
@@ -483,10 +471,8 @@ void DataPage::build() {
     });
     prow->addWidget(m_maxComp);
     auto* fit = new QPushButton(tr("Fit peaks in view"));
-    fit->setToolTip(tr("<p>Fits the peaks of the current spectrum inside the visible x range (at most “max.” "
-                       "components, the strongest). Click the plot to add a component, right-click near one to "
-                       "remove it. After a fit, the fit window is shaded (it spans the view you fitted, so zoom out to see its "
-                       "edges); drag it or its edges to fit another range.</p>"));
+    fit->setToolTip(tr("<p>Fit the peaks of the current spectrum in the visible range (at most “max.” "
+                       "components). Drag the shaded fit window or its edges to fit another range.</p>"));
     connect(fit, &QPushButton::clicked, this, [this] { fitView(); });
     prow->addWidget(fit);
     auto* clr = new QPushButton(tr("Clear fit"));

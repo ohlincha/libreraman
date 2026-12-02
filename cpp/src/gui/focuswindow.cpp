@@ -27,8 +27,8 @@ QString big(double v) {   // 12 345 / 1.23e6
     if (std::abs(v) >= 1e6) return QString::number(v, 'g', 3);
     return QLocale::system().toString(v, 'f', 0);
 }
-const char* kBannerOff = "Focus mode switches the laser on and keeps it on. Press ARM on the instrument first. With "
-                         "the lid-open accessory the laser can run with the lid open: wear laser goggles.";
+const char* kBannerOff = "The laser stays on in focus mode. Press ARM on the instrument first. With the lid-open "
+                         "accessory, wear laser goggles.";
 }  // namespace
 
 FocusWindow::FocusWindow(Controller* ctl, std::function<QString()> folder, std::function<int()> channel, QWidget* parent)
@@ -46,8 +46,7 @@ FocusWindow::FocusWindow(Controller* ctl, std::function<QString()> folder, std::
     m_exposure->setSingleStep(0.05);
     m_exposure->setValue(0.2);
     m_exposure->setSuffix(QStringLiteral(" s"));
-    m_exposure->setToolTip(QStringLiteral("Exposure of each spectrum: short for a quick response while turning the "
-                                          "knob; longer for a weak sample. Takes effect at the next start."));
+    m_exposure->setToolTip(QStringLiteral("Exposure of each spectrum; takes effect at the next start"));
     m_follow = new QDoubleSpinBox;
     m_follow->setRange(0, 4000);
     m_follow->setDecimals(0);

@@ -193,9 +193,8 @@ void MainWindow::shutDownInstrument() {
         q.setIcon(QMessageBox::Question);
         q.setText(text);
         q.setInformativeText(sim ? QStringLiteral("The simulator is disconnected.")
-                                 : QStringLiteral("The laser goes off and the instrument switches off (as its Off "
-                                                  "button). To measure again it must be switched on and initialised "
-                                                  "(about a minute)."));
+                                 : QStringLiteral("The laser goes off and the instrument switches off. Switching it "
+                                                  "on again takes about a minute."));
         QPushButton* down = q.addButton(QStringLiteral("Shut down"), QMessageBox::AcceptRole);
         q.addButton(QMessageBox::Cancel);
         q.setDefaultButton(QMessageBox::Cancel);
@@ -265,7 +264,7 @@ QWidget* MainWindow::buildSimulatorBar() {
         sl->addWidget(b);
     }
     auto* acc = new QCheckBox(QStringLiteral("Lid-open accessory"));
-    acc->setToolTip(QStringLiteral("Simulates the accessory that lets the laser run with the lid open (Focus)"));
+    acc->setToolTip(QStringLiteral("Simulate the lid-open accessory (Focus)"));
     connect(acc, &QCheckBox::toggled, m_ctl, &Controller::simSetLidAccessory);
     sl->addWidget(acc);
     sl->addStretch();
@@ -307,8 +306,7 @@ void MainWindow::buildMenus() {
     m->addAction(QStringLiteral("Use simulator"), this, [this] { connectInstrument(true); });
     m->addAction(QStringLiteral("Reconnect"), this, [this] { connectInstrument(false); });
     QAction* fac = m->addAction(QStringLiteral("Load factory calibration…"), this, &MainWindow::loadFactoryCalibration);
-    fac->setToolTip(QStringLiteral("The instrument's settings file BS_Device_Settings.ini (BS_System folder): its wavelength "
-                                   "calibration, stored per serial number"));
+    fac->setToolTip(QStringLiteral("Load the wavelength calibration from BS_Device_Settings.ini (BS_System folder)"));
     m_shutDownAction = m->addAction(QStringLiteral("Shut down instrument…"), this, &MainWindow::shutDownInstrument);
     m_shutDownAction->setToolTip(QStringLiteral("Laser off, then switch the instrument off"));
     m_shutDownAction->setEnabled(false);
@@ -332,7 +330,7 @@ void MainWindow::buildMenus() {
     m_apiAction = m->addAction(QStringLiteral("Local API (command line, scripts, AI agents)"));
     m_apiAction->setCheckable(true);
     m_apiAction->setChecked(m_api->isRunning());
-    m_apiAction->setToolTip(QStringLiteral("HTTP/JSON API on 127.0.0.1 for LibreRamanCLI --remote, Python and LibreRamanMCP"));
+    m_apiAction->setToolTip(QStringLiteral("Let the command line, scripts and AI agents on this computer use LibreRaman"));
     connect(m_apiAction, &QAction::triggered, this, [this](bool on) {
         QSettings().setValue(QLatin1String(kApiEnabledKey), on);
         if (on)
@@ -343,8 +341,7 @@ void MainWindow::buildMenus() {
     m_remoteAction = m->addAction(QStringLiteral("Allow remote measurements"));
     m_remoteAction->setCheckable(true);
     m_remoteAction->setChecked(m_api->remoteControl());
-    m_remoteAction->setToolTip(QStringLiteral("Let API clients (command line, scripts, AI agents) switch the laser on. "
-                                              "ARM on the instrument is still required. Stop is always allowed."));
+    m_remoteAction->setToolTip(QStringLiteral("Let the command line, scripts and AI agents start measurements (laser on)"));
     connect(m_remoteAction, &QAction::toggled, this, [this](bool on) {
         QSettings().setValue(QLatin1String(kRemoteControlKey), on);
         m_api->setRemoteControl(on);
@@ -508,8 +505,8 @@ void MainWindow::onConnectFailed(const QString& msg) {
         r.setWindowTitle(QStringLiteral("No Raman spectrometer found"));
         r.setIcon(QMessageBox::Warning);
         r.setText(QStringLiteral("<b>No Raman spectrometer found.</b>"));
-        r.setInformativeText(QStringLiteral("Check: USB cable connected · instrument switched on and <i>On</i> "
-                                            "pressed (wait until its screen is ready) · no other program using the instrument."
+        r.setInformativeText(QStringLiteral("Check the USB cable, switch the instrument on and press <i>On</i> "
+                                            "(wait until its screen is ready), and close any other program that uses the instrument."
                                             "<br><br>") +
                              msg.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>")));
         QPushButton* retry = r.addButton(QStringLiteral("Try again"), QMessageBox::AcceptRole);
@@ -554,8 +551,8 @@ void MainWindow::loadFactoryCalibration() {
         if (connected && m_info.serial != cal.serial) {
             if (dialogsEnabled())
                 QMessageBox::warning(this, QStringLiteral("Factory calibration"),
-                                     QStringLiteral("The file is for S/N %1, but the connected instrument is S/N %2. "
-                                                    "It is stored and will be used when S/N %1 is connected.")
+                                     QStringLiteral("The file is for S/N %1, not the connected S/N %2. "
+                                                    "It is stored for S/N %1.")
                                          .arg(cal.serial, m_info.serial));
             return;
         }
@@ -644,9 +641,8 @@ void MainWindow::closeEvent(QCloseEvent* e) {
             q.setIcon(QMessageBox::Question);
             q.setText(QStringLiteral("<b>Switch the Raman spectrometer off?</b>"));
             q.setInformativeText(QStringLiteral(
-                "<p><b>Shut down</b>: the instrument switches off (as its Off button). Next time it must be switched "
-                "on and initialised again (about a minute).</p><p><b>Leave on</b>: it stays ready (spectrometers "
-                "cooled) for the next start. The laser is off either way.</p>"));
+                "<p><b>Shut down</b>: switching on again takes about a minute.</p><p><b>Leave on</b>: ready for the "
+                "next start.</p><p>The laser goes off either way.</p>"));
             QPushButton* down = q.addButton(QStringLiteral("Shut down"), QMessageBox::AcceptRole);
             QPushButton* leave = q.addButton(QStringLiteral("Leave on"), QMessageBox::RejectRole);
             q.addButton(QMessageBox::Cancel);

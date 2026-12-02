@@ -171,16 +171,15 @@ void Cora::connect() {
     }
     if (!board && !denied.isEmpty())
         throw Error(("The instrument's I/O board was found at " + denied + ", but this user may not open it. "
-                     "Reinstall LibreRaman (the package installs a udev rule granting access), or install "
-                     "70-libreraman.rules to /etc/udev/rules.d and replug the instrument.").toStdString());
+                     "Reinstall LibreRaman, or install 70-libreraman.rules to /etc/udev/rules.d and replug the "
+                     "instrument.").toStdString());
     if (!board) {
         QString hint;
 #if defined(Q_OS_WIN)
-        hint = " On Windows the I/O board's old Prolific chip is refused by Prolific's current driver "
-               "('PL2303HXA PHASED OUT') and needs the WinUSB driver instead. " + windrivers::HINT;
+        hint = " " + windrivers::HINT;
 #endif
-        throw Error(("Cora not found (I/O board). Is the USB cable connected and the instrument on "
-                     "(On pressed, screen ready)?" + hint).toStdString());
+        throw Error(("Instrument not found. Check the USB cable and that the instrument is on (On pressed, "
+                     "screen ready)." + hint).toStdString());
     }
     {
         std::lock_guard<std::mutex> l(devMutex_);
@@ -298,8 +297,7 @@ void Cora::waitSpec(int ch, double timeout_s) {
     if (!s) {
         QString hint;
 #if defined(Q_OS_WIN)
-        hint = " On Windows the spectrometers need the WinUSB driver (installed by LibreRaman-Setup; "
-               "other programs for the instrument then cannot use them on this PC). " + windrivers::HINT;
+        hint = " " + windrivers::HINT;
 #endif
         throw Error(QString("spectrometer for %1 nm did not appear on USB.%2").arg(ch).arg(hint).toStdString());
     }

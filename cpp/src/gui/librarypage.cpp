@@ -405,11 +405,9 @@ QWidget* LibraryPage::buildBrowser() {
 
     auto* bl = new QHBoxLayout;
     m_add = new QPushButton(QStringLiteral("Add…"));
-    m_add->setToolTip(QStringLiteral("New entry from a band list you type in (spectra: “From file…”, Import, or "
-                                     "“Add to library…” on the Measure and Data pages)"));
+    m_add->setToolTip(QStringLiteral("New entry from a band list you type in"));
     m_addFile = new QPushButton(QStringLiteral("From file…"));
-    m_addFile->setToolTip(QStringLiteral("Add spectra from files (CSV, Cora text export, SPC, JCAMP-DX) as new entries "
-                                         "(as Import ▸ Spectrum files)"));
+    m_addFile->setToolTip(QStringLiteral("Add spectra from files as new entries"));
     m_edit = new QPushButton(QStringLiteral("Edit…"));
     m_delete = new QPushButton(QStringLiteral("Delete"));
     m_count = new QLabel;
@@ -599,7 +597,7 @@ void LibraryPage::updateHeader(const QString& error) {
         m_libName->setText(QStringLiteral("No library open"));
         m_libInfo->setText(error.isEmpty()
                                ? QStringLiteral("<span style='color:%1'>Create or open a library file "
-                                                "(Library ▸ New / Open). It can be shared on a network drive.</span>")
+                                                "(Library ▸ New / Open).</span>")
                                      .arg(muted)
                                : QStringLiteral("<span style='color:%1'>%2</span>")
                                      .arg(theme::warningText().name(), esc(error)));
@@ -1273,9 +1271,8 @@ void LibraryPage::importRruff() {
     if (!requireWritable()) return;
     const auto ok = QMessageBox::information(
         this, QStringLiteral("Import RRUFF spectra"),
-        QStringLiteral("Import RRUFF text files you have downloaded from rruff.info.\n\n"
-                       "RRUFF data are free for research and education; cite Lafuente et al. (2015). LibreRaman "
-                       "keeps the source and licence with every entry and never redistributes them. Check the "
+        QStringLiteral("Import RRUFF text files downloaded from rruff.info.\n\n"
+                       "RRUFF data are free for research and education; cite Lafuente et al. (2015). Check the "
                        "RRUFF terms before sharing a library that contains them."),
         QMessageBox::Ok | QMessageBox::Cancel);
     if (ok != QMessageBox::Ok) return;

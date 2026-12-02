@@ -113,9 +113,7 @@ void offerOnce(QWidget* parent) {
         return;
     st.setValue(QLatin1String(kOfferedKey), true);
     const auto answer = QMessageBox::question(parent, QStringLiteral("Desktop icon"),
-                                              QStringLiteral("Put a LibreRaman icon on the desktop?\n\n"
-                                                             "You can also do this later with File > Put an icon "
-                                                             "on the desktop."));
+                                              QStringLiteral("Put a LibreRaman icon on the desktop?"));
     if (answer != QMessageBox::Yes) return;
     if (const QString err = createLauncher(); !err.isEmpty())
         QMessageBox::warning(parent, QStringLiteral("Desktop icon"), QStringLiteral("No desktop icon: %1").arg(err));

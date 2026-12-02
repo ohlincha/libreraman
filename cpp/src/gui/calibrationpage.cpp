@@ -239,9 +239,8 @@ QWidget* CalibrationPage::buildHeader() {
     calRow->setSpacing(10);
     calRow->addWidget(m_hdrCal, 1);
     m_btnHdrFactory = new QPushButton(QStringLiteral("↺  Revert to factory calibration"));
-    m_btnHdrFactory->setToolTip(QStringLiteral("<p>Stop using the user calibration and use the factory calibration of the "
-                                               "instrument again. The history is kept: the calibration can be made "
-                                               "active again later (History tab).</p>"));
+    m_btnHdrFactory->setToolTip(QStringLiteral("<p>Use the factory calibration again; the user calibration stays in the "
+                                               "history.</p>"));
     connect(m_btnHdrFactory, &QPushButton::clicked, this, &CalibrationPage::confirmRevert);
     calRow->addWidget(m_btnHdrFactory);
     left->addLayout(calRow);
@@ -285,8 +284,8 @@ QWidget* CalibrationPage::buildWizard() {
     QGroupBox* b = box(QStringLiteral("1 · Standards"));
     auto* bl = new QVBoxLayout(b);
     m_stdList = new QListWidget;
-    m_stdList->setToolTip(QStringLiteral("<p>Tick one or more standards. Several standards are combined into one "
-                                         "fit (more bands over a wider range). Silicon alone: one-point offset.</p>"));
+    m_stdList->setToolTip(QStringLiteral("<p>Tick one or more standards; their bands are fitted together. Silicon "
+                                         "alone: one-point offset.</p>"));
     for (const standards::Standard& s : sortedStandards()) {
         auto* it = new QListWidgetItem(QStringLiteral("%1   ·  %2, %3").arg(s.name, s.kind, s.source == QLatin1String("ASTM")
                                                                                          ? QStringLiteral("ASTM E1840")
@@ -319,7 +318,7 @@ QWidget* CalibrationPage::buildWizard() {
     m_scans = new QSpinBox;
     m_scans->setRange(1, 1000);
     m_scans->setValue(5);
-    m_scans->setToolTip(QStringLiteral("Scans averaged (at least 3 recommended: cosmic rays)"));
+    m_scans->setToolTip(QStringLiteral("Scans averaged (at least 3 recommended)"));
     g->addWidget(new QLabel(QStringLiteral("Exposure")), 1, 0);
     g->addWidget(m_exposure, 1, 1);
     g->addWidget(new QLabel(QStringLiteral("Scans")), 1, 2);
@@ -327,9 +326,7 @@ QWidget* CalibrationPage::buildWizard() {
     m_start = new QComboBox;
     m_start->addItems({QStringLiteral("calibration in use"), QStringLiteral("factory calibration")});
     m_start->setToolTip(QStringLiteral(
-        "<p>Calibration used to find the reference bands in the spectra (peaks within 12 cm⁻¹ of a band). If the "
-        "calibration in use is wrong, few bands are found: match against the factory calibration instead. The new "
-        "calibration is always a correction to the factory calibration.</p>"));
+        "<p>Calibration used to find the reference bands in the spectra.</p>"));
     connect(m_start, &QComboBox::currentIndexChanged, this, [this] { rematchAll(); });
     m_autoRetry = new QCheckBox(QStringLiteral("retry with factory"));
     m_autoRetry->setChecked(true);
@@ -356,15 +353,15 @@ QWidget* CalibrationPage::buildWizard() {
     m_btnMeasure = new QPushButton(QStringLiteral("▶  MEASURE"));
     m_btnMeasure->setStyleSheet(theme::bigButtonStyle(theme::Action::Measure));
     m_btnMeasure->setMinimumHeight(38);
-    m_btnMeasure->setToolTip(QStringLiteral("<p>Measure the standard selected in the table (laser on only while "
-                                            "measuring; the instrument must be armed).</p>"));
+    m_btnMeasure->setToolTip(QStringLiteral("<p>Measure the standard selected in the table (press ARM on the instrument "
+                                            "first).</p>"));
     connect(m_btnMeasure, &QPushButton::clicked, this, [this] {
         const int row = m_samplesTable->currentRow();
         if (row >= 0)
             measureStandard(m_samplesTable->item(row, 0)->data(Qt::UserRole).toString());
     });
     m_btnLoad = new QPushButton(QStringLiteral("Load file…"));
-    m_btnLoad->setToolTip(QStringLiteral("<p>Use a saved spectrum of the selected standard instead (LibreRaman CSV "
+    m_btnLoad->setToolTip(QStringLiteral("<p>Load a saved spectrum of the selected standard (LibreRaman CSV "
                                          "with one row per detector pixel).</p>"));
     connect(m_btnLoad, &QPushButton::clicked, this, [this] {
         const int row = m_samplesTable->currentRow();
@@ -397,17 +394,15 @@ QWidget* CalibrationPage::buildWizard() {
     m_modeOffset = new QRadioButton(QStringLiteral("One-point offset / laser wavelength"));
     m_modePoly->setChecked(true);
     m_modePoly->setToolTip(QStringLiteral(
-        "<p>Corrects the factory calibration with a smooth curve through all matched bands. Its degree is limited by "
-        "how much of the detector the bands cover; outside the covered range the correction is only extrapolated "
-        "linearly. Needs bands spread over the spectrum (e.g. carbon tetrachloride + chloroform, or ethanol).</p>"));
+        "<p>Corrects the factory calibration with a smooth curve through all matched bands. Needs bands spread over "
+        "the spectrum (e.g. carbon tetrachloride + chloroform, or ethanol).</p>"));
     m_modeOffset->setToolTip(QStringLiteral(
-        "<p>Shifts the factory calibration by a constant (e.g. silicon 520.5 cm⁻¹). This is the same as correcting "
-        "the laser wavelength: a constant Raman-shift offset is exactly a change of the excitation wavelength. "
-        "With several bands the mean offset is used.</p>"));
+        "<p>Shifts the factory calibration by a constant (e.g. silicon 520.5 cm⁻¹), the same as correcting the "
+        "laser wavelength.</p>"));
     auto* polyHelp = muted(QStringLiteral("Smooth correction of the factory calibration through all bands; needs bands "
                                           "spread over the spectrum."));
-    auto* offsetHelp = muted(QStringLiteral("Corrects a drifted laser wavelength: every band moves by the same amount. "
-                                            "One band suffices (silicon 520.5 cm⁻¹ is the classic)."));
+    auto* offsetHelp = muted(QStringLiteral("Corrects a drifted laser wavelength; one band suffices (e.g. silicon "
+                                            "520.5 cm⁻¹)."));
     for (QLabel* l : {polyHelp, offsetHelp}) {
         l->setContentsMargins(22, 0, 0, 4);
         QFont f = l->font();
@@ -424,17 +419,14 @@ QWidget* CalibrationPage::buildWizard() {
     m_degree = new QComboBox;
     m_degree->addItems({QStringLiteral("auto"), QStringLiteral("1"), QStringLiteral("2"), QStringLiteral("3")});
     m_degree->setToolTip(QStringLiteral(
-        "<p>Degree of the correction to the factory calibration. Auto: offset if the bands cover less than 25 % of "
-        "the detector; linear (2–3 bands) or quadratic (4+ bands) otherwise; cubic only with 6 or more bands spread "
-        "over at least 60 %.</p>"));
+        "<p>Degree of the correction to the factory calibration. Auto: chosen from the number and spread of the "
+        "bands.</p>"));
     connect(m_degree, &QComboBox::currentIndexChanged, this, [this] {
         if (m_fit)
             fit();
     });
     m_btnFit = new QPushButton(QStringLiteral("Fit calibration"));
-    m_btnFit->setToolTip(QStringLiteral("<p>Fits the selected kind of calibration (polynomial correction or one-point "
-                                        "offset) to the bands found in the measured standards, then shows the "
-                                        "deviations, the whole-detector check and the acceptance checklist.</p>"));
+    m_btnFit->setToolTip(QStringLiteral("<p>Fit the calibration to the bands found in the measured standards.</p>"));
     connect(m_btnFit, &QPushButton::clicked, this, &CalibrationPage::fit);
     g->addWidget(m_modePoly, 0, 0, 1, 2);
     g->addWidget(new QLabel(QStringLiteral("degree")), 0, 2);
@@ -460,14 +452,10 @@ QWidget* CalibrationPage::buildWizard() {
     m_checklist->setTextFormat(Qt::RichText);
     m_checklist->setObjectName(QStringLiteral("calChecklist"));
     m_checklist->setToolTip(QStringLiteral(
-        "<p>Accept is possible only when every rule passes: (a) per standard at least ⅔ of its bands and all strong "
-        "bands found; (b) range covered by the bands; (c) beyond the covered range the correction changes by at "
-        "most 15 cm⁻¹ and the new calibration stays within 50 cm⁻¹ of the factory calibration; (d) residual RMS "
-        "at most 3 cm⁻¹.</p>"));
+        "<p>Accept is possible only when every check passes.</p>"));
     g->addWidget(m_checklist, 5, 0, 1, 4);
     m_btnFactoryMatch = new QPushButton(QStringLiteral("Match against the factory calibration"));
-    m_btnFactoryMatch->setToolTip(QStringLiteral("<p>Find the bands again starting from the factory calibration instead of "
-                                                 "the calibration in use, and fit again.</p>"));
+    m_btnFactoryMatch->setToolTip(QStringLiteral("<p>Find the bands again with the factory calibration and fit again.</p>"));
     m_btnFactoryMatch->setVisible(false);
     connect(m_btnFactoryMatch, &QPushButton::clicked, this, &CalibrationPage::matchAgainstFactory);
     g->addWidget(m_btnFactoryMatch, 6, 0, 1, 4);
@@ -476,8 +464,7 @@ QWidget* CalibrationPage::buildWizard() {
     m_btnAccept = new QPushButton(QStringLiteral("✓  Accept"));
     m_btnAccept->setStyleSheet(theme::bigButtonStyle(theme::Action::Series));
     m_btnAccept->setMinimumHeight(38);
-    m_btnAccept->setToolTip(QStringLiteral("<p>Use the new calibration from now on (spectra measured from now on) "
-                                           "and keep it in the history.</p>"));
+    m_btnAccept->setToolTip(QStringLiteral("<p>Use the new calibration for new spectra; it is kept in the history.</p>"));
     connect(m_btnAccept, &QPushButton::clicked, this, &CalibrationPage::acceptCalibration);
     m_btnReject = new QPushButton(QStringLiteral("Reject"));
     m_btnReject->setMinimumHeight(38);
@@ -655,8 +642,7 @@ QWidget* CalibrationPage::buildHistory() {
     auto* v = new QVBoxLayout(page);
     v->setContentsMargins(0, 6, 0, 0);
     v->addWidget(muted(QStringLiteral(
-        "Calibrations of this instrument and channel, newest first. The active one is used for all spectra; "
-        "without one the factory calibration of the instrument is used. Files: ") +
+        "Calibrations of this instrument and channel, newest first; the active one is used. Files: ") +
         QDir::toNativeSeparators(calib::configDir())));
     auto* split = new QSplitter(Qt::Horizontal);
     m_histTable = table({QStringLiteral(""), QStringLiteral("Date"), QStringLiteral("Standards"), QStringLiteral("Kind"),
@@ -684,8 +670,7 @@ QWidget* CalibrationPage::buildHistory() {
     m_btnActivate->setToolTip(QStringLiteral("Use the selected calibration from now on"));
     connect(m_btnActivate, &QPushButton::clicked, this, [this] { makeActive(m_histTable->currentRow()); });
     m_btnFactory = new QPushButton(QStringLiteral("Revert to factory calibration"));
-    m_btnFactory->setToolTip(QStringLiteral("<p>Stop using a user calibration; the history is kept, so it can be made "
-                                            "active again later.</p>"));
+    m_btnFactory->setToolTip(QStringLiteral("<p>Use the factory calibration again; the history is kept.</p>"));
     connect(m_btnFactory, &QPushButton::clicked, this, &CalibrationPage::confirmRevert);
     auto* open = new QPushButton(QStringLiteral("Open folder"));
     connect(open, &QPushButton::clicked, this, [] {
@@ -850,7 +835,7 @@ QString CalibrationPage::reminderText() const {
         return {};
     const std::optional<UserCalibration> user = userCalibration();
     if (!user)
-        return QStringLiteral("The %1 nm channel has not been calibrated with LibreRaman yet.").arg(channel());
+        return QStringLiteral("The %1 nm channel has no LibreRaman calibration.").arg(channel());
     const auto days = calstore::daysSince(user->date);
     if (days && *days > limit)
         return QStringLiteral("Last calibration of the %1 nm channel was %2 days ago (reminder after %3 days).")
@@ -959,8 +944,7 @@ void CalibrationPage::updateEnabled() {
         if (sample(name))
             instr += QStringLiteral(" (measuring again replaces its spectrum)");
         if (m_samplesTable->rowCount() > 1)
-            instr += QStringLiteral("<br>Measure all ticked standards, then Fit: their bands are fitted together "
-                                    "in one calibration.");
+            instr += QStringLiteral("<br>Measure all ticked standards, then Fit.");
     }
     else
         instr = QStringLiteral("Tick at least one standard above.");
@@ -2031,8 +2015,8 @@ bool CalibrationPage::makeActive(int row) {
 void CalibrationPage::confirmRevert() {
     if (dialogsEnabled() &&
         QMessageBox::question(this, QStringLiteral("Calibration"),
-                              QStringLiteral("Use the factory calibration of the instrument from now on?\n\nThe "
-                                             "current calibration stays in the history and can be made active again.")) !=
+                              QStringLiteral("Use the factory calibration from now on?\n\nThe current calibration stays "
+                                             "in the history.")) !=
             QMessageBox::Yes)
         return;
     revertToFactory();
@@ -2071,9 +2055,7 @@ bool CalibrationPage::revertToFactory() {
 // ============================================================================================ log
 void CalibrationPage::refreshLog() {
     m_log = calstore::readLog(serial());
-    m_logInfo->setText(QStringLiteral("Instrument log of S/N %1: one row per calibration and quick check (dark level "
-                                      "of the background frames, deviation of the calibration in use from the "
-                                      "reference bands = drift). File: %2")
+    m_logInfo->setText(QStringLiteral("Instrument log of S/N %1: one row per calibration and quick check. File: %2")
                            .arg(serial(), QDir::toNativeSeparators(calstore::logPath(serial()))));
     m_logTable->setRowCount(int(m_log.size()));
     for (int i = 0; i < int(m_log.size()); ++i) {

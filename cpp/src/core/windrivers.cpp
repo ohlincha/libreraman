@@ -59,8 +59,7 @@ std::unique_ptr<ElevatedProcess> repair(bool quiet) {
 #if defined(Q_OS_WIN)
     const QString script = scriptPath();
     if (script.isEmpty())
-        throw Error("The driver installer was not found. Install LibreRaman with LibreRaman-Setup.exe "
-                    "(the zip version has no driver installer).");
+        throw Error("The driver installer was not found. Install LibreRaman with LibreRaman-Setup.exe.");
     const QString params = QString("-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"%1\"").arg(script) +
                            (quiet ? QStringLiteral(" -Quiet") : QString());
     const std::wstring verb = L"runas", file = L"powershell.exe", par = params.toStdWString();

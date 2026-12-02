@@ -146,7 +146,7 @@ void GuiTestCalibrationPage::connectSimulator() {
     m_win->connectInstrument(true);
     QVERIFY(connected.wait(10000));
     QCOMPARE(m_page->serial(), QStringLiteral("SIMULATOR"));    // never the real instrument's files
-    QTRY_VERIFY(log().contains(QStringLiteral("Calibration reminder: The 532 nm channel has not been calibrated")));
+    QTRY_VERIFY(log().contains(QStringLiteral("Calibration reminder: The 532 nm channel has no LibreRaman calibration")));
     QVERIFY(m_page->measureButton()->isEnabled());
 }
 
