@@ -114,8 +114,7 @@ int UsbHandle::ctrlOut(uint8_t reqType, uint8_t req, uint16_t value, uint16_t in
                                            reinterpret_cast<unsigned char*>(d.data()),
                                            static_cast<uint16_t>(d.size()), timeoutMs);
     if (rc < 0)
-        throw HardwareError(QString("USB request 0x%1 failed: %2").arg(req, 2, 16, QChar('0'))
-                                .arg(usbErrorName(rc)).toStdString());
+        throw HardwareError(QString("USB transfer failed: %1").arg(usbErrorName(rc)).toStdString());
     return rc;
 }
 
@@ -125,8 +124,7 @@ QByteArray UsbHandle::ctrlIn(uint8_t reqType, uint8_t req, uint16_t value, uint1
     const int rc = libusb_control_transfer(h_, reqType, req, value, index,
                                            reinterpret_cast<unsigned char*>(buf.data()), length, timeoutMs);
     if (rc < 0)
-        throw HardwareError(QString("USB request 0x%1 failed: %2").arg(req, 2, 16, QChar('0'))
-                                .arg(usbErrorName(rc)).toStdString());
+        throw HardwareError(QString("USB transfer failed: %1").arg(usbErrorName(rc)).toStdString());
     buf.truncate(rc);
     return buf;
 }
@@ -141,8 +139,7 @@ QByteArray UsbHandle::bulkRead(uint8_t ep, int length, unsigned timeoutMs, bool 
         return buf;
     }
     if (rc != 0)
-        throw HardwareError(QString("USB read from endpoint 0x%1 failed: %2").arg(ep, 2, 16, QChar('0'))
-                                .arg(usbErrorName(rc)).toStdString());
+        throw HardwareError(QString("USB read failed: %1").arg(usbErrorName(rc)).toStdString());
     buf.truncate(n);
     return buf;
 }
@@ -153,8 +150,7 @@ int UsbHandle::bulkWrite(uint8_t ep, const QByteArray& data, unsigned timeoutMs)
     int n = 0;
     const int rc = libusb_bulk_transfer(h_, ep, reinterpret_cast<unsigned char*>(d.data()), int(d.size()), &n, timeoutMs);
     if (rc != 0)
-        throw HardwareError(QString("USB write to endpoint 0x%1 failed: %2").arg(ep, 2, 16, QChar('0'))
-                                .arg(usbErrorName(rc)).toStdString());
+        throw HardwareError(QString("USB write failed: %1").arg(usbErrorName(rc)).toStdString());
     return n;
 }
 

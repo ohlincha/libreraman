@@ -97,7 +97,7 @@ void StatusStrip::update(const StatusView& st) {
                    .arg(st.model.isEmpty() ? QStringLiteral("Cora 5000") : st.model,
                         st.serial.isEmpty() ? QStringLiteral("?") : st.serial);
     if (st.simulated && c == QLatin1String("connected"))
-        m_conn->set(Tone::Blue, QStringLiteral("● SIMULATOR"), QStringLiteral("spectra recorded on a real Cora 5000"));
+        m_conn->set(Tone::Blue, QStringLiteral("● SIMULATOR"), QStringLiteral("example spectra, no instrument"));
     else if (c == QLatin1String("connected"))
         m_conn->set(Tone::Green, QStringLiteral("● CONNECTED"), name);
     else if (c == QLatin1String("initialising"))

@@ -1,6 +1,6 @@
 # LibreRaman — manual
 
-This covers the desktop application (version 0.4.0). For the everyday steps see the [quick start](QUICKSTART.md);
+This covers the desktop application (version 0.4.1). For the everyday steps see the [quick start](QUICKSTART.md);
 for installation, the [README](../README.md). In the program both documents are under **Help**.
 
 ## The window
@@ -117,7 +117,7 @@ assumes that ARM works and stays on with the lid open.
 
 ## Data
 
-Open spectra (CSV, TXT, SPC, JCAMP-DX, vendor files) and compare them: overlay, waterfall or heat map.
+Open spectra (CSV, TXT, SPC, JCAMP-DX, Cora text exports) and compare them: overlay, waterfall or heat map.
 
 - **Processing:** baseline correction, normalisation, derivative, *difference A − B*, and a **Calculator…**
   for arbitrary expressions.
@@ -207,8 +207,8 @@ comparison.
 
 ## Calibration
 
-The Raman shift axis comes from the instrument's **factory calibration**. For an instrument other than the development unit, load its
-`BS_Device_Settings.ini` (vendor software, `BS_System` folder) once with **Instrument → Load factory
+The Raman shift axis comes from the instrument's **factory calibration**. For a new instrument, load its
+`BS_Device_Settings.ini` (in the `BS_System` folder of the instrument PC) once with **Instrument → Load factory
 calibration…**; it is stored per serial number and used whenever that instrument is connected. A user calibration corrects it
 using one or more reference standards. The header shows which calibration is in use; **Revert to factory
 calibration** returns to the factory one at any time.

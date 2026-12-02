@@ -307,10 +307,10 @@ void MainWindow::buildMenus() {
     m->addAction(QStringLiteral("Use simulator"), this, [this] { connectInstrument(true); });
     m->addAction(QStringLiteral("Reconnect"), this, [this] { connectInstrument(false); });
     QAction* fac = m->addAction(QStringLiteral("Load factory calibration…"), this, &MainWindow::loadFactoryCalibration);
-    fac->setToolTip(QStringLiteral("The instrument's BS_Device_Settings.ini from the vendor software (BS_System folder): "
-                                   "its wavelength calibration, stored per serial number"));
+    fac->setToolTip(QStringLiteral("The instrument's settings file BS_Device_Settings.ini (BS_System folder): its wavelength "
+                                   "calibration, stored per serial number"));
     m_shutDownAction = m->addAction(QStringLiteral("Shut down instrument…"), this, &MainWindow::shutDownInstrument);
-    m_shutDownAction->setToolTip(QStringLiteral("Laser off, then switch the instrument off (vendor shutdown)"));
+    m_shutDownAction->setToolTip(QStringLiteral("Laser off, then switch the instrument off"));
     m_shutDownAction->setEnabled(false);
     m->addSeparator();
     QMenu* onClose = m->addMenu(QStringLiteral("When closing LibreRaman"));
@@ -369,6 +369,17 @@ void MainWindow::buildMenus() {
     QAction* qs = m->addAction(QStringLiteral("Quick start"), this, [this] { showHelp(HelpWindow::Doc::QuickStart); });
     qs->setShortcut(QKeySequence::HelpContents);
     m->addAction(QStringLiteral("Manual"), this, [this] { showHelp(HelpWindow::Doc::Manual); });
+    m->addSeparator();
+    m->addAction(QStringLiteral("About LibreRaman"), this, [this] {
+        QMessageBox::about(this, QStringLiteral("About LibreRaman"),
+                           QStringLiteral("<h3>LibreRaman %1</h3>"
+                                          "<p>Measurement, calibration and analysis of Raman spectra "
+                                          "(Anton Paar Cora 5000).</p>"
+                                          "<p>C. André Ohlin, Umeå University</p>"
+                                          "<p>MIT licence</p>"
+                                          "<p>Tested with: Cora 5000 at 532 nm (Windows 11, macOS 12, Linux).</p>")
+                               .arg(QStringLiteral(LIBRERAMAN_VERSION)));
+    });
 }
 
 void MainWindow::showHelp(HelpWindow::Doc d) {
@@ -498,7 +509,7 @@ void MainWindow::onConnectFailed(const QString& msg) {
         r.setIcon(QMessageBox::Warning);
         r.setText(QStringLiteral("<b>No Raman spectrometer found.</b>"));
         r.setInformativeText(QStringLiteral("Check: USB cable connected · instrument switched on and <i>On</i> "
-                                            "pressed (wait until its screen is ready) · vendor software closed."
+                                            "pressed (wait until its screen is ready) · no other program using the instrument."
                                             "<br><br>") +
                              msg.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>")));
         QPushButton* retry = r.addButton(QStringLiteral("Try again"), QMessageBox::AcceptRole);
@@ -533,7 +544,7 @@ void MainWindow::loadFactoryCalibration() {
     }
     const QString path = QFileDialog::getOpenFileName(
         this, QStringLiteral("Factory calibration of the instrument (BS_Device_Settings.ini)"), QString(),
-        QStringLiteral("Vendor settings (BS_Device_Settings.ini *.ini);;All files (*)"));
+        QStringLiteral("Instrument settings (BS_Device_Settings.ini *.ini);;All files (*)"));
     if (path.isEmpty())
         return;
     try {
