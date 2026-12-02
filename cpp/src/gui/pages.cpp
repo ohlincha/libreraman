@@ -41,8 +41,7 @@ const PlaceholderText kPlaceholders[] = {
     {"Data", "Your spectra: open files, compare, process, export."},
     {"Library", "Spectral library (open databases, literature, your own spectra) and matching."},
     {"Analysis", "PCA, EFA, OPA, SIMPLISMA, MCR-ALS, NNLS; comparison with computed spectra."},
-    {"Calibration", "Calibration against reference standards (wizard), quick checks, history. "
-                    "Already available on the command line: python3 -m libreraman calibrate"},
+    {"Calibration", "Calibration against reference standards (wizard), quick checks, history."},
 };
 
 }  // namespace
@@ -50,8 +49,7 @@ const PlaceholderText kPlaceholders[] = {
 PlaceholderPage::PlaceholderPage(const QString& title, const QString& text, QWidget* parent)
     : Page(parent), m_title(title) {
     auto* v = new QVBoxLayout(this);
-    auto* lab = new QLabel(QStringLiteral("<h2>%1</h2><p>%2</p><p style='color:#888'>Coming in a later version; "
-                                          "see docs/SPECIFICATION.md.</p>")
+    auto* lab = new QLabel(QStringLiteral("<h2>%1</h2><p>%2</p><p style='color:#888'>Not available in this version.</p>")
                                .arg(title.toHtmlEscaped(), text.toHtmlEscaped()),
                            this);
     lab->setWordWrap(true);

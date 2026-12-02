@@ -1,6 +1,6 @@
 # LibreRaman — quick start
 
-For students and technicians measuring on the Anton Paar Cora 5000 with LibreRaman (version 0.4.0). It covers
+For students and technicians measuring on the Anton Paar Cora 5000 with LibreRaman (version 0.4.1). It covers
 the everyday steps; everything else is in the [full manual](MANUAL.md). In the program both are under **Help**.
 
 ## 1. Install
@@ -103,7 +103,7 @@ A series is saved as its own folder (one CSV per spectrum plus `series.csv`) ins
 ![The Data area: three spectra overlaid, with the peak table (simulator)](quickstart-data.png)
 
 1. Click **Data** on the left. Spectra just measured are already in the list; **Open…** (or drag files onto the
-   list) adds saved ones (CSV, TXT, SPC, JCAMP-DX, vendor files).
+   list) adds saved ones (CSV, TXT, SPC, JCAMP-DX, Cora text exports).
 2. Tick the spectra to show. **Show:** *Overlay*, *Stacked* or *Heat map*; **Normalise:** *none*, *max* or *area*.
 3. The baseline is removed as on the Measure page (*as Measure page*; arPLS by default). Peaks are picked
    automatically and listed in the **Peaks** table; click the plot to add a peak, right-click near one to

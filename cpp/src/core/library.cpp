@@ -205,7 +205,7 @@ QString sourceLabel(Source s) {
     case Source::Rruff: return QStringLiteral("RRUFF");
     case Source::Literature: return QStringLiteral("Literature");
     case Source::Computed: return QStringLiteral("Computed");
-    case Source::Vendor: return QStringLiteral("Vendor");
+    case Source::Vendor: return QStringLiteral("Manufacturer");
     }
     return QStringLiteral("Own");
 }
@@ -1247,11 +1247,11 @@ void createDemo(Library& lib, bool withStandards) {
             }
         e.source = Source::Own;
         e.sourceId = QStringLiteral("simulator:%1").arg(s.first);
-        e.licence = QStringLiteral("LibreRaman demo data (MIT), recorded on the development Cora 5000");
+        e.licence = QStringLiteral("LibreRaman demo data (MIT), measured on a Cora 5000");
         e.laserNm = defaultCalibration().channels.at(532).laser_nm;
         e.conditions = QStringLiteral("532 nm, counts per second, dark subtracted");
         e.op = QStringLiteral("LibreRaman");
-        e.notes = QStringLiteral("Demo entry generated from the simulator recordings (resource simulator.bin).");
+        e.notes = QStringLiteral("Demo entry from the simulator spectra.");
         e.tags = QStringList{"demo"};
         e.provenance.insert("generator", QStringLiteral("library::createDemo, LibreRaman %1").arg(LIBRERAMAN_VERSION));
         e.provenance.insert("calibration", QStringLiteral("factory (built-in), S/N %1").arg(defaultCalibration().serial));

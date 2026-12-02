@@ -299,7 +299,7 @@ void Cora::waitSpec(int ch, double timeout_s) {
         QString hint;
 #if defined(Q_OS_WIN)
         hint = " On Windows the spectrometers need the WinUSB driver (installed by LibreRaman-Setup; "
-               "the vendor software then can't use them on this PC). " + windrivers::HINT;
+               "other programs for the instrument then cannot use them on this PC). " + windrivers::HINT;
 #endif
         throw Error(QString("spectrometer for %1 nm did not appear on USB.%2").arg(ch).arg(hint).toStdString());
     }

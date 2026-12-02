@@ -113,7 +113,8 @@ private slots:
         QVERIFY(help);
         QStringList items;
         for (QAction* a : help->actions()) items << a->text();
-        QCOMPARE(items, (QStringList{QStringLiteral("Quick start"), QStringLiteral("Manual")}));
+        QCOMPARE(items, (QStringList{QStringLiteral("Quick start"), QStringLiteral("Manual"), QString(),
+                                     QStringLiteral("About LibreRaman")}));
         QVERIFY(!win.helpWindow());
         help->actions().at(1)->trigger();
         QVERIFY(win.helpWindow() && win.helpWindow()->isVisible());

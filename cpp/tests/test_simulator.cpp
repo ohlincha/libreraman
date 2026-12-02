@@ -58,7 +58,7 @@ private slots:
         QCOMPARE(st.channel, 532);
         QCOMPARE(st.spectrometers, std::vector<int>({532, 1064}));
         QVERIFY(!st.laser_on);
-        QCOMPARE(logs, QStringList({"Connected to the simulator (spectra recorded on a real Cora 5000)",
+        QCOMPARE(logs, QStringList({"Connected to the simulator (example spectra of a Cora 5000)",
                                     "Initialized (simulator, 532 nm path)"}));
         QCOMPARE(s.laserSettleS(), 1.0 / 500.0);
         bool threw = false;

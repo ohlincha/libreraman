@@ -825,7 +825,7 @@ void MeasurePage::updateMinInterval() {
     }
     const bool tooShort = m_interval->value() * unitSeconds(m_intervalUnit->currentText()) < mi;
     m_minLabel->setText(QStringLiteral("minimum ≈ %1 s per spectrum").arg(mi, 0, 'f', 1) +
-                        (tooShort ? QStringLiteral("  — interval too short!") : QString()));
+                        (tooShort ? QStringLiteral("  — interval too short") : QString()));
     m_minLabel->setStyleSheet(tooShort ? QStringLiteral("color: %1; font-size: 9pt;").arg(theme::warningText().name())
                                        : muted);
     m_interval->setStyleSheet(tooShort ? QStringLiteral("background: %1;").arg(theme::warningBackground().name())

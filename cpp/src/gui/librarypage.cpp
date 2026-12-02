@@ -408,7 +408,7 @@ QWidget* LibraryPage::buildBrowser() {
     m_add->setToolTip(QStringLiteral("New entry from a band list you type in (spectra: “From file…”, Import, or "
                                      "“Add to library…” on the Measure and Data pages)"));
     m_addFile = new QPushButton(QStringLiteral("From file…"));
-    m_addFile->setToolTip(QStringLiteral("Add spectra from files (CSV, vendor text, SPC, JCAMP-DX) as new entries "
+    m_addFile->setToolTip(QStringLiteral("Add spectra from files (CSV, Cora text export, SPC, JCAMP-DX) as new entries "
                                          "(as Import ▸ Spectrum files)"));
     m_edit = new QPushButton(QStringLiteral("Edit…"));
     m_delete = new QPushButton(QStringLiteral("Delete"));

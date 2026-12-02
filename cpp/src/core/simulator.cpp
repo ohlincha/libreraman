@@ -222,7 +222,7 @@ QStringList SimCora::sampleNames() const {
 
 void SimCora::connect() {
     sleepScaled(0.3);
-    log("Connected to the simulator (spectra recorded on a real Cora 5000)");
+    log("Connected to the simulator (example spectra of a Cora 5000)");
 }
 
 Status SimCora::status() {
