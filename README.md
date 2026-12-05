@@ -143,3 +143,5 @@ whenever that instrument is connected. Without it, the built-in values of the de
 ## License
 
 MIT. The protocol was worked out from USB traffic for interoperability with an instrument we own.
+
+Not affiliated with or endorsed by any instrument manufacturer; product names are used only to state compatibility.
