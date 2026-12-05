@@ -30,6 +30,19 @@ program under **Help**. `tools/manual_pdf.sh` remakes the PDFs (pandoc and Chrom
 
 ## Install
 
+On Debian 13 and Ubuntu 24.04 the simplest way is the APT repository, which also brings updates with
+`sudo apt upgrade`:
+
+```
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSL https://ohlincha.github.io/apt/ohlincha.gpg -o /etc/apt/keyrings/ohlincha.gpg
+echo "deb [signed-by=/etc/apt/keyrings/ohlincha.gpg] https://ohlincha.github.io/apt trixie main" \
+  | sudo tee /etc/apt/sources.list.d/ohlincha.list
+sudo apt update && sudo apt install libreraman
+```
+
+On Ubuntu 24.04 write `noble` instead of `trixie`.
+
 Installers are attached to each
 [release](https://github.com/ohlincha/libreraman/releases) (and to every CI run of *Build installers*):
 
