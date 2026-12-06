@@ -121,7 +121,9 @@ void StatusStrip::update(const StatusView& st) {
         m_laser->set(Tone::Orange, QStringLiteral("▲ ARMED"), QStringLiteral("laser can be switched on"));
     else
         m_laser->set(Tone::Grey, QStringLiteral("○ NOT ARMED"), QStringLiteral("press ARM on the instrument"));
-    if (st.compartmentOpen)
+    if (st.compartmentOpen && st.laserOn)
+        m_comp->set(Tone::Red, QStringLiteral("▢ OPEN"), QStringLiteral("laser on: lid open"), true);
+    else if (st.compartmentOpen)
         m_comp->set(Tone::Yellow, QStringLiteral("▢ OPEN"), QStringLiteral("laser disabled"));
     else
         m_comp->set(Tone::Green, QStringLiteral("■ CLOSED"));

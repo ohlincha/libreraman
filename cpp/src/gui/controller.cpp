@@ -235,12 +235,23 @@ void Controller::poll() {
             st.laserOn = s.laser_on;
             st.channel = s.channel;
             ping(s.laser_on);
+            m_pollFailures = 0;
             if (++m_ka % 4 == 0)
                 m_inst->keepalive();
         } catch (const std::exception& e) {
-            m_conn = Connection::Lost;
-            st.connection = connectionName(m_conn);
-            emit log(QStringLiteral("Connection lost: ") + what(e));
+            // one failed read (e.g. a USB timeout) is not a lost connection: keep the watchdog informed with the
+            // last known laser state, and give up only after three failures in a row (1.5 s)
+            st.armed = m_last.armed;
+            st.compartmentOpen = m_last.compartmentOpen;
+            st.channel = m_last.channel;
+            st.laserOn = m_inst->laserOn();
+            ping(st.laserOn);
+            if (++m_pollFailures >= 3) {
+                m_pollFailures = 0;
+                m_conn = Connection::Lost;
+                st.connection = connectionName(m_conn);
+                emit log(QStringLiteral("Connection lost: ") + what(e));
+            }
         }
         st.model = m_info.model;
         st.serial = m_info.serial;
@@ -426,7 +437,7 @@ bool Controller::acquire(const MeasureSettings& s, const QString& tag) {
         o.background = s.background != QLatin1String("none");
         o.prebleach_s = s.prebleach_s;
         o.stop = &m_stop;
-        lr::Spectrum sp = m_inst->acquire(o);
+        lr::Spectrum sp = s.laserOff ? m_inst->acquireLaserOff(o.exposure_s, o.averages) : m_inst->acquire(o);
         sp.setMeta(QStringLiteral("sample"), s.sample);
         emit acquired(sp, tag);
     });

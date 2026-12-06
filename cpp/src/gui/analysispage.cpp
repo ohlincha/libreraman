@@ -1654,7 +1654,7 @@ void AnalysisPage::computeAmbiguity(bool wait) {
 void AnalysisPage::bandsDone(std::vector<AmbiguityBand> b, unsigned generation) {
     m_runMcr->setEnabled(true);
     m_stopMcr->setEnabled(false);
-    m_bandsButton->setEnabled(m_mcr != nullptr);
+    m_bandsButton->setEnabled(m_mcr && m_mcrGeneration == m_generation);
     if (generation == m_generation && !m_stop) m_bands = std::move(b);
     drawMcr();
     emit ambiguityFinished();
@@ -1679,7 +1679,7 @@ void AnalysisPage::drawMcr() {
     m_mcrSpectra->clear();
     m_mcrConc->clear();
     drawMcrLof();
-    if (!m_mcr) return;
+    if (!m_mcr || m_mcrGeneration != m_generation) return;   // result of other data: not on these axes
     const McrResult& r = *m_mcr;
     const PlotPalette& pal = m_mcrSpectra->plotPalette();
     const int k = int(r.S.rows());
@@ -2815,7 +2815,7 @@ bool AnalysisPage::exportCsv(const QString& kind, const QString& path) {
         return writeCsv(path, c, head, {}, cols, m_error);
     }
     if (kind == QLatin1String("spectra") || kind == QLatin1String("concentrations")) {
-        if (!m_mcr) return none(QStringLiteral("MCR-ALS"));
+        if (!m_mcr || m_mcrGeneration != m_generation) return none(QStringLiteral("current MCR-ALS"));
         const McrResult& r = *m_mcr;
         QStringList c = common;
         c << r.message << QStringLiteral("lack of fit %: %1, explained variance %: %2").arg(r.lof).arg(r.r2);

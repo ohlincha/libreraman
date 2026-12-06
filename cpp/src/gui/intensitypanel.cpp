@@ -31,6 +31,8 @@ namespace lr::gui {
 namespace {
 
 const QString kTag = QStringLiteral("intensity:");
+const QString kLampTag = QStringLiteral("intensity-lamp:");        // lamp on, laser off
+const QString kLampDarkTag = QStringLiteral("intensity-lampdark:"); // lamp off, laser off
 
 QGroupBox* box(const QString& title) {
     auto* g = new QGroupBox(title);
@@ -82,7 +84,7 @@ IntensityPanel::IntensityPanel(Host host, QWidget* parent) : QWidget(parent), m_
         "<b>Table</b>: two columns, Raman shift (cm⁻¹) and relative intensity.</p>"));
     connect(m_kind, &QComboBox::currentIndexChanged, this, [this] {
         updateForm();
-        redraw();
+        referenceChanged();
     });
     f->addRow(QStringLiteral("Reference"), m_kind);
     m_temp = new QDoubleSpinBox;
@@ -92,7 +94,7 @@ IntensityPanel::IntensityPanel(Host host, QWidget* parent) : QWidget(parent), m_
     m_temp->setValue(2856);
     m_temp->setSuffix(QStringLiteral(" K"));
     m_temp->setToolTip(QStringLiteral("Colour temperature of the lamp (2856 K = CIE illuminant A)"));
-    connect(m_temp, &QDoubleSpinBox::valueChanged, this, &IntensityPanel::redraw);
+    connect(m_temp, &QDoubleSpinBox::valueChanged, this, &IntensityPanel::referenceChanged);
     f->addRow(QStringLiteral("Temperature"), m_temp);
     m_btnTable = new QPushButton(QStringLiteral("Choose table…"));
     m_tableLabel = muted(QStringLiteral("no table"));
@@ -251,7 +253,7 @@ bool IntensityPanel::setTableFile(const QString& path) {
                                   .arg(m_table.tableShift.back(), 0, 'f', 0));
         setReferenceKind(response::Reference::Kind::Table);
         updateEnabled();
-        redraw();
+        referenceChanged();
         return true;
     } catch (const std::exception& e) {
         m_result->setText(QStringLiteral("<span style='color:%1'>%2</span>")
@@ -286,14 +288,47 @@ bool IntensityPanel::measure() {
     s.averages = m_scans->value();
     s.background = QStringLiteral("each");
     s.channel = 0;
-    if (!c->acquire(s, kTag + reference().label())) return false;
+    // a lamp needs no laser: lamp spectrum with the laser off, then a dark spectrum with the lamp off
+    const bool lamp = response::Reference::Kind(m_kind->currentData().toInt()) == response::Reference::Kind::Blackbody;
+    s.laserOff = lamp;
+    if (!c->acquire(s, (lamp ? kLampTag : kTag) + reference().label())) return false;
     m_busy = true;
     m_result->setText(QStringLiteral("Measuring the reference…"));
     updateEnabled();
     return true;
 }
 
-void IntensityPanel::onAcquired(const lr::Spectrum& sp0, const QString& tag) {
+void IntensityPanel::onAcquired(const lr::Spectrum& acquired, const QString& acquiredTag) {
+    QString tag = acquiredTag;
+    lr::Spectrum sp0 = acquired;
+    if (tag.startsWith(kLampTag)) {                    // lamp measured: now the same with the lamp off
+        m_busy = false;
+        m_lamp = acquired;
+        Controller* c = m_host.controller ? m_host.controller() : nullptr;
+        const bool go = c && QMessageBox::information(this, QStringLiteral("Intensity response"),
+                                                      QStringLiteral("Switch the lamp off (leave it in place), then press OK."),
+                                                      QMessageBox::Ok | QMessageBox::Cancel) == QMessageBox::Ok;
+        MeasureSettings s;
+        s.sample = QStringLiteral("intensity reference, lamp off");
+        s.exposure_s = acquired.exposure_s;
+        s.averages = acquired.averages;
+        s.laserOff = true;
+        if (go && c->acquire(s, kLampDarkTag + tag.mid(kLampTag.size()))) {
+            m_busy = true;
+            m_result->setText(QStringLiteral("Measuring with the lamp off…"));
+        } else {
+            m_result->setText(QStringLiteral("Cancelled."));
+        }
+        updateEnabled();
+        return;
+    }
+    if (tag.startsWith(kLampDarkTag)) {                // lamp minus dark
+        sp0 = m_lamp;
+        for (size_t i = 0; i < sp0.intensity.size() && i < acquired.intensity.size(); ++i)
+            sp0.intensity[i] -= acquired.intensity[i];
+        sp0.background = acquired.signal;
+        tag = kTag + tag.mid(kLampDarkTag.size());
+    }
     if (!tag.startsWith(kTag)) return;
     m_busy = false;
     lr::Spectrum sp = sp0;
@@ -336,6 +371,10 @@ void IntensityPanel::evaluate(const Vec& x, const Vec& y, double rawMax, double 
                               const QString& file) {
     m_x = x;
     m_y = y;
+    m_rawMax = rawMax;
+    m_evalExposure = exposure;
+    m_evalAverages = averages;
+    m_evalFile = file;
     m_pending.reset();
     try {
         response::Response r = response::compute(x, y, reference(), m_host.laserNm(), rawMax);
@@ -361,6 +400,15 @@ void IntensityPanel::evaluate(const Vec& x, const Vec& y, double rawMax, double 
     }
     updateEnabled();
     redraw();
+}
+
+void IntensityPanel::referenceChanged() {
+    if (!m_pending || m_x.empty()) {
+        redraw();
+        return;
+    }
+    const Vec x = m_x, y = m_y;
+    evaluate(x, y, m_rawMax, m_evalExposure, m_evalAverages, m_evalFile);
 }
 
 bool IntensityPanel::acceptPending() {

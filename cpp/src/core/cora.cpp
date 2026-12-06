@@ -33,7 +33,17 @@ void sleepS(double s) {
 // settle. release() (normal exit) and the destructor (exception/stop) switch it off and pulse again.
 class Cora::LaserGuard {
 public:
-    LaserGuard(Cora& c, double power_mw, bool allowOpen = false) : c_(c) {
+    // stop: the Stop button; checked before the laser goes on and during the settle wait (throws Stopped).
+    LaserGuard(Cora& c, double power_mw, bool allowOpen = false, const std::atomic<bool>* stop = nullptr) : c_(c) {
+        if (stop && *stop) throw Stopped();
+        auto settle = [stop](double s) {
+            QElapsedTimer t;
+            t.start();
+            while (t.elapsed() < s * 1000) {
+                if (stop && *stop) throw Stopped();
+                sleepS(std::min(0.1, s - t.elapsed() / 1000.0));
+            }
+        };
         auto arm = c_.armStatus();
         const hw::ArmState st = arm->state();
         if (st.compartmentOpen && !allowOpen) throw NotArmed("The sample compartment is open.");
@@ -45,7 +55,7 @@ public:
                 c_.io()->setLine(hw::LASER_LINE, false, /*allowLaser=*/true);
                 c_.laserOn_ = true;
                 c_.log("Laser ON (532 nm)");
-                sleepS(LASER_SETTLE_532);
+                settle(LASER_SETTLE_532);
             } else {
                 const ChannelCal& cal = c_.cal_.channels.at(1064);
                 const double p = power_mw > 0 ? power_mw : c_.defaultPower1064_;
@@ -57,7 +67,7 @@ public:
                 d->setCurrent(cal.pwr_coeff[0] + cal.pwr_coeff[1] * p);
                 c_.laserOn_ = true;
                 c_.log("Laser ON (1064 nm, " + py::fixed(p, 0) + " mW)");
-                sleepS(LASER_SETTLE_1064);
+                settle(LASER_SETTLE_1064);
             }
         } catch (...) {
             c_.laserOff();                    // may throw HardwareError, which then replaces the error (as Python)
@@ -364,9 +374,12 @@ void Cora::laserOff() {
             errors << e.what();
         }
     }
+    if (!errors.isEmpty()) {                  // not confirmed: keep reporting the laser as on (alarm, watchdog)
+        log("Laser OFF not confirmed: " + errors.join("; "));
+        throw HardwareError(("could not confirm laser off: " + errors.join("; ")).toStdString());
+    }
     if (laserOn_) log("Laser OFF");
     laserOn_ = false;
-    if (!errors.isEmpty()) throw HardwareError(("could not confirm laser off: " + errors.join("; ")).toStdString());
 }
 
 void Cora::laserOffNow() {
@@ -410,7 +423,7 @@ Spectrum Cora::acquire(const AcquireOptions& o) {
     if (ch == 0) throw Error("not initialized");
     Vec sig;
     {
-        LaserGuard laser(*this, o.power_mw);
+        LaserGuard laser(*this, o.power_mw, false, o.stop);
         if (o.prebleach_s > 0) {
             log("Pre-bleaching for " + py::g(o.prebleach_s) + " s");
             bleach(o.prebleach_s, o.stop);
@@ -431,7 +444,7 @@ void Cora::acquireLaserOn(const AcquireOptions& o, const Vec& background, const 
     std::lock_guard<std::recursive_mutex> lk(lock_);
     const int ch = channel_;
     if (ch == 0) throw Error("not initialized");
-    LaserGuard laser(*this, o.power_mw, o.allowOpenCompartment);
+    LaserGuard laser(*this, o.power_mw, o.allowOpenCompartment, o.stop);
     try {
         while (!(o.stop && *o.stop) && (!more || more())) {
             const Vec sig = meanFrames(frames(o.exposure_s, o.averages, o.stop));

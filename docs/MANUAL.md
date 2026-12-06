@@ -1,6 +1,6 @@
 # LibreRaman — manual
 
-This covers the desktop application (version 0.4.2). For the everyday steps see the [quick start](QUICKSTART.md);
+This covers the desktop application (version 0.4.3). For the everyday steps see the [quick start](QUICKSTART.md);
 for installation, the [README](../README.md). In the program both documents are under **Help**.
 
 ## The window
@@ -265,6 +265,8 @@ the spectrum (2D/G in carbons, or ratios of bands at 500 and 3000 cm⁻¹) depen
 
 1. Put the reference in the sample position, choose it, and press **▶ MEASURE REFERENCE** (or **Use a saved
    spectrum…**). Use an exposure that keeps the signal well below saturation; the reference must reach S/N ≥ 50.
+   A lamp is measured with the laser off: after the lamp spectrum, switch the lamp off when asked; its dark
+   spectrum is subtracted. Changing the reference or the lamp temperature recomputes the result.
 2. Check the plots: measured vs true curve (the valid range is shaded) and the correction factor next to the one
    in use. Warnings appear if the factor varies more than 30-fold or covers less than 1500 cm⁻¹.
 3. **Accept** stores it for this instrument and channel (`response_<serial>_<channel>.json` next to the

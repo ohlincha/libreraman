@@ -370,14 +370,21 @@ std::vector<DataSpectrum> readSpc(const QString& path, const QString& base) {
             for (quint32 i = 0; i < n; ++i) x.push_back(f32(off + 4 * qsizetype(i)));
             off += 4 * qsizetype(n);
         }
-        const int e = (fexp == 0x80 || subExp == 0x80) ? subExp : fexp;
-        need(off + 4 * qsizetype(n));
+        // 0x80 (in the header or the sub-file) = IEEE float; otherwise a signed power-of-two exponent (the
+        // sub-file's, or the header's when the sub-file has none) and 32-bit, or 16-bit with TSPREC, integers
+        const bool isFloat = fexp == 0x80 || subExp == 0x80;
+        const int e = qint8(subExp != 0 ? subExp : fexp);
+        const bool y16 = !isFloat && (flags & 0x01);
+        const qsizetype w = y16 ? 2 : 4;
+        need(off + w * qsizetype(n));
         Vec y(n);
         for (quint32 i = 0; i < n; ++i) {
-            const qsizetype o = off + 4 * qsizetype(i);
-            y[i] = e == 0x80 ? f32(o) : double(qFromLittleEndian<qint32>(u + o)) * std::pow(2.0, e - 32);
+            const qsizetype o = off + w * qsizetype(i);
+            y[i] = isFloat ? f32(o)
+                   : y16   ? double(qFromLittleEndian<qint16>(u + o)) * std::pow(2.0, e - 16)
+                           : double(qFromLittleEndian<qint32>(u + o)) * std::pow(2.0, e - 32);
         }
-        off += 4 * qsizetype(n);
+        off += w * qsizetype(n);
         DataSpectrum d;
         d.name = nsub <= 1 ? base : QString("%1 #%2").arg(base).arg(k + 1);
         d.x = xyxys ? x : (flags & kTXVALS) ? xs : linspace(first, last, long(npts));

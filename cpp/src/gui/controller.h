@@ -56,6 +56,7 @@ struct MeasureSettings {                      // Python MeasurePage.settings() f
     QString background = QStringLiteral("each");   // "each" | "none"
     double prebleach_s = 0.0;
     int channel = 0;                          // 532 / 1064; 0 = keep the current channel
+    bool laserOff = false;                    // acquire(): laser off (external lamp), no background
     lr::Meta meta;                            // extra metadata for the saved spectrum (e.g. repeat k/N, #11)
 };
 
@@ -183,6 +184,7 @@ private:
 
     QTimer m_timer;
     int m_ka = 0;
+    int m_pollFailures = 0;                   // status() failures in a row (poll(), GUI thread)
     std::unique_ptr<lr::watchdog::WatchdogClient> m_watchdog;
 };
 

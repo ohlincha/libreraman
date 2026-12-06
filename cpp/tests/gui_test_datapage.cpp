@@ -795,6 +795,17 @@ void GuiTestDataPage::exportFiles() {
     const QStringList csv = p.exportSpectra(tmp.path(), "csv");
     QCOMPARE(csv.size(), 3);
     QVERIFY(csv.last().endsWith("/with___odd__name.csv"));
+    {                                                   // same safe name twice: second file gets _2
+        DataPage q;
+        q.setMessagesEnabled(false);
+        q.addSpectrum(synth("A:1", {{{800, 900, 12}}}, 50, 9));
+        q.addSpectrum(synth("A/1", {{{800, 900, 12}}}, 50, 9));
+        QTemporaryDir t2;
+        const QStringList two = q.exportSpectra(t2.path(), "csv");
+        QCOMPARE(two.size(), 2);
+        QVERIFY(two[0] != two[1]);
+        QVERIFY(two[1].endsWith("_2.csv"));
+    }
     const QStringList jdx = p.exportSpectra(tmp.path(), "jdx");
     QCOMPARE(jdx.size(), 3);
     const std::vector<int> ticked = p.tickedRows();
