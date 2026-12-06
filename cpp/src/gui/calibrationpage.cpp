@@ -863,7 +863,14 @@ void CalibrationPage::updateHeader() {
     m_hdrReminder->setVisible(!rem.isEmpty());
 }
 
+QString CalibrationPage::samplesKey() const { return serial() + QLatin1Char('/') + QString::number(channel()); }
+
 void CalibrationPage::onConnected() {
+    if (!m_samples.empty() && m_samplesFor != samplesKey()) {   // samples of the instrument used before
+        m_samples.clear();
+        invalidateFit();
+        updateSamplesTable();
+    }
     // the simulator does not load user calibrations itself (Cora::connect does): use its own files
     if (lr::Instrument* inst = instrument(); inst && inst->simulated()) {
         for (int ch : {532, 1064}) {
@@ -1156,6 +1163,8 @@ bool CalibrationPage::matchAgainstFactory() {
 }
 
 void CalibrationPage::addSample(Sample s) {
+    if (m_samplesFor != samplesKey()) m_samples.clear();   // samples of another instrument or channel
+    m_samplesFor = samplesKey();
     matchSample(s);
     const auto it = std::find_if(m_samples.begin(), m_samples.end(),
                                  [&](const Sample& old) { return old.standard == s.standard; });
@@ -1720,6 +1729,15 @@ void CalibrationPage::updateDetectorPlot() {
 bool CalibrationPage::acceptCalibration() {
     if (!m_fit)
         return false;
+    if (m_samplesFor != samplesKey()) {               // fitted on another instrument or channel
+        message(QStringLiteral("Calibration"),
+                QStringLiteral("The instrument or channel changed since the standards were measured: measure them again."));
+        m_samples.clear();
+        invalidateFit();
+        updateSamplesTable();
+        updateEnabled();
+        return false;
+    }
     if (!acceptable()) {
         QStringList failed;
         for (const Rule& r : m_rules)

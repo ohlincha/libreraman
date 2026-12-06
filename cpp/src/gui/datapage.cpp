@@ -13,6 +13,7 @@
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QClipboard>
+#include <QSet>
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
@@ -1727,6 +1728,7 @@ void DataPage::calculatorDialog() {
 // =============================================================================================== export
 QStringList DataPage::exportSpectra(const QString& dir, const QString& kind) {
     QStringList written, errors;
+    QSet<QString> used;                                // two spectra with the same name: _2, _3, … (no overwrite)
     for (int r : tickedRows()) {
         const fileio::DataSpectrum& s = m_entries[size_t(r)].sp;
         fileio::DataSpectrum out;
@@ -1734,7 +1736,11 @@ QStringList DataPage::exportSpectra(const QString& dir, const QString& kind) {
         std::tie(out.x, out.y) = processed(s);
         out.meta = s.meta;
         out.setMeta(QStringLiteral("processing"), describeProcessing());
-        const QString path = QDir(dir).filePath(safeName(s.name) + (kind == "csv" ? ".csv" : ".jdx"));
+        const QString ext = kind == "csv" ? ".csv" : ".jdx";
+        QString path = QDir(dir).filePath(safeName(s.name) + ext);
+        for (int k = 2; used.contains(path.toLower()); ++k)
+            path = QDir(dir).filePath(safeName(s.name) + QStringLiteral("_%1").arg(k) + ext);
+        used.insert(path.toLower());
         try {
             if (kind == "csv") fileio::writeCsv(path, out);
             else fileio::writeJcamp(path, out);

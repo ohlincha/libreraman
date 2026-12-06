@@ -201,6 +201,8 @@ private:
 
     PageContext m_ctx;
     std::vector<Sample> m_samples;
+    QString m_samplesFor;                             // samplesKey() when the samples were taken
+    QString samplesKey() const;                       // "serial/channel" of the instrument now
     QString m_shown;                                  // standard shown in the wizard plot
     std::optional<calib::Result> m_fit;
     QString m_fitKind;

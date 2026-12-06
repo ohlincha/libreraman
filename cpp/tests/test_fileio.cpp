@@ -386,6 +386,47 @@ private slots:
         QCOMPARE(r[1].y, plain[1].y);
     }
 
+    void spcExponents() {
+        // single-file SPC by hand: float y with the exponent only in the header (sub-file 0), a negative
+        // (signed) integer exponent, and 16-bit integers (TSPREC)
+        auto make = [](uchar flags, uchar fexp, uchar subexp, const QByteArray& y) {
+            QByteArray b(512 + 32, '\0');
+            auto* u = reinterpret_cast<uchar*>(b.data());
+            u[0] = flags;
+            u[1] = 0x4B;
+            u[3] = fexp;
+            const int w = (flags & 0x01) ? 2 : 4;
+            qToLittleEndian<quint32>(quint32(y.size() / w), u + 4);
+            const double first = 100, last = 300;
+            quint64 q;
+            std::memcpy(&q, &first, 8);
+            qToLittleEndian<quint64>(q, u + 8);
+            std::memcpy(&q, &last, 8);
+            qToLittleEndian<quint64>(q, u + 16);
+            u[512 + 1] = subexp;
+            return b + y;
+        };
+        auto read = [](const QByteArray& b) {
+            QTemporaryDir dir;
+            writeFile(dir.filePath("e.spc"), b);
+            return fileio::read(dir.filePath("e.spc")).at(0).y;
+        };
+        QByteArray fy(12, '\0');
+        const float fv[3] = {1.5f, -2.25f, 1000.0f};
+        for (int i = 0; i < 3; ++i) {
+            quint32 w;
+            std::memcpy(&w, &fv[i], 4);
+            qToLittleEndian<quint32>(w, reinterpret_cast<uchar*>(fy.data()) + 4 * i);
+        }
+        QCOMPARE(read(make(0, 0x80, 0, fy)), (Vec{1.5, -2.25, 1000}));
+        QByteArray iy(12, '\0');
+        for (int i = 0; i < 3; ++i) qToLittleEndian<qint32>(qint32(1 << 30) * (i + 1) / 2, reinterpret_cast<uchar*>(iy.data()) + 4 * i);
+        QCOMPARE(read(make(0, 0xFF, 0, iy)), (Vec{0.0625, 0.125, 0.1875}));   // 2^29 k * 2^(-1-32)
+        QByteArray sy(6, '\0');
+        for (int i = 0; i < 3; ++i) qToLittleEndian<qint16>(qint16(-16384 + 16384 * i), reinterpret_cast<uchar*>(sy.data()) + 2 * i);
+        QCOMPARE(read(make(0x01, 0, 0, sy)), (Vec{-0.25, 0, 0.25}));          // int16 * 2^(0-16)
+    }
+
     void sorted() {
         fileio::DataSpectrum d{"s", {3, 1, 2}, {30, 10, 20}, {}, {}, {3.5, 1.5, 2.5}, {1, 2}};
         d.sorted();

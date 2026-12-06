@@ -68,6 +68,7 @@ private:
     void updateForm();
     void updateEnabled();
     void redraw();
+    void referenceChanged();                          // a pending result is recomputed for the new reference
 
     Host m_host;
     Controller* m_ctl = nullptr;
@@ -75,6 +76,10 @@ private:
     response::Reference m_table;                       // last table read
     std::optional<response::Response> m_pending;
     Vec m_x, m_y;                                      // reference spectrum shown
+    lr::Spectrum m_lamp;                               // lamp spectrum, until the lamp-off one arrives
+    double m_rawMax = 0, m_evalExposure = 0;           // evaluate()'s other inputs, for referenceChanged()
+    int m_evalAverages = 0;
+    QString m_evalFile;
 
     QComboBox* m_kind;
     QDoubleSpinBox* m_temp;

@@ -78,6 +78,12 @@ public:
     // false or o.stop is set; each spectrum is passed to each(). Returns normally when stopped.
     virtual void acquireLaserOn(const AcquireOptions& o, const Vec& background, const std::function<bool()>& more,
                                 const std::function<void(Spectrum&)>& each) = 0;
+    // Laser-off spectrum (an external light source, e.g. a calibration lamp): averaged frames, no background.
+    Spectrum acquireLaserOff(double exposure_s, int averages) {
+        const int ch = channel_;
+        const Vec sig = dark(exposure_s, averages);
+        return makeSpectrum(ch, exposure_s, averages, pixelNumbers(ch), sig, Vec(sig.size(), 0.0), 0.0);
+    }
     // Stop button (GUI controller stop()): laser(s) off right away, from any thread, without waiting for the
     // running measurement. Errors are ignored.
     virtual void laserOffNow() = 0;
