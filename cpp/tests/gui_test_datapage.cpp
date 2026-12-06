@@ -569,7 +569,7 @@ void GuiTestDataPage::carbonDG() {
     QVERIFY(p.exportCarbon(cpath));
     QFile f(cpath);
     QVERIFY(f.open(QIODevice::ReadOnly));
-    const QString csv = QString::fromUtf8(f.readAll());
+    const QString csv = QString::fromUtf8(f.readAll()).replace(QStringLiteral("\r\n"), QStringLiteral("\n"));   // CRLF on Windows
     QVERIFY(csv.startsWith(QStringLiteral("spectrum,quantity,value,error,unit\nhard carbon,model,")));
     QVERIFY(csv.contains(QStringLiteral("I_D/I_G (area)")));
     QVERIFY(p.exportPeaks(tmp.filePath("peaks.csv")));

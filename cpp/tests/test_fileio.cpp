@@ -420,7 +420,7 @@ private slots:
         }
         QCOMPARE(read(make(0, 0x80, 0, fy)), (Vec{1.5, -2.25, 1000}));
         QByteArray iy(12, '\0');
-        for (int i = 0; i < 3; ++i) qToLittleEndian<qint32>(qint32(1 << 30) * (i + 1) / 2, reinterpret_cast<uchar*>(iy.data()) + 4 * i);
+        for (int i = 0; i < 3; ++i) qToLittleEndian<qint32>(qint32((1 << 29) * (i + 1)), reinterpret_cast<uchar*>(iy.data()) + 4 * i);
         QCOMPARE(read(make(0, 0xFF, 0, iy)), (Vec{0.0625, 0.125, 0.1875}));   // 2^29 k * 2^(-1-32)
         QByteArray sy(6, '\0');
         for (int i = 0; i < 3; ++i) qToLittleEndian<qint16>(qint16(-16384 + 16384 * i), reinterpret_cast<uchar*>(sy.data()) + 2 * i);
