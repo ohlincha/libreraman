@@ -615,7 +615,7 @@ std::vector<AssignmentRow> ComputedPanel::assignment() const {
     const auto b = bands(m_entries[std::size_t(r)].calc, options());
     const Matching m = m_matching->currentIndex() == 1 ? Matching::Nearest : Matching::Hungarian;
     std::vector<peaks::Peak> pk;
-    if (hasExperimental()) {
+    if (hasExperimental() && !m_expX.empty()) {      // under 10 points nothing is processed
         const double lo = m_expX.front(), hi = m_expX.back();
         std::vector<Band> inside;
         for (const Band& x : b)

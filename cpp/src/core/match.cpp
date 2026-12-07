@@ -205,6 +205,11 @@ void bandSpectrum(const std::vector<PeakEntry>& bands, double fwhm, Vec& x, Vec&
     }
     lo = std::floor(lo - 150);
     hi = std::ceil(hi + 150);
+    if (hi - lo < 500) {                // at least 500 cm-1, so one or a few close bands pass minOverlap (400)
+        const double pad = std::ceil((500 - (hi - lo)) / 2);
+        lo -= pad;
+        hi += pad;
+    }
     const size_t n = size_t(hi - lo) + 1;
     x.resize(n);
     y.assign(n, 0.0);

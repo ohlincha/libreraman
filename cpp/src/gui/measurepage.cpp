@@ -1006,6 +1006,14 @@ void MeasurePage::flushRedraw() {
 
 void MeasurePage::showEvent(QShowEvent* e) {
     Page::showEvent(e);
+    // an intensity correction accepted or removed on the Calibration page: reprocess what is shown
+    if (m_respRevision != lr::response::revision()) {
+        m_respRevision = lr::response::revision();
+        if (processingSettings().intensity) {
+            processingChanged();
+            return;
+        }
+    }
     if (m_redrawPending)
         scheduleRedraw();
 }
@@ -1152,13 +1160,15 @@ void MeasurePage::redraw() {
     } else if (mode == Cor) {
         shown = y;
         m_baseCurve->clearData();
-    } else {                                           // Python: smooth(despike(raw)) / despike(raw) / raw
-        if (ps.smooth)
-            shown = lr::processing::smooth(lr::processing::despike(raw));
-        else if (ps.despike)
-            shown = lr::processing::despike(raw);
-        else
-            shown = raw;
+    } else {                       // the data under the baseline: intensity-corrected, despiked, smoothed as ticked
+        shown = ps.intensity
+                    ? lr::response::corrected(x, raw, sp.metaValue(QLatin1String(lr::response::kSerialKey)), sp.channel)
+                    : raw;
+        try {
+            if (ps.despike) shown = lr::processing::despike(shown);
+            if (ps.smooth) shown = lr::processing::smooth(shown, ps.smoothWindow);   // as process() does
+        } catch (const std::exception&) {              // too few points for the smoothing window: as measured
+        }
         if (m_showBaseline->isChecked())
             m_baseCurve->setData(x, pr.base);
         else

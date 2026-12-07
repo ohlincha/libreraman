@@ -207,6 +207,11 @@ Args parse(const QStringList& argv) {
         for (const auto& c : COMMANDS) q << py::repr(c);
         usageError("argument cmd: invalid choice: " + py::repr(a.cmd) + " (choose from " + q.join(", ") + ")");
     }
+    if (!(a.exposure > 0)) usageError("argument --exposure: must be greater than 0");
+    if (a.averages < 1) usageError("argument --averages: must be at least 1");
+    if (a.count < 1) usageError("argument --count: must be at least 1");
+    if (!(a.interval >= 0)) usageError("argument --interval: must not be negative");
+    if (a.power < 0) usageError("argument --power: must not be negative");
     return a;
 }
 

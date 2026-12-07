@@ -91,6 +91,7 @@ std::optional<Response> loadFile(const QString& path);
 void save(const Response& r, const QString& path);
 QString accept(const Response& r);                // history copy + active file; returns the history path
 bool remove(const QString& serial, int channel);  // removes the active file (history kept)
+int revision();                                   // counts accept()/remove() in this process (cache keys)
 
 // Active correction of an instrument and channel, cached and re-read when the file changes; nullptr if there
 // is none or it is unreadable. Thread-safe.

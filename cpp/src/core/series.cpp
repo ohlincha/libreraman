@@ -325,9 +325,11 @@ struct Run {
                      {"started", started},
                      {"exposure_s", py::str(s.exposure_s)},
                      {"averages", QString::number(s.averages)}};
-        if (s.laserStaysOn) meta.emplace_back("mode", "as fast as possible, laser on, background once");
+        const bool noBg = s.background == "none";
+        if (s.laserStaysOn) meta.emplace_back("mode", noBg ? "as fast as possible, laser on, no background"
+                                                           : "as fast as possible, laser on, background once");
         else meta.emplace_back("interval_s", py::str(s.interval_s));
-        meta.emplace_back("background", s.laserStaysOn ? QString("once") : s.background);
+        meta.emplace_back("background", s.laserStaysOn && !noBg ? QString("once") : s.background);
         meta.emplace_back("software", "LibreRaman " LIBRERAMAN_VERSION);
         writer = std::make_unique<SeriesFileWriter>(folder, s.files, header, s.sample + " time series", meta);
     }
@@ -393,12 +395,13 @@ QString runTimeSeries(Instrument& inst, const SeriesSettings& s, const std::atom
         }
         r.start = now();
         r.makeFolder();
-        const Vec bg = inst.dark(s.exposure_s, s.averages);
+        const Vec bg = s.background == "none" ? Vec() : inst.dark(s.exposure_s, s.averages);   // empty: none
         int k = 0;
         AcquireOptions o;
         o.exposure_s = s.exposure_s;
         o.averages = s.averages;
         o.power_mw = s.power_mw;
+        o.prebleach_s = s.prebleach_s;     // once, before the first spectrum (the laser then stays on)
         o.stop = &stop;
         inst.acquireLaserOn(
             o, bg,

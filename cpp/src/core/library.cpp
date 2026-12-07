@@ -287,13 +287,17 @@ struct Library::Impl {
         Impl& d;
         bool done = false;
         explicit Tx(Impl& impl) : d(impl) {
-            if (d.txDepth++ == 0 && !d.db.transaction())
+            if (d.txDepth == 0 && !d.db.transaction())   // count only an open transaction (a throw skips ~Tx)
                 fail(QStringLiteral("library database error: %1").arg(d.db.lastError().text()));
+            ++d.txDepth;
         }
         void commit() {
             done = true;
-            if (--d.txDepth == 0 && !d.db.commit())
-                fail(QStringLiteral("library database error: %1").arg(d.db.lastError().text()));
+            if (--d.txDepth == 0 && !d.db.commit()) {
+                const QString e = d.db.lastError().text();
+                d.db.rollback();                          // don't leave the transaction open
+                fail(QStringLiteral("library database error: %1").arg(e));
+            }
         }
         ~Tx() {
             if (!done && --d.txDepth == 0) d.db.rollback();

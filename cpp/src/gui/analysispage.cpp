@@ -1045,7 +1045,7 @@ void AnalysisPage::updatePreview() {
             m_regionOn->setChecked(true);
             m_updating = false;
             preprocessChanged();
-        });
+        }, Qt::QueuedConnection);                // preprocessChanged() rebuilds the preview, deleting this region
     }
     m_preview->autoRange();
 }
@@ -1796,7 +1796,7 @@ void AnalysisPage::runNnls() {
         }
         break;
     default:
-        if (!m_simplisma && !m_opa) runPureVariables();
+        if (m_dirty[2] || (!m_simplisma && !m_opa)) runPureVariables();   // method or k changed: recompute first
         if (m_simplisma) K = m_simplisma->S;
         else if (m_opa && m_pureMethod->currentIndex() == 1) K = m_opa->estimate;
         else if (m_opa) {
@@ -1819,6 +1819,7 @@ void AnalysisPage::runNnls() {
                 m_nnlsAll.push_back(nnlsFit(K, m_data.x, m_data.row(i), m_nnlsOrder->value()));
         } else if (target < m_data.rows()) {
             m_nnls = std::make_unique<NnlsFit>(nnlsFit(K, m_data.x, m_data.row(target), m_nnlsOrder->value()));
+            m_nnlsRow = target;
         }
     } catch (const Error& e) {
         setInfo(m_nnlsInfo, QString::fromStdString(e.what()), true);
@@ -2103,6 +2104,7 @@ QString AnalysisPage::trendKey(const bandtrend::Band& b) {
     QString k = QStringLiteral("%1|%2|%3").arg(b.lo, 0, 'g', 17).arg(b.hi, 0, 'g', 17).arg(b.localBaseline);
     if (bandtrend::needsFit(b.quantity)) {
         k += QStringLiteral("|fit|%1|%2").arg(b.profile).arg(b.main);
+        if (bandtrend::isCarbon(b.quantity)) k += QStringLiteral("|carbon");   // carbon and profile fits fill different fields
         for (const peaks::Peak& p : b.guesses) k += QStringLiteral("|%1/%2").arg(p.position, 0, 'g', 17).arg(p.fwhm, 0, 'g', 17);
     }
     return k;
@@ -2873,13 +2875,15 @@ bool AnalysisPage::exportCsv(const QString& kind, const QString& path) {
             cols.push_back(rn);
             return writeCsv(path, c, head, m_data.names, cols, m_error);
         }
+        // the row that was fitted (the target box may have changed since)
+        const int target = m_nnlsRow;
+        if (target < 0 || target >= m_data.rows()) return none(QStringLiteral("NNLS fit"));
         const NnlsFit& f = *m_nnls;
         QStringList amounts;
         for (size_t j = 0; j < f.coefficients.size(); ++j)
             amounts << QStringLiteral("%1 = %2").arg(m_nnlsNames.value(int(j))).arg(f.coefficients[j], 0, 'g', 10);
-        c << QStringLiteral("target: %1").arg(m_nnlsTarget->currentText()) << QStringLiteral("amounts: %1").arg(amounts.join(", "))
+        c << QStringLiteral("target: %1").arg(m_data.names.value(target)) << QStringLiteral("amounts: %1").arg(amounts.join(", "))
           << QStringLiteral("R2: %1").arg(f.r2, 0, 'g', 10);
-        const int target = m_nnlsTarget->currentIndex() - 1;
         QStringList head{QStringLiteral("raman_shift_cm1"), QStringLiteral("spectrum"), QStringLiteral("fit"),
                          QStringLiteral("residual"), QStringLiteral("background")};
         std::vector<Vec> cols{m_data.x, m_data.row(target), f.fitted, f.residual, f.background};
@@ -2930,7 +2934,10 @@ bool AnalysisPage::exportCsv(const QString& kind, const QString& path) {
             // the raw measurements
             const std::vector<Measure>& rows = m_trendCache[b].rows;
             std::vector<Quantity> qs{Quantity::Height, Quantity::Area, Quantity::Centroid, Quantity::Fwhm};
-            if (needsFit(band.quantity)) qs.insert(qs.end(), {Quantity::FitArea, Quantity::FitHeight, Quantity::FitPosition, Quantity::FitFwhm});
+            if (isCarbon(band.quantity))
+                qs.insert(qs.end(), {Quantity::CarbonIdIgArea, Quantity::CarbonIdIgHeight, Quantity::CarbonLa, Quantity::CarbonGPosition});
+            else if (needsFit(band.quantity))
+                qs.insert(qs.end(), {Quantity::FitArea, Quantity::FitHeight, Quantity::FitPosition, Quantity::FitFwhm});
             for (Quantity q : qs) {
                 const Series e = extract(rows, q);
                 head << QStringLiteral("%1 %2").arg(band.name, quantityKey(q));

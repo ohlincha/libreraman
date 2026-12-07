@@ -1003,7 +1003,7 @@ std::pair<std::vector<int>, Vec> matchComponents(const Matrix& truth, const Matr
     for (int i = 0; i < k; ++i)
         for (int j = 0; j < m; ++j) corr(i, j) = correlation(truth.row(i).transpose(), found.row(j).transpose());
     std::vector<int> perm(size_t(k), -1);
-    if (k <= 8 && m >= k) {
+    if (m <= 8 && m >= k) {                    // all m! orders of the found rows: only for small m
         std::vector<int> idx(static_cast<size_t>(m));
         std::iota(idx.begin(), idx.end(), 0);
         double bestScore = -1;

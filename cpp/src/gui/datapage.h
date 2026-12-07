@@ -221,6 +221,7 @@ signals:
 
 protected:
     void changeEvent(QEvent* e) override;
+    void showEvent(QShowEvent* e) override;               // redraws if the intensity correction changed
     bool eventFilter(QObject* obj, QEvent* e) override;   // band-strip tooltips on the plot
 
 private:
@@ -238,6 +239,7 @@ private:
         double dy, dx;
     };
     QString settingsKey() const;
+    int m_drawnRevision = -1;                     // response::revision() at the last redraw
     static constexpr int kProcessBudgetMs = 50;
     static constexpr int kMaxCurves = 24;        // overlay / stacked: more ticked spectra are thinned out
     bool m_followUp = false;                     // a redraw for spectra still to be processed is posted

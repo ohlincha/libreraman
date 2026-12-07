@@ -372,9 +372,15 @@ void SimCora::acquireLaserOn(const AcquireOptions& o, const Vec& background, con
     if (ch == 0) throw Error("not initialized");
     LaserGuard laser(*this, o.allowOpenCompartment);
     try {
+        if (o.prebleach_s > 0) {
+            log("Pre-bleaching for " + py::g(o.prebleach_s) + " s");
+            bleach(o.prebleach_s, o.stop);
+        }
         while (!(o.stop && *o.stop) && (!more || more())) {
             const Vec sig = meanFrames(frames(o.exposure_s, o.averages, o.stop));
-            Spectrum sp = makeSpectrum(ch, o.exposure_s, o.averages, pixelNumbers(ch), sig, background, o.power_mw);
+            const Vec bg = background.empty() ? Vec(sig.size(), 0.0) : background;   // empty: no background
+            Spectrum sp = makeSpectrum(ch, o.exposure_s, o.averages, pixelNumbers(ch), sig, bg, o.power_mw);
+            if (o.prebleach_s > 0) sp.setMeta("prebleach_s", py::str(o.prebleach_s));
             if (each) each(sp);
         }
     } catch (const Stopped&) {
