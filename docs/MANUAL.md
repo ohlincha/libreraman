@@ -1,6 +1,6 @@
 # LibreRaman — manual
 
-This covers the desktop application (version 0.4.3). For the everyday steps see the [quick start](QUICKSTART.md);
+This covers the desktop application (version 0.4.4). For the everyday steps see the [quick start](QUICKSTART.md);
 for installation, the [README](../README.md). In the program both documents are under **Help**.
 
 ## The window
@@ -36,8 +36,9 @@ instrument when LibreRaman closes; **Help** has *Quick start* (F1) and this *Man
 1. Put the sample in, close the compartment, press **ARM** on the instrument.
 2. Set exposure and number of scans, optionally *remove cosmic rays* and *smooth (Savitzky–Golay)*.
 3. Press **▶ MEASURE** for one spectrum, or switch to *Time series* and press **⟳ START SERIES** for repeated
-   spectra at a fixed interval (or *as fast as possible*, laser stays on). **❚❚ Pause** / **■ Stop** control
-   the series.
+   spectra at a fixed interval (or *as fast as possible*, laser stays on; the background is then measured once
+   at the start, or not at all with *background: none*, and a pre-bleach runs once before the first spectrum).
+   **❚❚ Pause** / **■ Stop** control the series.
 4. To try a series without the instrument: **Instrument → Use simulator**, choose a *reaction:* sample in the
    simulator bar (its spectra change with time), press *Press ARM* and *Close compartment*. The sample
    *demo: sample changing under the laser* fades and shifts while the laser is on (to try the damage check).

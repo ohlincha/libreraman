@@ -232,6 +232,35 @@ private slots:
         QCOMPARE(QDir(folder).entryList({"*.csv"}, QDir::Files).size(), 4);
     }
 
+    // laser stays on: "no background" subtracts nothing, and the pre-bleach runs once before the first spectrum
+    void laserStaysOnNoBackgroundPrebleach() {
+        QTemporaryDir dir;
+        QStringList instLogs;
+        auto s = std::make_unique<SimCora>(defaultCalibration(), [&](const QString& m) { instLogs << m; }, 200.0, 3);
+        s->connect();
+        s->initialize();
+        s->pressArm();
+        SeriesSettings set;
+        set.folder = dir.path();
+        set.exposure_s = 0.2;
+        set.count = 2;
+        set.laserStaysOn = true;
+        set.background = "none";
+        set.prebleach_s = 0.3;
+        std::atomic<bool> stop{false};
+        int n = 0;
+        SeriesCallbacks cb;
+        cb.spectrum = [&](const Spectrum& sp) {
+            ++n;
+            for (double v : sp.background) QCOMPARE(v, 0.0);
+            QCOMPARE(sp.metaValue("prebleach_s"), QString("0.3"));
+        };
+        runTimeSeries(*s, set, stop, cb);
+        QCOMPARE(n, 2);
+        QCOMPARE(instLogs.count("Pre-bleaching for 0.3 s"), 1);
+        QVERIFY(!s->laserOn());
+    }
+
     void laserStaysOnRequiresArm() {
         QTemporaryDir dir;
         auto s = sim(200.0, false);

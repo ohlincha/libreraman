@@ -837,7 +837,13 @@ QString DataPage::settingsKey() const {
         .arg(s.baseline, QString::number(s.strength, 'g', 17), QString::number(int(s.despike)),
              QString::number(int(s.smooth)), QString::number(s.smoothWindow), QString::number(s.derivative),
              QString::number(s.derivWindow), s.normalize, s.band ? QString::number(*s.band, 'g', 17) : QString())
-           + QStringLiteral("|intensity=%1|fit_min=%2").arg(int(s.intensity)).arg(s.fitMin, 0, 'g', 17);
+           + QStringLiteral("|intensity=%1|fit_min=%2").arg(s.intensity ? response::revision() + 1 : 0).arg(s.fitMin, 0, 'g', 17);
+}
+
+void DataPage::showEvent(QShowEvent* e) {
+    QWidget::showEvent(e);
+    // an intensity correction accepted or removed on the Calibration page: the cached processing is stale
+    if (settings().intensity && m_drawnRevision != response::revision()) redraw();
 }
 
 QString DataPage::describeProcessing() const {
@@ -901,6 +907,7 @@ void DataPage::redraw() {
     QStringList problems;
     std::vector<std::pair<Vec, Vec>> data;
     const QString key = settingsKey();
+    m_drawnRevision = response::revision();
     // Processing is cached per entry. Spectra not processed yet are processed for at most kProcessBudgetMs per
     // redraw (a long series added at once); the rest are drawn by follow-up redraws in later event-loop passes.
     QElapsedTimer budget;
@@ -1394,13 +1401,15 @@ void DataPage::clearFit() {
 bool DataPage::fitView(QString* error) {
     if (currentRow() < 0) return false;
     const Range v = m_plot->xRange();
-    return fitRange(v.lo, v.hi, error);
+    const double dx = drawnShift(currentRow());   // stacked waterfall: the spectrum is drawn shifted by dx
+    return fitRange(v.lo - dx, v.hi - dx, error);
 }
 
 bool DataPage::refit(QString* error) {
     if (!m_fitRegion) return fitView(error);
     const Range r = m_fitRegion->region();
-    return fitRange(r.lo, r.hi, error);
+    const double dx = drawnShift(currentRow());   // the region is drawn at the shifted spectrum
+    return fitRange(r.lo - dx, r.hi - dx, error);
 }
 
 void DataPage::drawFit(const peaks::FitResult& res, int row) {

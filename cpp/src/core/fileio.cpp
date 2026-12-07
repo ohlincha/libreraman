@@ -178,7 +178,7 @@ std::vector<DataSpectrum> readOwn(const QStringList& lines, const QString& base,
     Vec x;
     for (const QStringList& r : data) x.push_back(toFloat(cell(r, xi)));
     std::vector<DataSpectrum> out;
-    if (hdr.size() > 2 && hdr[1].startsWith("t=")) {          // series table
+    if (hdr.size() >= 2 && hdr[1].startsWith("t=")) {         // series table (also of one spectrum)
         for (int j = 1; j < hdr.size(); ++j) {
             DataSpectrum d;
             d.name = base + " " + hdr[j];
@@ -583,9 +583,11 @@ std::vector<DataSpectrum> read(const QString& path) {
     const QString base = QFileInfo(path).completeBaseName();
     const QByteArray raw = readAll(path);
     const QByteArray head = raw.left(4);
+    // SPC by extension, or by content: version byte 0x4B/0x4C/0x4D and a binary header (text has no NUL bytes;
+    // "WL,counts" or "#Laser" would otherwise look like one)
     if (path.toLower().endsWith(".spc") ||
         (head.size() > 1 && (uchar(head[1]) == 0x4B || uchar(head[1]) == 0x4C || uchar(head[1]) == 0x4D) &&
-         uchar(head[0]) < 0x80))
+         raw.size() >= 256 && raw.left(256).contains('\0')))
         return readSpc(path, base);
     const QString text = QString::fromUtf8(raw);
     if (text.trimmed().startsWith("##")) {

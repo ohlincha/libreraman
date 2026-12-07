@@ -1,5 +1,6 @@
 // Repeated measurements of one vial (#11): mean ± sd of the spectra and band results, outlier flagging,
 // exclusion, the mean spectrum's metadata and the summary file.
+#include <QTemporaryDir>
 #include <QtTest>
 #include <cmath>
 #include <random>
@@ -123,6 +124,29 @@ private slots:
         QVERIFY(text.contains(QStringLiteral("# band_1001: position ")));
         QVERIFY(text.contains(QStringLiteral("# r3: powder_22.csv (excluded)")));
         QVERIFY(text.contains(QStringLiteral("raman_shift_cm1,mean,sd,r1,r2,r3,r4\n")));
+    }
+
+    // a repeat on a slightly different axis is interpolated into the mean and also written to its column
+    void summaryOtherAxis() {
+        std::vector<Spectrum> s;
+        for (int k = 0; k < 3; ++k) s.push_back(powder(1.0, 0, false, unsigned(40 + k)));
+        for (double& v : s[2].shift) v += 0.3;
+        const Result r = analyse(s, std::vector<bool>(3, false));
+        QTemporaryDir dir;
+        const QString path = dir.filePath(QStringLiteral("rep.csv"));
+        writeSummary(path, s, r, QStringLiteral("powder"));
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly | QIODevice::Text));
+        int rows = 0;
+        while (!f.atEnd()) {
+            const QString line = QString::fromUtf8(f.readLine()).trimmed();
+            if (line.startsWith('#') || line.startsWith(QStringLiteral("raman_shift"))) continue;
+            const QStringList c = line.split(',');
+            QCOMPARE(c.size(), 6);
+            QVERIFY2(!c[5].isEmpty(), qPrintable(line));
+            ++rows;
+        }
+        QVERIFY(rows > 100);
     }
 };
 

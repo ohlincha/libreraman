@@ -427,6 +427,30 @@ private slots:
         QCOMPARE(read(make(0x01, 0, 0, sy)), (Vec{-0.25, 0, 0.25}));          // int16 * 2^(0-16)
     }
 
+    // text that starts like an SPC header ("WL", "#L") is read as text; a series table with one spectrum
+    void sniffTextAndOneSeries() {
+        QTemporaryDir dir;
+        const QString a = dir.filePath("table");
+        {
+            QFile f(a);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("#Laser run\nraman_shift_cm1,intensity\n");
+            for (int i = 0; i < 300; ++i) f.write(QByteArray::number(100 + i) + "," + QByteArray::number(i % 17) + "\n");
+        }
+        const auto da = fileio::read(a);
+        QCOMPARE(int(da.size()), 1);
+        QCOMPARE(int(da[0].x.size()), 300);
+        const QString b = dir.filePath("series.csv");
+        {
+            QFile f(b);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("raman_shift_cm1,t=0.0s\n100,1\n101,2\n102,3\n");
+        }
+        const auto db = fileio::read(b);
+        QCOMPARE(int(db.size()), 1);
+        QCOMPARE(db[0].y[2], 3.0);
+    }
+
     void sorted() {
         fileio::DataSpectrum d{"s", {3, 1, 2}, {30, 10, 20}, {}, {}, {3.5, 1.5, 2.5}, {1, 2}};
         d.sorted();

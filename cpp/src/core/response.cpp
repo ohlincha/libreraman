@@ -12,6 +12,7 @@
 #include <QRegularExpression>
 #include <QTextStream>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <map>
 
@@ -304,16 +305,25 @@ std::optional<Response> loadFile(const QString& path) {
 
 std::optional<Response> load(const QString& serial, int channel) { return loadFile(activePath(serial, channel)); }
 
+namespace {
+std::atomic<int> g_revision{0};
+}
+
+int revision() { return g_revision.load(); }
+
 QString accept(const Response& r) {
     const QString hist = historyPath(r.serial, r.channel);
     save(r, hist);
     save(r, activePath(r.serial, r.channel));
+    ++g_revision;
     return hist;
 }
 
 bool remove(const QString& serial, int channel) {
     const QString p = activePath(serial, channel);
-    return QFile::exists(p) && QFile::remove(p);
+    const bool removed = QFile::exists(p) && QFile::remove(p);
+    if (removed) ++g_revision;
+    return removed;
 }
 
 Vec corrected(const Vec& x, const Vec& y, const QString& serial, int channel, bool* applied) {

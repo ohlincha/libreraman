@@ -319,12 +319,15 @@ void writeSummary(const QString& path, const std::vector<Spectrum>& spectra, con
     o << "raman_shift_cm1,mean,sd";
     for (size_t k = 0; k < spectra.size(); ++k) o << ",r" << (k + 1);
     o << "\n";
+    std::vector<Vec> ys;                      // each repeat on the common axis (interpolated as in analyse())
+    for (const Spectrum& s : spectra)
+        ys.push_back(sameAxis(s.shift, r.x) ? s.intensity : interpolate(s.shift, s.intensity, r.x));
     for (size_t i = 0; i < r.x.size(); ++i) {
         o << py::fixed(r.x[i], 2) << "," << (i < r.mean.size() ? py::fixed(r.mean[i], 1) : QString()) << ","
           << (i < r.sd.size() ? py::fixed(r.sd[i], 1) : QString());
-        for (const Spectrum& s : spectra) {
+        for (const Vec& y : ys) {
             o << ",";
-            if (sameAxis(s.shift, r.x) && i < s.intensity.size()) o << py::fixed(s.intensity[i], 1);
+            if (i < y.size()) o << py::fixed(y[i], 1);
         }
         o << "\n";
     }

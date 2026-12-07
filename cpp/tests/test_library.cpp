@@ -684,6 +684,20 @@ private slots:
         const auto hd = m.searchPeaks(df, {}, 3);
         QVERIFY(!hd.empty());
         QVERIFY2(hd[0].name.contains("LiDFOB"), qPrintable(hd[0].name));
+        // a one-band entry (crystalline silicon, 520 cm-1) takes part in full-spectrum search: its drawn
+        // spectrum is wide enough for the minimum overlap
+        {
+            Vec sx, sy;
+            for (int i = 100; i <= 1800; ++i) {
+                sx.push_back(i);
+                const double d = (i - 520.0) / 2.0;
+                sy.push_back(1000.0 / (1 + d * d) + 3 * std::sin(1.7 * i));
+            }
+            const auto hsi = m.search(sx, sy, 5);
+            QStringList names;
+            for (const auto& h : hsi) names << h.name;
+            QVERIFY2(names.contains("Silicon (crystalline)"), qPrintable(names.join("; ")));
+        }
         // measured reference spectra (open data sets): stored with a peak table, and found by full-spectrum
         // search from a noisy copy with a sloping background
         const auto withData = lib.find(Filter{}, true);

@@ -1,5 +1,6 @@
 // Tests for core/chemometrics with synthetic data: pure spectra made of Gaussian/Lorentzian bands, known
 // concentration profiles (consecutive reaction A -> B -> C, or elution-like Gaussian profiles) and noise.
+#include <QElapsedTimer>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QTextStream>
@@ -85,6 +86,25 @@ int nearestIndex(const Vec& x, double v) {
 class TestChemometrics : public QObject {
     Q_OBJECT
 private slots:
+    // few true components, many found ones: greedy, not m! orders (this hung before)
+    void matchComponentsManyFound() {
+        Matrix truth = Matrix::Zero(2, 50), found = Matrix::Zero(15, 50);
+        for (int j = 0; j < 50; ++j) {
+            truth(0, j) = std::exp(-0.01 * (j - 10) * (j - 10));
+            truth(1, j) = std::exp(-0.01 * (j - 40) * (j - 40));
+            for (int i = 0; i < 15; ++i) found(i, j) = std::sin(0.3 * (i + 1) * j + i);
+        }
+        found.row(7) = truth.row(1);
+        found.row(3) = truth.row(0);
+        QElapsedTimer t;
+        t.start();
+        const auto [perm, corr] = matchComponents(truth, found);
+        QVERIFY(t.elapsed() < 2000);
+        QCOMPARE(perm[0], 3);
+        QCOMPARE(perm[1], 7);
+        Q_UNUSED(corr);
+    }
+
     void resampleLinear() {
         const Vec x{0, 1, 2, 3}, y{0, 10, 20, 30};
         const Vec r = resample(x, y, {-1, 0.5, 2.25, 5});

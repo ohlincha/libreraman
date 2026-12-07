@@ -168,6 +168,7 @@ private:
     std::deque<lr::Spectrum> m_history;               // recent spectra (faded display, trend), at most 50
     std::deque<Processed> m_processed;                // parallel to m_history
     unsigned m_procStamp = 1;                         // incremented when the processing settings change
+    int m_respRevision = 0;                           // lr::response::revision() the processing used
     QTimer* m_redrawTimer = nullptr;
     QElapsedTimer m_sinceRedraw;
     bool m_redrawPending = false;

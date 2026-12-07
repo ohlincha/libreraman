@@ -239,6 +239,7 @@ private:
     chemo::McrOptions m_mcrUsed;
     std::vector<chemo::AmbiguityBand> m_bands;
     std::unique_ptr<chemo::NnlsFit> m_nnls;
+    int m_nnlsRow = -1;                               // the data row m_nnls was fitted to
     std::vector<chemo::NnlsFit> m_nnlsAll;
     QStringList m_nnlsNames;
     chemo::Matrix m_nnlsComponents;

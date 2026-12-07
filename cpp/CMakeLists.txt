@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 if(POLICY CMP0144)
   cmake_policy(SET CMP0144 NEW)        # use <PACKAGENAME>_ROOT hints (LIBUSB_ROOT, HIDAPI_ROOT)
 endif()
-project(LibreRaman VERSION 0.4.3 LANGUAGES CXX)
+project(LibreRaman VERSION 0.4.4 LANGUAGES CXX)
 
 # C++ implementation of LibreRaman (the Python package in ../libreraman is the reference).
 # Layout:  src/core  engine library (Qt Core + SerialPort, libusb, hidapi, Eigen; no widgets)
