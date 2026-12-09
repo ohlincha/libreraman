@@ -32,6 +32,24 @@ namespace {
 
 const QString kNs = QStringLiteral("urn:example:molly");
 
+// How a call made in another thread ended; nothing it throws may escape the thread (that would end the test run).
+template <class F>
+QString outcome(F&& f) {
+    try {
+        f();
+        return QStringLiteral("finished");
+    } catch (const Stopped&) {
+        return QStringLiteral("stopped");
+    } catch (const std::exception& e) {
+        return QStringLiteral("error: ") + QString::fromUtf8(e.what());
+    } catch (...) {
+        return QStringLiteral("error");
+    }
+}
+
+// The simulated device has taken the measurement request (only then may a test cut the network).
+bool measuring(const SimDevice* dev) { return dev->calls().contains(QStringLiteral("Measurement/MeasureSample")); }
+
 QByteArray statusXml(const char* name) {
     return envelope(kNs, QString::fromLatin1(name) + "Response",
                     QByteArray("<") + name + "Result><serialNumber>X1</serialNumber><firmwareVersion>2.0</firmwareVersion>"
@@ -401,14 +419,7 @@ private slots:
         AcquireOptions o;
         o.exposure_s = 0;
         o.stop = &stop;
-        auto f = std::async(std::launch::async, [&] {
-            try {
-                m->acquire(o);
-                return QStringLiteral("finished");
-            } catch (const Stopped&) {
-                return QStringLiteral("stopped");
-            }
-        });
+        auto f = std::async(std::launch::async, [&] { return outcome([&] { m->acquire(o); }); });
         QTRY_VERIFY_WITH_TIMEOUT(m->status().laser_on, 2000);
         stop = true;
         QElapsedTimer t;
@@ -425,14 +436,7 @@ private slots:
         // laserOffNow() alone (no stop flag) also ends the measurement
         AcquireOptions plain;
         plain.exposure_s = 0;
-        auto g = std::async(std::launch::async, [&] {
-            try {
-                m->acquire(plain);
-                return QStringLiteral("finished");
-            } catch (const Stopped&) {
-                return QStringLiteral("stopped");
-            }
-        });
+        auto g = std::async(std::launch::async, [&] { return outcome([&] { m->acquire(plain); }); });
         QTRY_VERIFY_WITH_TIMEOUT(m->status().laser_on, 2000);
         m->laserOffNow();
         QCOMPARE(g.get(), QStringLiteral("stopped"));
@@ -460,16 +464,11 @@ private slots:
         auto* dev2 = static_cast<SimDevice*>(m2->client().transport());
         std::atomic<bool> stop{false};
         o.stop = &stop;
-        auto f = std::async(std::launch::async, [&] {
-            try {
-                m2->acquire(o);
-            } catch (const Stopped&) {
-            }
-        });
-        QTRY_VERIFY_WITH_TIMEOUT(m2->status().laser_on, 2000);
+        auto f = std::async(std::launch::async, [&] { return outcome([&] { m2->acquire(o); }); });
+        QTRY_VERIFY_WITH_TIMEOUT(m2->status().laser_on && measuring(dev2), 2000);
         dev2->setUnreachable(true);
         stop = true;
-        f.get();
+        QCOMPARE(f.get(), QStringLiteral("stopped"));
         QVERIFY(m2->stateUnknown());
         QVERIFY(m2->laserOn());
         QVERIFY(m2->status().laser_on);
@@ -585,14 +584,7 @@ private slots:
         AcquireOptions o;
         o.exposure_s = 0;
         o.stop = &stop;
-        auto f = std::async(std::launch::async, [&] {
-            try {
-                m->acquire(o);
-                return QStringLiteral("finished");
-            } catch (const Stopped&) {
-                return QStringLiteral("stopped");
-            }
-        });
+        auto f = std::async(std::launch::async, [&] { return outcome([&] { m->acquire(o); }); });
         QTRY_VERIFY_WITH_TIMEOUT(m->status().laser_on, 2000);
         m->laserOffNow();
         QCOMPARE(f.get(), QStringLiteral("stopped"));
@@ -625,16 +617,11 @@ private slots:
         AcquireOptions o;
         o.exposure_s = 0;
         o.stop = &stop;
-        auto f = std::async(std::launch::async, [&] {
-            try {
-                m->acquire(o);
-            } catch (const Stopped&) {
-            }
-        });
-        QTRY_VERIFY_WITH_TIMEOUT(m->status().laser_on, 2000);
+        auto f = std::async(std::launch::async, [&] { return outcome([&] { m->acquire(o); }); });
+        QTRY_VERIFY_WITH_TIMEOUT(m->status().laser_on && measuring(dev), 2000);
         dev->setUnreachable(true);
         stop = true;
-        f.get();
+        QCOMPARE(f.get(), QStringLiteral("stopped"));
         QVERIFY(m->stateUnknown() && m->laserOn());
         dev->setUnreachable(false);
         m->setKeepaliveInterval(0);
@@ -648,16 +635,11 @@ private slots:
         l->connect();
         auto* ldev = static_cast<SimDevice*>(l->client().transport());
         stop = false;
-        auto g = std::async(std::launch::async, [&] {
-            try {
-                l->acquire(o);
-            } catch (const std::exception&) {
-            }
-        });
-        QTRY_VERIFY_WITH_TIMEOUT(l->status().laser_on, 2000);
+        auto g = std::async(std::launch::async, [&] { return outcome([&] { l->acquire(o); }); });
+        QTRY_VERIFY_WITH_TIMEOUT(l->status().laser_on && measuring(ldev), 2000);
         ldev->setUnreachable(true);
         stop = true;
-        g.get();
+        QCOMPARE(g.get(), QStringLiteral("stopped"));
         QVERIFY(l->stateUnknown());
         l->setKeepaliveInterval(0);
         // mark the connection lost the way a failed check does
@@ -686,16 +668,11 @@ private slots:
         a->connect();
         auto* adev = static_cast<SimDevice*>(a->client().transport());
         stop = false;
-        auto h = std::async(std::launch::async, [&] {
-            try {
-                a->acquire(o);
-            } catch (const Stopped&) {
-            }
-        });
-        QTRY_VERIFY_WITH_TIMEOUT(a->status().laser_on, 2000);
+        auto h = std::async(std::launch::async, [&] { return outcome([&] { a->acquire(o); }); });
+        QTRY_VERIFY_WITH_TIMEOUT(a->status().laser_on && measuring(adev), 2000);
         adev->setUnreachable(true);
         stop = true;
-        h.get();
+        QCOMPARE(h.get(), QStringLiteral("stopped"));
         QVERIFY(a->stateUnknown());
         adev->setUnreachable(false);
         AcquireOptions fixed;
@@ -728,16 +705,18 @@ private slots:
             m->setKeepaliveInterval(0);
             std::atomic<bool> done{false};
             auto t = std::async(std::launch::async, [&] {
-                while (!done) {
-                    m->keepalive();
-                    (void)m->serial();
-                    m->setTip("any");
-                }
+                return outcome([&] {
+                    while (!done) {
+                        m->keepalive();
+                        (void)m->serial();
+                        m->setTip("any");
+                    }
+                });
             });
             QThread::msleep(5);
             m->close();
             done = true;
-            t.get();
+            QCOMPARE(t.get(), QStringLiteral("finished"));
         }
     }
 
