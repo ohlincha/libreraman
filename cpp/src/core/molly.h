@@ -69,9 +69,10 @@ Connection parseConnectionText(const QByteArray& text, const QString& path = {})
 QString defaultConnectionPath();  // calib::configDir()/molly.conf
 Connection readConnectionFile(const QString& path);               // throws Error (missing file, no namespace/user)
 // Writes the file private to the owner from the start (a new file created owner-only, then moved into place);
-// throws Error if it cannot be written or made private. Windows: Qt's owner permissions only set the read-only
-// attribute, so privacy there rests on the per-user settings folder. Readers and writers below are serialised
-// with each other (one lock for the process).
+// throws Error if it cannot be written or made private. Windows: the new file gets an access list for its owner
+// only (Qt's create permissions; checked with icacls on Windows 11), which is not verified afterwards: there
+// privacy rests on that and on the per-user settings folder, and writing never fails for it. Readers and writers
+// below are serialised with each other (one lock for the process).
 void writeConnectionFile(const Connection& c, const QString& path);
 // Instrument > Molly connection file: reads src and stores it at dst. A file without a certificate keeps the one
 // already stored at dst (a new device only via forgetting the certificate); one with a certificate replaces it.
