@@ -18,8 +18,8 @@ from Gaussian/ORCA/xtb/...), Calibration (standards wizard), a local API and an 
 real instrument at 532 nm (Windows 11, macOS 12 and Linux); 1064 nm is untested (faulty channel on the development
 unit). See [PROTOCOL.md](PROTOCOL.md).
 Molly, a handheld 785 + 852 nm Raman spectrometer driven over the network, is supported on the `molly-driver`
-branch (with a simulator); untested on the instrument so far. It needs OpenSSL 3 (TLS 1.0): Linux has it; the
-Windows installer does not include it (install OpenSSL 3, see the manual) and the macOS app cannot use Molly yet.
+branch (with a simulator); untested on the instrument so far. Its TLS 1.0 goes through OpenSSL 3, which the Windows
+and macOS installers include and Linux provides.
 
 ![LibreRaman measuring a time series (simulator)](docs/screenshot-measure.png)
 
@@ -53,6 +53,7 @@ Installers are attached to each
 | System | File | Notes |
 |---|---|---|
 | Windows 10 (1809+)/11, x64 | `LibreRaman-<version>-Windows-x64-Setup.exe` | also installs the USB drivers, see below |
+| Windows 7 SP1, x64 | `LibreRaman-<version>-Windows7-x64-Setup.exe` | community-patched Qt; untested on real Windows 7 |
 | macOS 12+ (Apple Silicon and Intel) | `LibreRaman-<version>-macOS-universal.dmg` | drag LibreRaman to Applications |
 | Ubuntu 24.04+, Debian 13+ | `libreraman_<version>_amd64.deb` | `sudo apt install ./libreraman_<version>_amd64.deb` |
 | other Linux (Debian 12, Ubuntu 22.04, Fedora, …) | `LibreRaman-<version>-Linux-x86_64.AppImage` | `chmod +x` and run; udev rule see below |

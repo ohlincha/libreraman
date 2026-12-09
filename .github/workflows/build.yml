@@ -1,8 +1,11 @@
 name: Build installers
 # Python (PyInstaller) and C++ (Qt 6) installers. Pushing a tag v* also publishes a GitHub release with
 # whatever built (a failing platform doesn't block the others; re-running it later adds its file).
-#   C++:    cpp-windows (Setup.exe), cpp-macos (universal .dmg) + Intel test, cpp-linux-deb (.deb) + tests
+#   C++:    cpp-windows (Setup.exe), cpp-windows7 (Windows 7 Setup.exe), cpp-macos (universal .dmg) + Intel test,
+#           cpp-linux-deb (.deb) + tests
 #           on Ubuntu 24.04 / Debian 13, cpp-appimage (AppImage) + test on Debian 12
+#   Windows and macOS ship OpenSSL 3 (Molly's TLS 1.0 through Qt's OpenSSL backend); test_molly is built with the
+#   programs and run from the deployed folder to check it (cpp/packaging/{windows,macos}/check-tls.*).
 #   Python: windows (Setup.exe, zips), macos-intel (.dmg)
 # Both Windows installers use installer/windows/libreraman.iss and the wdi-simple driver tool from wdi.yml.
 on:
@@ -32,8 +35,8 @@ jobs:
           modules: qtserialport
           cache: true
           cache-key-prefix: qt-packaging     # (own cache: the SQL drivers are pruned below)
-      - name: libusb, hidapi, Eigen (vcpkg)
-        run: vcpkg install libusb hidapi eigen3 --triplet x64-windows
+      - name: libusb, hidapi, Eigen, OpenSSL 3 (vcpkg)
+        run: vcpkg install libusb hidapi eigen3 openssl --triplet x64-windows
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Version
         shell: bash
@@ -46,10 +49,11 @@ jobs:
             Where-Object { $_.Name -notlike "Qt6QSQLiteDriverPlugin*" } | Remove-Item -Verbose
       - name: Configure (Release, MSVC)
         run: >
-          cmake -S cpp -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLIBRERAMAN_TESTS=OFF
+          cmake -S cpp -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLIBRERAMAN_TESTS=ON
           -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows
-      - run: cmake --build build
-      # programs, libusb/hidapi DLLs, MSVC runtime DLLs (app-local), licence files
+      # the programs and test_molly (the TLS check of the deployed folder), not the other tests
+      - run: cmake --build build --target libreraman libreraman-cli libreraman-mcp test_molly
+      # programs, libusb/hidapi/OpenSSL DLLs, MSVC runtime DLLs (app-local), licence files
       - run: cmake --install build --prefix dist-cpp/LibreRaman
       - name: Deploy Qt (windeployqt) and check the folder
         run: |
@@ -64,7 +68,9 @@ jobs:
           $need = "LibreRaman.exe", "LibreRamanCLI.exe", "Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "Qt6Svg.dll",
                   "Qt6Sql.dll", "Qt6SerialPort.dll", "Qt6Network.dll", "platforms\qwindows.dll",
                   "platforms\qoffscreen.dll", "sqldrivers\qsqlite.dll", "libusb-1.0.dll", "hidapi.dll",
-                  "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "LICENSE.txt", "THIRD-PARTY-NOTICES.txt"
+                  "libssl-3-x64.dll", "libcrypto-3-x64.dll", "tls\qopensslbackend.dll",
+                  "vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "LICENSE.txt", "THIRD-PARTY-NOTICES.txt",
+                  "OPENSSL-LICENSE.txt"
           $missing = @($need | Where-Object { -not (Test-Path "$d\$_") })
           Get-ChildItem -Recurse -File $d | ForEach-Object { $_.FullName.Substring((Resolve-Path $d).Path.Length + 1) }
           "total {0:N1} MB" -f ((Get-ChildItem -Recurse -File $d | Measure-Object Length -Sum).Sum / 1MB)
@@ -80,6 +86,10 @@ jobs:
                  -NoNewWindow -RedirectStandardOutput selftest.txt
           Get-Content selftest.txt
           if ($p.ExitCode -ne 0) { throw "selftest failed ($($p.ExitCode))" }
+      - name: Molly's TLS 1.0 with the shipped OpenSSL (test_molly from the deployed folder)
+        run: >
+          & ./cpp/packaging/windows/check-tls.ps1 -App dist-cpp\LibreRaman -Test build\test_molly.exe
+          -QtTest "$env:QT_ROOT_DIR\bin\Qt6Test.dll"
       - uses: actions/download-artifact@v4
         with: { name: wdi-simple, path: dist/drivers }
       - name: Build the installer (Inno Setup)
@@ -111,8 +121,128 @@ jobs:
                  -RedirectStandardOutput selftest-installed.txt
           Get-Content selftest-installed.txt
           if ($p.ExitCode -ne 0) { throw "installed selftest failed ($($p.ExitCode))" }
+          & ./cpp/packaging/windows/check-tls.ps1 -App $app -Test build\test_molly.exe -QtTest "$env:QT_ROOT_DIR\bin\Qt6Test.dll"
       - uses: actions/upload-artifact@v4
         with: { name: cpp-windows-setup, path: dist/LibreRaman-*-Windows-x64-Setup.exe, if-no-files-found: error }
+
+  # ------------------------------------------------------------------ C++: Windows 7 SP1
+  cpp-windows7:
+    name: C++ Windows 7 installer
+    # As cpp-windows, but the Qt DLLs are swapped for crystalidea/qt6windows7's patched build of the same Qt version
+    # (LGPL-3.0, prebuilt DLLs only; QtSerialPort is not patched and stays official). The VC++ runtime is app-local
+    # from Visual Studio 2022 (14.4x); 14.50 and later dropped Windows 7. Same AppId as the Windows 10/11
+    # installer, so either upgrades the other. Untested on real Windows 7 (CI runs it on Windows Server 2022).
+    needs: wdi
+    timeout-minutes: 60
+    runs-on: windows-2022
+    env:
+      QT7_URL: "https://github.com/crystalidea/qt6windows7/releases/download/v6.8.3/qt6_x64_to_run_on_windows7.7z"
+      QT7_SHA256: "2c825940e2a2dc83ced63a1553f9967efcfd1f71f8441e2fc30eb3a7e6473d86"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: win64_msvc2022_64
+          modules: qtserialport
+          cache: true
+          cache-key-prefix: qt-packaging-win7
+      - name: libusb, hidapi, Eigen, OpenSSL 3 (vcpkg)
+        run: vcpkg install libusb hidapi eigen3 openssl --triplet x64-windows
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Version
+        shell: bash
+        run: echo "LR_VERSION=$(cpp/packaging/version.sh)" >> "$GITHUB_ENV"
+      - name: Keep only Qt's SQLite driver (the others need client libraries we don't ship)
+        run: |
+          Get-ChildItem "$env:QT_ROOT_DIR\plugins\sqldrivers\*" -Exclude "qsqlite*" | Remove-Item -Verbose
+          Get-ChildItem "$env:QT_ROOT_DIR\lib\cmake\Qt6Sql\Qt6Q*DriverPlugin*.cmake" |
+            Where-Object { $_.Name -notlike "Qt6QSQLiteDriverPlugin*" } | Remove-Item -Verbose
+      - name: Configure (Release, MSVC)
+        run: >
+          cmake -S cpp -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLIBRERAMAN_TESTS=ON
+          -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=x64-windows
+      - run: cmake --build build --target libreraman libreraman-cli libreraman-mcp test_molly
+      - run: cmake --install build --prefix dist-cpp/LibreRaman
+      - name: Deploy Qt, swap in the Windows 7 Qt DLLs, app-local VC++ runtime, check the folder
+        run: |
+          $d = "dist-cpp\LibreRaman"
+          foreach ($exe in "LibreRaman.exe", "LibreRamanCLI.exe") {
+            windeployqt --release --no-compiler-runtime --no-translations --no-system-d3d-compiler --no-opengl-sw "$d\$exe"
+            if ($LASTEXITCODE -ne 0) { throw "windeployqt $exe failed" }
+          }
+          Copy-Item "$env:QT_ROOT_DIR\plugins\platforms\qoffscreen.dll" "$d\platforms\"
+          Copy-Item build\libreraman.ico dist-cpp\
+          Invoke-WebRequest $env:QT7_URL -OutFile qt7.7z
+          $h = (Get-FileHash qt7.7z -Algorithm SHA256).Hash
+          if ($h -ne $env:QT7_SHA256) { throw "qt6windows7 checksum mismatch: $h" }
+          7z x -y -oqt7 qt7.7z | Out-Null
+          $q7 = (Resolve-Path qt7).Path
+          Get-ChildItem -Recurse -File "$d" -Filter *.dll | ForEach-Object {
+            $rel = $_.FullName.Substring((Resolve-Path $d).Path.Length + 1)
+            if (Test-Path "$q7\$rel") { Copy-Item "$q7\$rel" $_.FullName -Force; "patched  $rel" } else { "official $rel" }
+          }
+          $crt = Get-ChildItem "$env:VCToolsRedistDir\x64\Microsoft.VC14*.CRT" | Select-Object -First 1
+          $v = (Get-Item "$($crt.FullName)\msvcp140.dll").VersionInfo.FileVersion
+          "VC++ runtime $v from $($crt.FullName)"
+          if ([version]$v -ge [version]"14.50") { throw "VC++ runtime $v no longer supports Windows 7" }
+          Copy-Item "$($crt.FullName)\msvcp140*.dll", "$($crt.FullName)\vcruntime140*.dll", "$($crt.FullName)\concrt140.dll" $d -Force
+          foreach ($f in Get-ChildItem "$d\msvcp140*.dll", "$d\vcruntime140*.dll") {
+            $fv = $f.VersionInfo.FileVersion
+            if ([version]($fv -split ' ')[0] -ge [version]"14.50") { throw "$($f.Name) $fv no longer supports Windows 7" }
+          }
+          $need = "LibreRaman.exe", "LibreRamanCLI.exe", "Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "Qt6Network.dll",
+                  "platforms\qwindows.dll", "platforms\qoffscreen.dll", "sqldrivers\qsqlite.dll", "libusb-1.0.dll",
+                  "hidapi.dll", "libssl-3-x64.dll", "libcrypto-3-x64.dll", "tls\qopensslbackend.dll",
+                  "vcruntime140.dll", "msvcp140.dll", "LICENSE.txt", "THIRD-PARTY-NOTICES.txt", "OPENSSL-LICENSE.txt"
+          $missing = @($need | Where-Object { -not (Test-Path "$d\$_") })
+          Get-ChildItem -Recurse -File $d | ForEach-Object { $_.FullName.Substring((Resolve-Path $d).Path.Length + 1) }
+          if ($missing) { throw "missing in the deployed folder: $missing" }
+      - name: Test the deployed folder (clean PATH, no Qt environment)
+        env: { QT_QPA_PLATFORM: offscreen }
+        run: |
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          Remove-Item env:QT_PLUGIN_PATH, env:QML2_IMPORT_PATH -ErrorAction SilentlyContinue
+          dist-cpp\LibreRaman\LibreRamanCLI.exe standards
+          if ($LASTEXITCODE -ne 0) { throw "LibreRamanCLI standards failed ($LASTEXITCODE)" }
+          $p = Start-Process -FilePath dist-cpp\LibreRaman\LibreRaman.exe -ArgumentList selftest -Wait -PassThru `
+                 -NoNewWindow -RedirectStandardOutput selftest.txt
+          Get-Content selftest.txt
+          if ($p.ExitCode -ne 0) { throw "selftest failed ($($p.ExitCode))" }
+      - name: Molly's TLS 1.0 with the shipped OpenSSL (test_molly from the deployed folder)
+        run: >
+          & ./cpp/packaging/windows/check-tls.ps1 -App dist-cpp\LibreRaman -Test build\test_molly.exe
+          -QtTest "$env:QT_ROOT_DIR\bin\Qt6Test.dll"
+      - uses: actions/download-artifact@v4
+        with: { name: wdi-simple, path: dist/drivers }
+      - name: Build the installer (Inno Setup)
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
+            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+            $env:PATH += ";${env:ProgramFiles(x86)}\Inno Setup 6"
+          }
+          iscc /Qp "/DAppVersion=$env:LR_VERSION" /DCpp /DWin7 installer\windows\libreraman.iss
+          if ($LASTEXITCODE -ne 0) { throw "iscc failed" }
+          Get-ChildItem dist\LibreRaman-*-Windows7-x64-Setup.exe
+      - name: Install silently (without drivers) and test the installed program
+        env: { QT_QPA_PLATFORM: offscreen }
+        run: |
+          $app = "C:\LibreRaman-test"
+          $p = Start-Process "dist\LibreRaman-$env:LR_VERSION-Windows7-x64-Setup.exe" -Wait -PassThru -ArgumentList `
+                 "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/MERGETASKS=!drivers", "/DIR=$app", "/LOG=setup.log"
+          if ($p.ExitCode -ne 0) { Get-Content setup.log; throw "setup failed ($($p.ExitCode))" }
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          Remove-Item env:QT_PLUGIN_PATH, env:QML2_IMPORT_PATH -ErrorAction SilentlyContinue
+          & "$app\LibreRamanCLI.exe" standards
+          if ($LASTEXITCODE -ne 0) { throw "installed LibreRamanCLI standards failed ($LASTEXITCODE)" }
+          $p = Start-Process -FilePath "$app\LibreRaman.exe" -ArgumentList selftest -Wait -PassThru -NoNewWindow `
+                 -RedirectStandardOutput selftest-installed.txt
+          Get-Content selftest-installed.txt
+          if ($p.ExitCode -ne 0) { throw "installed selftest failed ($($p.ExitCode))" }
+          & ./cpp/packaging/windows/check-tls.ps1 -App $app -Test build\test_molly.exe -QtTest "$env:QT_ROOT_DIR\bin\Qt6Test.dll"
+      - uses: actions/upload-artifact@v4
+        with: { name: cpp-windows7-setup, path: dist/LibreRaman-*-Windows7-x64-Setup.exe, if-no-files-found: error }
 
   # ------------------------------------------------------------------ C++: macOS (universal, macOS 12+)
   cpp-macos:
@@ -121,6 +251,8 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: "12.0"
       ARCHS: "arm64 x86_64"
+      OPENSSL_VERSION: "3.5.10"
+      OPENSSL_SHA256: "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"
       DEPS: ${{ github.workspace }}/deps
     steps:
       - uses: actions/checkout@v4
@@ -160,6 +292,34 @@ jobs:
           cmake --build hidapi-build
           cmake --install hidapi-build
           lipo -info "$DEPS"/lib/libhidapi*.dylib
+      # OpenSSL 3 for Qt's OpenSSL TLS backend (Molly's TLS 1.0; the default Secure Transport backend can't):
+      # libssl.3.dylib + libcrypto.3.dylib, universal, macOS 12, put in Contents/Frameworks after macdeployqt
+      # (Qt loads them by name: dyld searches the executable's rpath, ../Frameworks).
+      - uses: actions/cache@v4
+        id: openssl
+        with: { path: openssl-universal, key: "openssl-${{ env.OPENSSL_VERSION }}-macos12-universal-v1" }
+      - name: OpenSSL 3 (per architecture, merged with lipo)
+        if: steps.openssl.outputs.cache-hit != 'true'
+        run: |
+          v=$OPENSSL_VERSION
+          curl -sSLO "https://github.com/openssl/openssl/releases/download/openssl-$v/openssl-$v.tar.gz"
+          echo "$OPENSSL_SHA256  openssl-$v.tar.gz" | shasum -a 256 -c
+          for a in $ARCHS; do
+            t=$([ "$a" = arm64 ] && echo darwin64-arm64-cc || echo darwin64-x86_64-cc)
+            mkdir "openssl-$a" && tar xzf "openssl-$v.tar.gz" -C "openssl-$a" --strip-components 1
+            (cd "openssl-$a" && ./Configure "$t" shared no-tests "-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" \
+               && make -j"$(sysctl -n hw.ncpu)" build_libs >/dev/null)
+          done
+          set -- $ARCHS
+          mkdir openssl-universal
+          for l in libcrypto.3.dylib libssl.3.dylib; do
+            lipo -create "openssl-$1/$l" "openssl-$2/$l" -output "openssl-universal/$l"
+          done
+          cd openssl-universal
+          old=$(otool -L libssl.3.dylib | awk '/libcrypto/ {print $1; exit}')
+          install_name_tool -id @rpath/libcrypto.3.dylib libcrypto.3.dylib
+          install_name_tool -id @rpath/libssl.3.dylib -change "$old" @loader_path/libcrypto.3.dylib libssl.3.dylib
+      - run: lipo -info openssl-universal/*.dylib && otool -L openssl-universal/libssl.3.dylib
       - name: Keep only Qt's SQLite driver (the others need client libraries we don't ship)
         run: |
           find "$QT_ROOT_DIR/plugins/sqldrivers" -type f ! -name 'libqsqlite*' -print -delete
@@ -167,10 +327,11 @@ jobs:
       - name: Configure (universal, macOS 12)
         run: |
           PKG_CONFIG_PATH="$DEPS/lib/pkgconfig" cmake -S cpp -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DLIBRERAMAN_TESTS=OFF -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DLIBRERAMAN_TESTS=ON -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" -DCMAKE_PREFIX_PATH="$DEPS;$QT_ROOT_DIR" \
             -DLIBUSB_ROOT="$DEPS" -DHIDAPI_ROOT="$DEPS"
-      - run: cmake --build build
+      # the programs and test_molly (the TLS check of the bundle), not the other tests
+      - run: cmake --build build --target libreraman libreraman-cli libreraman-mcp test_molly
       - run: cmake --install build --prefix dist-mac
       - name: Deploy Qt and libraries (macdeployqt), sign ad hoc, check
         run: |
@@ -181,6 +342,10 @@ jobs:
           # offscreen platform plugin (selftest, headless use); finds the bundle's frameworks via @rpath
           cp "$QT_ROOT_DIR/plugins/platforms/libqoffscreen.dylib" "$APP/Contents/PlugIns/platforms/"
           install_name_tool -add_rpath @loader_path/../../Frameworks "$APP/Contents/PlugIns/platforms/libqoffscreen.dylib"
+          cp openssl-universal/libssl.3.dylib openssl-universal/libcrypto.3.dylib "$APP/Contents/Frameworks/"
+          ls "$APP/Contents/PlugIns/tls"
+          test -f "$APP/Contents/PlugIns/tls/libqopensslbackend.dylib"
+          test -f "$APP/Contents/Resources/OPENSSL-LICENSE.txt"
           test -f "$APP/Contents/PlugIns/sqldrivers/libqsqlite.dylib"
           test -f "$APP/Contents/Resources/LibreRaman.icns"
           plutil -p "$APP/Contents/Info.plist"
@@ -199,6 +364,12 @@ jobs:
             run QT_QPA_PLATFORM=offscreen arch -x86_64 "$APP/Contents/MacOS/LibreRaman" selftest
           else
             echo "Rosetta not available: x86_64 is tested by cpp-macos-intel"
+          fi
+      - name: Molly's TLS 1.0 with the bundle's OpenSSL (test_molly from a copy of the bundle)
+        run: |
+          cpp/packaging/macos/check-tls.sh dist-mac/LibreRaman.app build/test_molly "$QT_ROOT_DIR/lib"
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            cpp/packaging/macos/check-tls.sh dist-mac/LibreRaman.app build/test_molly "$QT_ROOT_DIR/lib" x86_64
           fi
       - name: dmg
         run: |
@@ -465,7 +636,7 @@ jobs:
     # Publish whatever built, even if a platform job failed (e.g. runner capacity); re-running the failed
     # job later re-runs this one and adds its file. Test jobs are waited for but don't block the upload.
     if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
-    needs: [cpp-windows, cpp-macos, cpp-macos-intel, cpp-linux-deb, cpp-linux-deb-test, cpp-appimage,
+    needs: [cpp-windows, cpp-windows7, cpp-macos, cpp-macos-intel, cpp-linux-deb, cpp-linux-deb-test, cpp-appimage,
             cpp-appimage-test, windows, macos-intel]
     runs-on: ubuntu-latest
     permissions:
@@ -485,6 +656,7 @@ jobs:
           body: |
             **Installers of the C++ version** (recommended):
             - Windows 10/11: `LibreRaman-<version>-Windows-x64-Setup.exe` (also installs the USB drivers)
+            - Windows 7 SP1: `LibreRaman-<version>-Windows7-x64-Setup.exe` (untested on real Windows 7)
             - macOS 12+ (Apple Silicon and Intel): `LibreRaman-<version>-macOS-universal.dmg`
             - Ubuntu 24.04+: `libreraman_<version>_amd64_ubuntu24.04.deb`; Debian 13+: `libreraman_<version>_amd64_debian13.deb`; other Linux: `LibreRaman-<version>-Linux-x86_64.AppImage`
 

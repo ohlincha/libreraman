@@ -6,6 +6,9 @@ LibreRaman is MIT-licensed (see LICENSE). The installers and packages also conta
 - libusb 1.0 (https://libusb.info), GNU LGPL v2.1 or later; shipped as a separate shared library.
   Source: https://github.com/libusb/libusb
 - hidapi (https://github.com/libusb/hidapi), used under its BSD-style licence.
+- OpenSSL 3 (https://www.openssl.org), Apache License 2.0 (OPENSSL-LICENSE.txt); in the Windows and macOS
+  installers as separate shared libraries (libssl/libcrypto), used through Qt's OpenSSL TLS backend for Molly's
+  TLS 1.0. Source: https://github.com/openssl/openssl/releases . Linux packages use the system's OpenSSL.
 - Eigen (https://eigen.tuxfamily.org), MPL 2.0 (header-only; source: https://gitlab.com/libeigen/eigen).
 - SQLite (https://sqlite.org), public domain (inside Qt's SQLite driver).
 - Windows only: the Microsoft Visual C++ runtime DLLs (redistributable under the Visual Studio licence
