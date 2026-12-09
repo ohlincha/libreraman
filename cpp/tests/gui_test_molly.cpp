@@ -2,6 +2,7 @@
 // instrument (stored, menus), the missing connection file, the simulator bar, measuring with automatic and with
 // fixed settings, the status strip (both lasers, TIP), the Calibration area, the connection file entries of the
 // Instrument menu, and switching back to the Cora 5000.
+#include "gui/acquiredialogs.h"
 #include "gui/calibrationpage.h"
 #include "gui/controller.h"
 #include "gui/helpwindow.h"
@@ -49,6 +50,7 @@ private slots:
     void simulator();
     void measureAutomatic();
     void measureFixed();
+    void noSwitchDuringRepeats();
     void fitsWithoutScrolling();
     void connectionFileEntries();
     void networkHelp();
@@ -155,6 +157,14 @@ void GuiTestMolly::measureAutomatic() {
     m->sampleEdit()->setText(QStringLiteral("molly test"));
     QVERIFY(m->mollyAutoBox()->isVisible());
     QVERIFY(m->mollyAutoBox()->isChecked());
+    for (QWidget* w : std::initializer_list<QWidget*>{m->exposureBox(), m->averagesBox(), m->acquisitionBox()})
+        QVERIFY(!w->isEnabled());                       // greyed: the instrument chooses
+    m->mollyAutoBox()->setChecked(false);
+    for (QWidget* w : std::initializer_list<QWidget*>{m->exposureBox(), m->averagesBox(), m->acquisitionBox()})
+        QVERIFY(w->isEnabled());
+    QCOMPARE(m->exposureBox()->maximum(), lr::molly::kMaxIntegrationS);
+    QCOMPARE(m->averagesBox()->maximum(), lr::molly::kMaxScans);
+    m->mollyAutoBox()->setChecked(true);
     QVERIFY(!m->exposureBox()->isEnabled());
     QVERIFY(!m->focusButton()->isVisible());
     QVERIFY(!m->fastestBox()->isVisible());
@@ -205,6 +215,26 @@ void GuiTestMolly::measureFixed() {
     m->mollyAutoBox()->setChecked(true);
 }
 
+void GuiTestMolly::noSwitchDuringRepeats() {
+    MeasurePage* m = m_win->measurePage();
+    m->openRepeatDialog();
+    RepeatDialog* r = m->repeatDialog();
+    QVERIFY(r);
+    r->countBox()->setValue(2);
+    QSignalSpy spectra(m_ctl, &Controller::spectrum);
+    r->start();
+    QVERIFY(spectra.wait(15000));
+    QTRY_VERIFY(r->waitingForVial());                   // between two measurements: not busy, group open
+    QVERIFY(!m_ctl->isBusy());
+    action("instrumentCora")->trigger();
+    QCOMPARE(m_ctl->kind(), Controller::Kind::Molly);
+    QVERIFY(action("instrumentMolly")->isChecked());
+    QVERIFY(log().contains(QStringLiteral("Finish the repeated measurements first")));
+    r->finish();
+    QVERIFY(!r->running());
+    r->close();
+}
+
 void GuiTestMolly::fitsWithoutScrolling() {
     // 1536×864 at 125 %: the settings column does not scroll with the real instrument (no simulator bar)
     MeasurePage* m = m_win->measurePage();
@@ -238,6 +268,10 @@ void GuiTestMolly::connectionFileEntries() {
     }
     QVERIFY(m_win->importMollyConnection(good));
     QVERIFY(QFile::exists(dst));
+    lr::molly::updateConnectionFile(dst, [](lr::molly::Connection& c) { c.certSha256 = "ee55"; });   // paired
+    QVERIFY(m_win->importMollyConnection(good));        // the owner's file again: the certificate stays
+    QCOMPARE(lr::molly::readConnectionFile(dst).certSha256, QByteArray("ee55"));
+    m_win->forgetMollyCertificate();
     const auto perm = QFile::permissions(dst);
     QVERIFY(!(perm & (QFileDevice::ReadGroup | QFileDevice::ReadOther)));
     QCOMPARE(lr::molly::readConnectionFile(dst).user, QStringLiteral("lab"));

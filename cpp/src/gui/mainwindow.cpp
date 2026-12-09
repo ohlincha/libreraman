@@ -3,6 +3,7 @@
 #include "datapage.h"
 #include "datapagehost.h"
 
+#include "acquiredialogs.h"
 #include "apiserver.h"
 #include "desktopentry.h"
 #include "helpwindow.h"
@@ -493,6 +494,11 @@ void MainWindow::chooseInstrument(Controller::Kind k) {
         updateForKind();                                 // back to the instrument in use
         return;
     }
+    if (const RepeatDialog* r = m_measure->repeatDialog(); r && r->running()) {   // one group, one instrument
+        onError(QStringLiteral("Finish the repeated measurements first."));
+        updateForKind();
+        return;
+    }
     const bool sim = m_ctl->simulated();
     m_ctl->setKind(k);
     addLog(QStringLiteral("Instrument: %1").arg(Controller::kindName(k)));
@@ -513,13 +519,8 @@ void MainWindow::reconnectMolly() {
 }
 
 bool MainWindow::importMollyConnection(const QString& path) {
-    const QString dst = lr::molly::defaultConnectionPath();
-    try {
-        lr::molly::Connection c = lr::molly::readConnectionFile(path);
-        if (QFileInfo(path).canonicalFilePath() != QFileInfo(dst).canonicalFilePath()) {
-            c.path = dst;
-            lr::molly::writeConnectionFile(c, dst);   // owner-only (holds the login)
-        }
+    try {   // owner-only (holds the login); a file without a certificate keeps the remembered one
+        lr::molly::importConnectionFile(path, lr::molly::defaultConnectionPath());
     } catch (const std::exception& e) {
         mollyMessage(QStringLiteral("Molly connection file not used: ") + QString::fromUtf8(e.what()), true);
         return false;
@@ -540,11 +541,9 @@ bool MainWindow::setMollyAddress(const QString& host) {
     }
     const QString path = lr::molly::defaultConnectionPath();
     try {
-        lr::molly::Connection c = lr::molly::readConnectionFile(path);
-        if (c.host == h)
+        if (lr::molly::readConnectionFile(path).host == h)
             return true;
-        c.host = h;
-        lr::molly::writeConnectionFile(c, path);
+        lr::molly::updateConnectionFile(path, [&h](lr::molly::Connection& c) { c.host = h; });
     } catch (const std::exception& e) {
         mollyMessage(QStringLiteral("Molly address not changed: ") + QString::fromUtf8(e.what()), true);
         return false;
@@ -557,9 +556,7 @@ bool MainWindow::setMollyAddress(const QString& host) {
 void MainWindow::forgetMollyCertificate() {
     const QString path = lr::molly::defaultConnectionPath();
     try {
-        lr::molly::Connection c = lr::molly::readConnectionFile(path);
-        c.certSha256.clear();
-        lr::molly::writeConnectionFile(c, path);
+        lr::molly::updateConnectionFile(path, [](lr::molly::Connection& c) { c.certSha256.clear(); });
     } catch (const std::exception& e) {
         mollyMessage(QString::fromUtf8(e.what()), true);
         return;

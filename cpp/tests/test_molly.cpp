@@ -2,6 +2,7 @@
 // simulated device, and the HTTPS transport against a local TLS 1.0-only server (certificate from openssl; the
 // test is skipped without the openssl command). Namespace and login here are made up.
 #include <QDir>
+#include <QElapsedTimer>
 #include <QProcess>
 #include <QSslCertificate>
 #include <QSslConfiguration>
@@ -15,7 +16,13 @@
 #include <future>
 
 #include "core/errors.h"
+#include "core/fileio.h"
 #include "core/molly.h"
+
+#if !defined(Q_OS_WIN)
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 using namespace lr;
 using namespace lr::molly;
@@ -36,8 +43,9 @@ QByteArray statusXml(const char* name) {
 // A TLS server in its own thread that answers every request with `reply` and records the requests.
 class TlsServer : public QThread {
 public:
-    TlsServer(QSslCertificate cert, QSslKey key, QByteArray reply, bool tls10Only)
-        : cert_(std::move(cert)), key_(std::move(key)), reply_(std::move(reply)), tls10_(tls10Only) {}
+    TlsServer(QSslCertificate cert, QSslKey key, QByteArray reply, bool tls10Only, QByteArray cipher = "AES256-SHA")
+        : cert_(std::move(cert)), key_(std::move(key)), reply_(std::move(reply)), tls10_(tls10Only),
+          cipher_(std::move(cipher)) {}
     quint16 port() { return portFuture_.get(); }
     QList<QByteArray> requests() {
         std::lock_guard<std::mutex> lk(m_);
@@ -48,14 +56,16 @@ protected:
     void run() override {
         QSslServer srv;
         QSslConfiguration conf = QSslConfiguration::defaultConfiguration();
-        conf.setLocalCertificate(cert_);
-        conf.setPrivateKey(key_);
+        if (!cert_.isNull()) {
+            conf.setLocalCertificate(cert_);
+            conf.setPrivateKey(key_);
+        }
         conf.setPeerVerifyMode(QSslSocket::VerifyNone);
         conf.setProtocol(QSsl::AnyProtocol);
         if (tls10_) {                         // like the device: TLS 1.0, RSA key exchange, AES-256-CBC-SHA
             conf.setBackendConfigurationOption("MinProtocol", "TLSv1");
             conf.setBackendConfigurationOption("MaxProtocol", "TLSv1");
-            conf.setBackendConfigurationOption("CipherString", "AES256-SHA:@SECLEVEL=0");
+            conf.setBackendConfigurationOption("CipherString", cipher_ + ":@SECLEVEL=0");
         }
         srv.setSslConfiguration(conf);
         QObject::connect(&srv, &QSslServer::pendingConnectionAvailable, [&] {
@@ -91,6 +101,7 @@ private:
     QSslKey key_;
     QByteArray reply_;
     bool tls10_;
+    QByteArray cipher_;
     std::promise<quint16> portPromise_;
     std::future<quint16> portFuture_ = portPromise_.get_future();
     std::mutex m_;
@@ -111,7 +122,11 @@ QByteArray chunked(const QByteArray& body) {
 class TestMolly : public QObject {
     Q_OBJECT
 private slots:
-    void initTestCase() { qputenv("XDG_CONFIG_HOME", m_cfg.path().toUtf8()); }
+    void initTestCase() {
+        qputenv("XDG_CONFIG_HOME", m_cfg.path().toUtf8());
+        preferOpenSsl();
+        QVERIFY2(tlsProblem().isEmpty(), qPrintable(tlsProblem()));
+    }
 
     void requestsAsTheDeviceExpects() {
         QCOMPARE(envelope(kNs, "GetDeviceStatus"),
@@ -156,6 +171,65 @@ private slots:
                                       "</GetValidationListResult>")),
                  QStringList({"a.xml", "b.xml"}));
         QCOMPARE(dechunk("5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n"), QByteArray("hello world"));
+        QCOMPARE(dechunk("5;x=1\r\nhello\r\nA\r\n0123456789\r\n0\r\n"), QByteArray("hello0123456789"));
+    }
+
+    void damagedChunks() {
+        for (const char* bad : {"5\r\nhello\r\n",                   // no last chunk
+                                "",                                    // nothing
+                                "-5\r\nhello\r\n0\r\n\r\n",           // negative
+                                "+5\r\nhello\r\n0\r\n\r\n",
+                                "0x5\r\nhello\r\n0\r\n\r\n",          // not plain hex
+                                "zz\r\nhello\r\n0\r\n\r\n",
+                                "\r\nhello\r\n0\r\n\r\n",              // empty size
+                                "9\r\nhello\r\n0\r\n\r\n",            // longer than what is there
+                                "5\r\nhelloXX0\r\n\r\n",                // no CRLF after the data
+                                "fffffffff\r\nhello\r\n0\r\n\r\n",    // absurd size
+                                "7fffffff\r\nhello\r\n0\r\n\r\n"})
+            QVERIFY_THROWS_EXCEPTION(Error, dechunk(QByteArray(bad)));
+    }
+
+    void measurementDeadline() {
+        // 2 s + 11 x acquisition, half as much again and a minute; no upper cap, no overflow
+        QCOMPARE(measureTimeoutMs(0, 0), int(1000 * (60 + 1.5 * (2 + 11 * 0.75))));
+        QVERIFY(measureTimeoutMs(600000, 1) > 6602 * 1000);
+        QVERIFY(measureTimeoutMs(int(kMaxIntegrationS * 1000), kMaxScans) > 0);
+        QVERIFY(double(measureTimeoutMs(int(kMaxIntegrationS * 1000), kMaxScans)) >
+                1000.0 * (2 + 11.0 * kMaxIntegrationS * kMaxScans));
+        QCOMPARE(measureTimeoutMs(INT_MAX, INT_MAX), INT_MAX);
+        auto m = makeMollySimulator({}, 1000.0, 1);
+        m->connect();
+        AcquireOptions o;
+        o.exposure_s = kMaxIntegrationS + 1;
+        QVERIFY_THROWS_EXCEPTION(Error, m->acquire(o));
+        o.exposure_s = 1;
+        o.averages = kMaxScans + 1;
+        QVERIFY_THROWS_EXCEPTION(Error, m->acquire(o));
+    }
+
+    void savedFileNamesMolly() {
+        auto m = makeMollySimulator({}, 1000.0, 3);
+        m->connect();
+        AcquireOptions o;
+        o.exposure_s = 0;
+        const Spectrum s = m->acquire(o);
+        QCOMPARE(s.model, QStringLiteral("Molly"));
+        const QString path = m_cfg.filePath("molly_spectrum.csv");
+        s.saveCsv(path);
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray first = f.readLine();
+        QVERIFY2(first.startsWith("# Molly spectrum, "), first.constData());
+        f.close();
+        const std::vector<fileio::DataSpectrum> d = fileio::read(path);
+        QCOMPARE(int(d.size()), 1);
+        QCOMPARE(d[0].x.size(), s.shift.size());
+        Spectrum cora;                               // no model: the header stays as it was
+        cora.shift = {100, 200};
+        cora.intensity = {1, 2};
+        cora.saveCsv(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QVERIFY(f.readLine().startsWith("# Cora 5000 spectrum, "));
     }
 
     void connectionFile() {
@@ -181,6 +255,90 @@ private slots:
         QCOMPARE(readConnectionFile(path).certSha256, QByteArray("abcd"));
         QVERIFY_THROWS_EXCEPTION(Error, readConnectionFile(m_cfg.filePath("none.conf")));
         QCOMPARE(defaultConnectionPath(), m_cfg.path() + "/libreraman/molly.conf");
+    }
+
+    void connectionFilePrivateFromTheStart() {
+#if defined(Q_OS_WIN)
+        QSKIP("owner-only ACL: not checked here");
+#else
+        Connection c;
+        c.ns = kNs;
+        c.user = "u";
+        c.password = "secret";
+        const QString path = m_cfg.filePath("open.conf");
+        {                                             // an existing file anyone may read
+            QFile f(path);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("[molly]\n");
+        }
+        QVERIFY(QFile::setPermissions(path, QFileDevice::Permissions(0x6644)));   // rw-r--r--
+        const mode_t old = ::umask(0);                // the most permissive umask
+        writeConnectionFile(c, path);
+        ::umask(old);
+        struct stat st {};
+        QCOMPARE(::stat(QFile::encodeName(path).constData(), &st), 0);
+        QCOMPARE(int(st.st_mode & 0777), 0600);
+        QCOMPARE(readConnectionFile(path).password, QStringLiteral("secret"));
+        QCOMPARE(QDir(m_cfg.path()).entryList(QDir::Hidden | QDir::Files).filter(".new").size(), 0);   // no leftovers
+
+        // a folder that can't be written: an error, not a silent success
+        if (::geteuid() != 0) {
+            const QString ro = m_cfg.filePath("ro");
+            QVERIFY(QDir().mkpath(ro));
+            QVERIFY(QFile::setPermissions(ro, QFileDevice::ReadOwner | QFileDevice::ExeOwner));
+            QVERIFY_THROWS_EXCEPTION(Error, writeConnectionFile(c, ro + "/molly.conf"));
+            QFile::setPermissions(ro, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        }
+#endif
+    }
+
+    void importKeepsTheRememberedCertificate() {
+        const QString dst = m_cfg.filePath("imp/molly.conf");
+        const QString src = m_cfg.filePath("from_owner.conf");
+        {
+            QFile f(src);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("[molly]\nnamespace=urn:example:molly\nuser=lab\npassword=pw\n");
+        }
+        importConnectionFile(src, dst);
+        QVERIFY(readConnectionFile(dst).certSha256.isEmpty());
+        Connection used = readConnectionFile(dst);
+        rememberCertificate(dst, used, "aa11");               // first connection
+        QCOMPARE(readConnectionFile(dst).certSha256, QByteArray("aa11"));
+        importConnectionFile(src, dst);                         // the owner's file again (no certificate): kept
+        QCOMPARE(readConnectionFile(dst).certSha256, QByteArray("aa11"));
+        importConnectionFile(dst, dst);                         // the stored file itself
+        QCOMPARE(readConnectionFile(dst).certSha256, QByteArray("aa11"));
+        {                                                       // a file with a certificate replaces it
+            QFile f(src);
+            QVERIFY(f.open(QIODevice::Append));
+            f.write("certificate_sha256=BB22\n");
+        }
+        QCOMPARE(readConnectionFile(src).certSha256, QByteArray("bb22"));
+        importConnectionFile(src, dst);
+        QCOMPARE(readConnectionFile(dst).certSha256, QByteArray("bb22"));
+        updateConnectionFile(dst, [](Connection& c) { c.certSha256.clear(); });   // forgotten
+        QVERIFY(readConnectionFile(dst).certSha256.isEmpty());
+    }
+
+    void certificateOnlyForTheSameConnection() {
+        const QString path = m_cfg.filePath("pin/molly.conf");
+        Connection c;
+        c.ns = kNs;
+        c.user = "u";
+        writeConnectionFile(c, path);
+        const Connection used = readConnectionFile(path);
+        updateConnectionFile(path, [](Connection& f) { f.host = "192.168.7.7"; });   // changed while connecting
+        QVERIFY_THROWS_EXCEPTION(Error, rememberCertificate(path, used, "cc33"));
+        QVERIFY(readConnectionFile(path).certSha256.isEmpty());
+        updateConnectionFile(path, [&](Connection& f) {
+            f.host = used.host;
+            f.certSha256 = "dd44";                              // another file was imported meanwhile
+        });
+        QVERIFY_THROWS_EXCEPTION(Error, rememberCertificate(path, used, "cc33"));
+        QCOMPARE(readConnectionFile(path).certSha256, QByteArray("dd44"));
+        rememberCertificate(path, used, "dd44");                // the same: fine
+        QVERIFY_THROWS_EXCEPTION(Error, rememberCertificate(m_cfg.filePath("pin/none.conf"), used, "cc33"));
     }
 
     void simulatedMeasurements() {
@@ -242,10 +400,100 @@ private slots:
         });
         QTRY_VERIFY_WITH_TIMEOUT(m->status().laser_on, 2000);
         stop = true;
+        QElapsedTimer t;
+        t.start();
+        m->laserOffNow();                             // (the Stop button): never waits for the network
+        QVERIFY(t.elapsed() < 50);
         QCOMPARE(f.get(), QStringLiteral("stopped"));
         const QStringList calls = static_cast<SimDevice*>(m->client().transport())->calls();
         QCOMPARE(calls.last(), QStringLiteral("Measurement/CancelMeasurement"));
+        QCOMPARE(calls.count(QStringLiteral("Measurement/CancelMeasurement")), 1);   // one cancel, from the worker
         QVERIFY(!m->status().laser_on);
+        QVERIFY(!m->laserOn());
+
+        // laserOffNow() alone (no stop flag) also ends the measurement
+        AcquireOptions plain;
+        plain.exposure_s = 0;
+        auto g = std::async(std::launch::async, [&] {
+            try {
+                m->acquire(plain);
+                return QStringLiteral("finished");
+            } catch (const Stopped&) {
+                return QStringLiteral("stopped");
+            }
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(m->status().laser_on, 2000);
+        m->laserOffNow();
+        QCOMPARE(g.get(), QStringLiteral("stopped"));
+    }
+
+    void lostAnswer() {
+        QStringList log;
+        auto m = makeMollySimulator([&](const QString& s) { log << s; }, 1000.0, 5);
+        m->connect();
+        auto* dev = static_cast<SimDevice*>(m->client().transport());
+        AcquireOptions o;
+        o.exposure_s = 0;
+        // answer lost, cancel accepted: the device's measurement is cancelled, lasers off; the connection is lost
+        dev->dropNext();
+        QVERIFY_THROWS_EXCEPTION(NoAnswer, m->acquire(o));
+        QCOMPARE(dev->calls().last(), QStringLiteral("Measurement/CancelMeasurement"));
+        QVERIFY(!m->stateUnknown());
+        QVERIFY(!m->laserOn());
+        QVERIFY(log.join('\n').contains("no answer to the measurement"));
+        QVERIFY_THROWS_EXCEPTION(NetworkError, m->status());
+
+        // answer lost and the cancel too: state unknown, shown as on, until a cancel goes through (close)
+        auto m2 = makeMollySimulator([&](const QString& s) { log << s; }, 1.0, 5);   // real speed: ~10 s
+        m2->connect();
+        auto* dev2 = static_cast<SimDevice*>(m2->client().transport());
+        std::atomic<bool> stop{false};
+        o.stop = &stop;
+        auto f = std::async(std::launch::async, [&] {
+            try {
+                m2->acquire(o);
+            } catch (const Stopped&) {
+            }
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(m2->status().laser_on, 2000);
+        dev2->setUnreachable(true);
+        stop = true;
+        f.get();
+        QVERIFY(m2->stateUnknown());
+        QVERIFY(m2->laserOn());
+        QVERIFY(m2->status().laser_on);
+        QVERIFY(log.join('\n').contains("state is unknown"));
+        dev2->setUnreachable(false);
+        m2->close();
+        QVERIFY(!m2->stateUnknown());
+        QCOMPARE(dev2->calls().last(), QStringLiteral("Measurement/CancelMeasurement"));
+    }
+
+    void keepaliveNoticesLostConnection() {
+        auto m = makeMollySimulator({}, 1000.0, 2);
+        m->connect();
+        m->setKeepaliveInterval(0);
+        auto* dev = static_cast<SimDevice*>(m->client().transport());
+        const int before = int(dev->calls().count(QStringLiteral("Info/GetDeviceStatus")));
+        QElapsedTimer t;
+        t.start();
+        m->keepalive();                               // returns at once; the check runs in its own thread
+        QVERIFY(t.elapsed() < 50);
+        QTRY_VERIFY_WITH_TIMEOUT(dev->calls().count(QStringLiteral("Info/GetDeviceStatus")) > before, 2000);
+        m->status();                                  // healthy
+        dev->setUnreachable(true);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            [&] {
+                m->keepalive();
+                try {
+                    m->status();
+                    return false;
+                } catch (const NetworkError&) {
+                    return true;
+                }
+            }(),
+            3000);
+        m->close();
     }
 
     void httpsAgainstOldTls() {
@@ -272,9 +520,14 @@ private slots:
         c.user = "Operator";
         c.password = "secret";
         QByteArray remembered;
-        Client client(kNs, std::make_unique<HttpsTransport>(c, [&](const QByteArray& fp) { remembered = fp; }));
+        auto* https = new HttpsTransport(c, [&](const QByteArray& fp) { remembered = fp; });
+        Client client(kNs, std::unique_ptr<Transport>(https));
         const DeviceStatus s = client.status();
         QCOMPARE(s.serial, QStringLiteral("X1"));
+QT_WARNING_PUSH
+QT_WARNING_DISABLE_DEPRECATED
+        QCOMPARE(https->lastProtocol(), QSsl::TlsV1_0);              // the device's TLS, really negotiated
+QT_WARNING_POP
         QCOMPARE(remembered, cert.digest(QCryptographicHash::Sha256).toHex());
         const QByteArray req = srv.requests().value(0);
         QVERIFY(req.startsWith("POST /soap/Info? HTTP/1.1\r\n"));
@@ -294,8 +547,34 @@ private slots:
             QVERIFY(QString::fromStdString(e.what()).contains("certificate changed"));
         }
         QCOMPARE(srv.requests().size(), 2);
+
+        // first connection, but the certificate can't be stored: no login sent, not connected
+        c.certSha256.clear();
+        Client unstored(kNs, std::make_unique<HttpsTransport>(c, [](const QByteArray&) { throw Error("read-only"); }));
+        try {
+            unstored.status();
+            QFAIL("no exception");
+        } catch (const HardwareError& e) {
+            QVERIFY(QString::fromStdString(e.what()).contains("could not be stored"));
+        }
+        QCOMPARE(srv.requests().size(), 2);
         srv.quit();
         srv.wait();
+
+        // a peer without a certificate (anonymous cipher suites): refused, nothing remembered, no login sent
+        TlsServer anon(QSslCertificate(), QSslKey(), chunked(statusXml("GetDeviceStatus")), true, "ADH-AES256-SHA");
+        anon.start();
+        const quint16 aport = anon.port();
+        if (aport) {
+            c.port = aport;
+            QByteArray learned;
+            Client a(kNs, std::make_unique<HttpsTransport>(c, [&](const QByteArray& fp) { learned = fp; }));
+            QVERIFY_THROWS_EXCEPTION(HardwareError, a.status());
+            QVERIFY(learned.isEmpty());
+            QCOMPARE(anon.requests().size(), 0);
+        }
+        anon.quit();
+        anon.wait();
 
         c.certSha256.clear();
         c.port = 1;                                                  // nothing listens

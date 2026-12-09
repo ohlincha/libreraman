@@ -139,6 +139,7 @@ private:
     void getInfo(const Call&, const lr::http::Reply&);
     void getSpectra(const Call&, const lr::http::Reply&);
     void getSpectrum(const Call&, const lr::http::Reply&);
+    bool mollyConnected() const;                      // Molly is the connected instrument (settings checked)
     void postMeasure(const Call&, const lr::http::Reply&);
     void postSeries(const Call&, const lr::http::Reply&);
     void getProgress(const Call&, const lr::http::Reply&);

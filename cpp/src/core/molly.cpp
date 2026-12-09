@@ -1,6 +1,7 @@
 // Molly driver: SOAP messages, HTTPS transport, connection file, simulated device, Instrument adapter (molly.h).
 #include "molly.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QElapsedTimer>
@@ -12,9 +13,13 @@
 #include <QSslCertificate>
 #include <QSslConfiguration>
 #include <QSslSocket>
+#include <QTemporaryDir>
 #include <QThread>
 #include <QXmlStreamReader>
+#include <cctype>
+#include <climits>
 #include <cmath>
+#include <filesystem>
 #include <random>
 
 #include "calibrate.h"
@@ -108,7 +113,17 @@ QString defaultConnectionPath() { return QDir(calib::configDir()).filePath(QStri
 Connection readConnectionFile(const QString& path) {
     if (!QFileInfo::exists(path))
         throw Error(QStringLiteral("No connection file at %1.").arg(path).toStdString());
-    QSettings s(path, QSettings::IniFormat);
+    // read through a private copy with a new name: QSettings caches files by name, and a file replaced within the
+    // same millisecond with the same size would be taken from that cache
+    QFile in(path);
+    if (!in.open(QIODevice::ReadOnly))
+        throw Error(QStringLiteral("Cannot read %1: %2").arg(path, in.errorString()).toStdString());
+    QTemporaryDir d;
+    QFile copy(d.filePath(QStringLiteral("molly.conf")));
+    if (!d.isValid() || !copy.open(QIODevice::WriteOnly) || copy.write(in.readAll()) < 0 || !copy.flush())
+        throw Error("Cannot read the connection file (no temporary folder).");
+    copy.close();
+    QSettings s(copy.fileName(), QSettings::IniFormat);
     s.beginGroup(QStringLiteral("molly"));
     Connection c;
     c.host = s.value(QStringLiteral("host"), c.host).toString();
@@ -123,10 +138,20 @@ Connection readConnectionFile(const QString& path) {
     return c;
 }
 
-void writeConnectionFile(const Connection& c, const QString& path) {
-    QDir().mkpath(QFileInfo(path).absolutePath());
+namespace {
+
+std::recursive_mutex& fileMutex() {             // all writers of connection files, in this process
+    static std::recursive_mutex m;
+    return m;
+}
+
+// The INI text QSettings would write, made in a private (0700) temporary folder.
+QByteArray iniText(const Connection& c) {
+    QTemporaryDir d;
+    if (!d.isValid()) throw Error("Cannot make a temporary folder for the connection file.");
+    const QString tmp = d.filePath(QStringLiteral("molly.conf"));
     {
-        QSettings s(path, QSettings::IniFormat);
+        QSettings s(tmp, QSettings::IniFormat);
         s.beginGroup(QStringLiteral("molly"));
         s.setValue(QStringLiteral("host"), c.host);
         s.setValue(QStringLiteral("port"), c.port);
@@ -134,13 +159,98 @@ void writeConnectionFile(const Connection& c, const QString& path) {
         s.setValue(QStringLiteral("user"), c.user);
         s.setValue(QStringLiteral("password"), c.password);
         if (!c.certSha256.isEmpty()) s.setValue(QStringLiteral("certificate_sha256"), QString::fromLatin1(c.certSha256));
-        else s.remove(QStringLiteral("certificate_sha256"));         // forgotten
         s.endGroup();
         s.sync();
-        if (s.status() != QSettings::NoError)
-            throw Error(QStringLiteral("Cannot write %1.").arg(path).toStdString());
+        if (s.status() != QSettings::NoError) throw Error("Cannot write the connection file.");
     }
-    QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);   // holds the login
+    QFile f(tmp);
+    if (!f.open(QIODevice::ReadOnly)) throw Error("Cannot write the connection file.");
+    return f.readAll();
+}
+
+}  // namespace
+
+void writeConnectionFile(const Connection& c, const QString& path) {
+    std::lock_guard<std::recursive_mutex> lk(fileMutex());
+    const QByteArray text = iniText(c);
+    const QString dir = QFileInfo(path).absolutePath();
+    QDir().mkpath(dir);
+    const auto fail = [&](const QString& tmp, const QString& why) {
+        if (!tmp.isEmpty()) QFile::remove(tmp);
+        throw Error(QStringLiteral("Cannot write %1%2.").arg(QDir::toNativeSeparators(path), why).toStdString());
+    };
+    // a new file, owner-only from its creation (it holds the login), then moved over the old one
+    const QString tmp = QDir(dir).filePath(QStringLiteral(".%1.%2.new").arg(QFileInfo(path).fileName())
+                                               .arg(QCoreApplication::applicationPid()));
+    QFile::remove(tmp);
+    QFile f(tmp);
+    const QFileDevice::Permissions priv = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 3, 0)
+    if (!f.open(QIODevice::WriteOnly | QIODevice::NewOnly, priv)) fail({}, QStringLiteral(": ") + f.errorString());
+#else
+    if (!f.open(QIODevice::WriteOnly | QIODevice::NewOnly)) fail({}, QStringLiteral(": ") + f.errorString());
+    if (!f.setPermissions(priv)) fail(tmp, QStringLiteral(": cannot make it private"));
+#endif
+#if !defined(Q_OS_WIN)
+    if (QFile::permissions(tmp) & (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ReadOther |
+                                   QFileDevice::WriteOther))
+        fail(tmp, QStringLiteral(": cannot make it private"));
+#endif
+    if (f.write(text) != text.size() || !f.flush()) fail(tmp, QStringLiteral(": ") + f.errorString());
+    f.close();
+    std::error_code ec;
+    std::filesystem::rename(std::filesystem::path(QDir::toNativeSeparators(tmp).toStdU16String()),
+                            std::filesystem::path(QDir::toNativeSeparators(path).toStdU16String()), ec);
+    if (ec) fail(tmp, QStringLiteral(": ") + QString::fromLocal8Bit(ec.message().c_str()));
+}
+
+Connection importConnectionFile(const QString& src, const QString& dst) {
+    std::lock_guard<std::recursive_mutex> lk(fileMutex());
+    Connection c = readConnectionFile(src);
+    if (c.certSha256.isEmpty() && QFileInfo::exists(dst)) {
+        try {
+            c.certSha256 = readConnectionFile(dst).certSha256;      // same device: keep what was learned
+        } catch (const Error&) {
+        }
+    }
+    c.path = dst;
+    writeConnectionFile(c, dst);
+    return c;
+}
+
+Connection updateConnectionFile(const QString& path, const std::function<void(Connection&)>& change) {
+    std::lock_guard<std::recursive_mutex> lk(fileMutex());
+    Connection c = readConnectionFile(path);
+    change(c);
+    writeConnectionFile(c, path);
+    return c;
+}
+
+void rememberCertificate(const QString& path, const Connection& used, const QByteArray& sha256) {
+    std::lock_guard<std::recursive_mutex> lk(fileMutex());
+    Connection f = readConnectionFile(path);
+    if (f.host != used.host || f.port != used.port || f.ns != used.ns || f.user != used.user)
+        throw Error("The connection file changed while connecting.");
+    if (!f.certSha256.isEmpty() && f.certSha256 != sha256)
+        throw Error("The connection file now holds another certificate.");
+    if (f.certSha256 == sha256) return;
+    f.certSha256 = sha256;
+    writeConnectionFile(f, path);
+}
+
+void preferOpenSsl() {
+    const QString ossl = QStringLiteral("openssl");
+    if (QSslSocket::availableBackends().contains(ossl))   // (asking for the active one would fix the default)
+        QSslSocket::setActiveBackend(ossl);
+}
+
+QString tlsProblem() {
+    if (!QSslSocket::supportsSsl() || QSslSocket::activeBackend() != QLatin1String("openssl")) {
+        return QStringLiteral("Molly needs TLS 1.0 through OpenSSL 3, which this installation lacks (TLS: %1). "
+                              "Install OpenSSL 3 (see the manual) and start LibreRaman again.")
+            .arg(QSslSocket::activeBackend().isEmpty() ? QStringLiteral("none") : QSslSocket::activeBackend());
+    }
+    return {};
 }
 
 // ---------------------------------------------------------------- messages
@@ -237,19 +347,26 @@ QStringList parseValues(const QByteArray& soap) {
 }
 
 QByteArray dechunk(const QByteArray& body) {
+    const auto damaged = [] { throw Error("Molly sent a damaged answer (chunked coding)."); };
     QByteArray out;
-    int i = 0;
-    while (i < body.size()) {
-        const int eol = body.indexOf("\r\n", i);
-        if (eol < 0) break;
-        bool ok = false;
-        const int n = body.mid(i, eol - i).split(';').first().trimmed().toInt(&ok, 16);
-        if (!ok) throw Error("Molly sent a damaged answer (chunk size).");
-        if (n == 0) break;
-        out += body.mid(eol + 2, n);
-        i = eol + 2 + n + 2;
+    qsizetype i = 0;
+    for (;;) {
+        const qsizetype eol = body.indexOf("\r\n", i);
+        if (eol < 0) damaged();                              // no terminating chunk
+        const QByteArray size = body.mid(i, eol - i).split(';').first().trimmed();
+        if (size.isEmpty() || size.size() > 8) damaged();    // (at most 4 GB per chunk)
+        qint64 n = 0;
+        for (char ch : size) {
+            const int d = QByteArray("0123456789abcdef").indexOf(char(std::tolower(uchar(ch))));
+            if (d < 0) damaged();
+            n = n * 16 + d;
+        }
+        if (n == 0) return out;                              // last chunk (trailers ignored)
+        const qsizetype data = eol + 2;
+        if (n > body.size() - data - 2 || body.mid(data + n, 2) != "\r\n") damaged();
+        out += body.mid(data, n);
+        i = data + n + 2;
     }
-    return out;
 }
 
 // ---------------------------------------------------------------- HTTPS transport
@@ -262,16 +379,24 @@ QByteArray HttpsTransport::certificate() const {
     return c_.certSha256;
 }
 
+QSsl::SslProtocol HttpsTransport::lastProtocol() const {
+    std::lock_guard<std::mutex> lk(m_);
+    return lastProtocol_;
+}
+
 QByteArray HttpsTransport::call(const QString& service, const QByteArray& soap, int timeoutMs,
                                 const std::atomic<bool>* stop) {
     const QString where = QStringLiteral("%1:%2").arg(c_.host).arg(c_.port);
+    if (const QString p = tlsProblem(); !p.isEmpty()) throw HardwareError(p.toStdString());
     QSslSocket s;
     QSslConfiguration conf = QSslConfiguration::defaultConfiguration();
     conf.setPeerVerifyMode(QSslSocket::VerifyNone);   // checked below against the remembered certificate
     conf.setProtocol(QSsl::AnyProtocol);
-    // The device speaks TLS 1.0 only (RSA key exchange, AES-256-CBC, SHA-1). Allow it for this connection.
+    // The device speaks TLS 1.0 only (RSA key exchange, AES-256-CBC, SHA-1). Allow it for this connection, with
+    // authenticated cipher suites only (the device must show its certificate).
     conf.setBackendConfigurationOption(QByteArrayLiteral("MinProtocol"), QByteArrayLiteral("TLSv1"));
-    conf.setBackendConfigurationOption(QByteArrayLiteral("CipherString"), QByteArrayLiteral("ALL:@SECLEVEL=0"));
+    conf.setBackendConfigurationOption(QByteArrayLiteral("CipherString"),
+                                       QByteArrayLiteral("ALL:!aNULL:!eNULL:@SECLEVEL=0"));
     s.setSslConfiguration(conf);
 
     QElapsedTimer t;
@@ -284,7 +409,7 @@ QByteArray HttpsTransport::call(const QString& service, const QByteArray& soap, 
                 throw Stopped();
             }
             if (t.elapsed() > std::min(timeoutMs, 10000))
-                throw HardwareError(QStringLiteral("Molly did not answer at %1. Check the cable or Wi-Fi and the "
+                throw NetworkError(QStringLiteral("Molly did not answer at %1. Check the cable or Wi-Fi and the "
                                                    "computer's network address (Help: Network set-up).")
                                         .arg(where).toStdString());
             if (s.state() == QAbstractSocket::UnconnectedState && s.error() != QAbstractSocket::UnknownSocketError &&
@@ -297,22 +422,36 @@ QByteArray HttpsTransport::call(const QString& service, const QByteArray& soap, 
 
     s.connectToHostEncrypted(c_.host, quint16(c_.port));
     if (!encrypted())
-        throw HardwareError(QStringLiteral("Cannot reach Molly at %1: %2. Check the cable or Wi-Fi and the computer's "
+        throw NetworkError(QStringLiteral("Cannot reach Molly at %1: %2. Check the cable or Wi-Fi and the computer's "
                                            "network address (Help: Network set-up).")
                                 .arg(where, s.errorString()).toStdString());
 
-    const QByteArray fp = s.peerCertificate().digest(QCryptographicHash::Sha256).toHex();
+    const QSslCertificate peer = s.peerCertificate();
+    if (peer.isNull()) {                         // nothing to recognise the device by: no login sent
+        s.abort();
+        throw HardwareError(QStringLiteral("The device at %1 shows no certificate; not connected.").arg(where).toStdString());
+    }
+    const QByteArray fp = peer.digest(QCryptographicHash::Sha256).toHex();
     {
         std::unique_lock<std::mutex> lk(m_);
+        lastProtocol_ = s.sessionProtocol();
         if (c_.certSha256.isEmpty()) {
-            c_.certSha256 = fp;
             lk.unlock();
-            if (onNew_) onNew_(fp);
-        } else if (c_.certSha256 != fp) {
+            try {
+                if (onNew_) onNew_(fp);          // stored first: a pin that only lives here would be lost
+            } catch (const std::exception& e) {
+                s.abort();
+                throw HardwareError(QStringLiteral("Molly's certificate could not be stored (%1); not connected.")
+                                        .arg(QString::fromUtf8(e.what())).toStdString());
+            }
+            lk.lock();
+            if (c_.certSha256.isEmpty()) c_.certSha256 = fp;
+        }
+        if (c_.certSha256 != fp) {
             s.abort();
             throw HardwareError(QStringLiteral("The device at %1 is not the Molly this computer knows (its certificate "
-                                               "changed). If the instrument was replaced or serviced, forget the stored "
-                                               "certificate in Settings and connect again.")
+                                               "changed). If the instrument was replaced or serviced, choose Instrument > "
+                                               "Forget Molly's certificate and connect again.")
                                     .arg(where).toStdString());
         }
     }
@@ -332,7 +471,7 @@ QByteArray HttpsTransport::call(const QString& service, const QByteArray& soap, 
             throw Stopped();
         }
         if (t.elapsed() > timeoutMs)
-            throw HardwareError(QStringLiteral("Molly at %1 did not finish its answer in time.").arg(where).toStdString());
+            throw NoAnswer(QStringLiteral("Molly at %1 did not finish its answer in time.").arg(where).toStdString());
         s.waitForReadyRead(100);
         in += s.readAll();
         if (s.state() == QAbstractSocket::UnconnectedState) {
@@ -340,11 +479,18 @@ QByteArray HttpsTransport::call(const QString& service, const QByteArray& soap, 
             break;
         }
     }
-    const int he = in.indexOf("\r\n\r\n");
-    if (he < 0) throw HardwareError(QStringLiteral("Molly at %1 closed the connection without an answer.").arg(where).toStdString());
+    if (stop && *stop) throw Stopped();          // Stop during the last wait: the answer is not used
+    const qsizetype he = in.indexOf("\r\n\r\n");
+    if (he < 0) throw NoAnswer(QStringLiteral("Molly at %1 closed the connection without an answer.").arg(where).toStdString());
     const QByteArray head = in.left(he);
     QByteArray body = in.mid(he + 4);
-    if (head.toLower().contains("transfer-encoding: chunked")) body = dechunk(body);
+    if (head.toLower().contains("transfer-encoding: chunked")) {
+        try {
+            body = dechunk(body);
+        } catch (const Error& e) {
+            throw NoAnswer(e.what());            // incomplete: the device may have acted on the request
+        }
+    }
     const QList<QByteArray> status = head.left(head.indexOf("\r\n")).split(' ');
     const int code = status.size() > 1 ? status[1].toInt() : 0;
     if (code == 401)
@@ -429,6 +575,7 @@ QByteArray SimDevice::call(const QString& service, const QByteArray& soap, int t
     const Node* body = root.find(QStringLiteral("Body"));
     if (!body || body->kids.empty()) throw Error("simulator: no SOAP body");
     const QString method = body->kids.front().name;
+    if (unreachable_) throw NetworkError("Cannot reach Molly (simulated): no network.");
     {
         std::lock_guard<std::mutex> lk(m_);
         calls_ << service + "/" + method;
@@ -479,8 +626,12 @@ QByteArray SimDevice::call(const QString& service, const QByteArray& soap, int t
     }
     if (integ <= 0) integ = 750;
     if (scans <= 0) scans = 1;
-    const double acq = integ * scans / 1000.0;
+    const double acq = double(integ) * double(scans) / 1000.0;
     if (!sleep(2.0 + 11.0 * acq)) return fault("measurement cancelled");
+    if (dropNext_.exchange(false)) {             // the device measured; the answer is lost on the way
+        cancelled_ = false;
+        throw NoAnswer("Molly (simulated) closed the connection without an answer.");
+    }
     QString sample, tip;
     {
         std::lock_guard<std::mutex> lk(m_);
@@ -524,15 +675,15 @@ QByteArray SimDevice::call(const QString& service, const QByteArray& soap, int t
          "</neonCorrection><ccdOverload>0</ccdOverload><validated>0</validated><ovpStatus>2</ovpStatus>"
          "<firmwareVersion>1.0</firmwareVersion><softwareVersion>simulator</softwareVersion><serialNumber>SIM00001"
          "</serialNumber><operatorName></operatorName><scans>" +
-         QByteArray::number(scans) + "</scans><totalAcquisitionTime>" + QByteArray::number(integ * scans) +
+         QByteArray::number(scans) + "</scans><totalAcquisitionTime>" + QByteArray::number(qint64(integ) * scans) +
          "</totalAcquisitionTime><flags>0</flags><error>0</error></MeasureSampleResult>";
     return envelope(ns_, "MeasureSampleResponse", r);
 }
 
 // ---------------------------------------------------------------- client
 
-DeviceStatus Client::status() {
-    return parseStatus(t_->call(QStringLiteral("Info"), envelope(ns_, QStringLiteral("GetDeviceStatus")), 15000));
+DeviceStatus Client::status(const std::atomic<bool>* stop) {
+    return parseStatus(t_->call(QStringLiteral("Info"), envelope(ns_, QStringLiteral("GetDeviceStatus")), 15000, stop));
 }
 
 DeviceStatus Client::statusUpdate(const DeviceStatus& known, const std::atomic<bool>* stop) {
@@ -545,22 +696,20 @@ QStringList Client::validationList() {
     return parseValues(t_->call(QStringLiteral("OVP"), envelope(ns_, QStringLiteral("GetValidationList")), 15000));
 }
 
-Result Client::measure(const MeasureParams& p, const std::atomic<bool>* stop) {
-    const double acq = (p.integrationMs > 0 ? p.integrationMs : 750) * (p.scans > 0 ? p.scans : 1) / 1000.0;
-    const int timeoutMs = int(std::min(3.6e6, 60000.0 + 20000.0 * acq));   // seen: wall time ~ 2 s + 11 x acquisition
-    try {
-        return parseResult(t_->call(QStringLiteral("Measurement"), measureRequest(ns_, p), timeoutMs, stop));
-    } catch (const Stopped&) {
-        try {
-            cancel();
-        } catch (const std::exception&) {
-        }
-        throw;
-    }
+int measureTimeoutMs(int integrationMs, int scans) {
+    // seen: wall time ~ 2 s + 11 x acquisition (six excitations); half as much again and a minute to spare
+    const double acq = double(integrationMs > 0 ? integrationMs : 750) * double(scans > 0 ? scans : 1) / 1000.0;
+    const double ms = 1000.0 * (60.0 + 1.5 * (2.0 + 11.0 * acq));
+    return ms >= double(INT_MAX) ? INT_MAX : int(ms);
 }
 
-void Client::cancel() {
-    throwIfFault(t_->call(QStringLiteral("Measurement"), envelope(ns_, QStringLiteral("CancelMeasurement")), 15000));
+Result Client::measure(const MeasureParams& p, const std::atomic<bool>* stop) {
+    return parseResult(t_->call(QStringLiteral("Measurement"), measureRequest(ns_, p),
+                                measureTimeoutMs(p.integrationMs, p.scans), stop));
+}
+
+void Client::cancel(const std::atomic<bool>* stop) {
+    throwIfFault(t_->call(QStringLiteral("Measurement"), envelope(ns_, QStringLiteral("CancelMeasurement")), 15000, stop));
 }
 
 }  // namespace lr::molly
@@ -573,6 +722,51 @@ using namespace molly;
 
 MollyInstrument::MollyInstrument(Connection c, std::unique_ptr<Transport> t, LogFn log, bool simulated)
     : Instrument(defaultCalibration(), std::move(log)), c_(c), client_(c.ns, std::move(t)), simulated_(simulated) {}
+
+MollyInstrument::~MollyInstrument() { stopKeepalive(); }
+
+void MollyInstrument::stopKeepalive() {
+    closing_ = true;                              // ends a running check at its next look at the flag
+    if (ka_.joinable()) ka_.join();
+}
+
+void MollyInstrument::keepalive() {
+    // called from the GUI's poll: never waits for the network here
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (closing_ || measuring_ || kaRunning_ || !healthy_ || now - kaLast_ < kaIntervalMs_) return;
+    if (ka_.joinable()) ka_.join();               // the previous check has finished (kaRunning_ false)
+    kaLast_ = now;
+    kaRunning_ = true;
+    ka_ = std::thread([this] {
+        try {
+            if (unknown_) cancelBestEffort(QStringLiteral("earlier measurement"));
+            const DeviceStatus s = client_.status(&closing_);
+            std::lock_guard<std::mutex> lk(m_);
+            status_ = s;
+        } catch (const Stopped&) {
+        } catch (const NetworkError& e) {
+            {
+                std::lock_guard<std::mutex> lk(m_);
+                healthError_ = QString::fromUtf8(e.what());
+            }
+            healthy_ = false;
+        } catch (const std::exception& e) {
+            log(QStringLiteral("Molly: status check: %1").arg(QString::fromUtf8(e.what())));
+        }
+        kaRunning_ = false;
+    });
+}
+
+void MollyInstrument::cancelBestEffort(const QString& why) {
+    try {
+        client_.cancel(&closing_);
+        if (unknown_.exchange(false)) log(QStringLiteral("Molly: measurement cancelled (%1)").arg(why));
+    } catch (const std::exception& e) {
+        unknown_ = true;
+        log(QStringLiteral("Molly: cancel not confirmed (%1): %2. The lasers' state is unknown: check the instrument.")
+                .arg(why, QString::fromUtf8(e.what())));
+    }
+}
 
 void MollyInstrument::connect() {
     DeviceStatus s = client_.status();
@@ -593,11 +787,15 @@ void MollyInstrument::initialize(const ProgressFn& progress) {
 }
 
 Status MollyInstrument::status() {
+    if (!healthy_) {
+        std::lock_guard<std::mutex> lk(m_);
+        throw NetworkError(healthError_.toStdString());
+    }
     Status s;
     s.armed = true;                       // no arming from the computer: the device switches its lasers itself
     s.compartment_open = false;
     s.channel = channel_;
-    s.laser_on = measuring_;
+    s.laser_on = measuring_ || unknown_;  // unknown after a lost answer: shown as on until a cancel succeeds
     s.spectrometers = {kChannel};
     return s;
 }
@@ -607,16 +805,46 @@ Vec MollyInstrument::dark(double, int) {
 }
 
 Spectrum MollyInstrument::acquire(const AcquireOptions& o) {
+    if (o.exposure_s > kMaxIntegrationS + 1e-9 || (o.exposure_s > 0 && o.averages > kMaxScans))
+        throw Error(QStringLiteral("Molly: at most %1 s integration and %2 scans.").arg(kMaxIntegrationS).arg(kMaxScans)
+                        .toStdString());
     MeasureParams p;
     p.integrationMs = o.exposure_s > 0 ? int(std::lround(o.exposure_s * 1000.0)) : 0;
     p.scans = o.exposure_s > 0 ? std::max(1, o.averages) : 0;
     p.tip = tip_;
+    abort_ = false;
+    const std::atomic<bool>* stop = o.stop ? o.stop : &abort_;   // (laserOffNow() without a stop flag)
     measuring_ = true;
     laserOn_ = true;
     Result r;
     try {
-        r = client_.measure(p, o.stop);
-    } catch (...) {
+        r = client_.measure(p, stop);
+    } catch (const Stopped&) {                    // Stop: this thread cancels (the only path that does)
+        cancelBestEffort(QStringLiteral("stopped"));
+        measuring_ = false;
+        laserOn_ = unknown_.load();
+        throw;
+    } catch (const NoAnswer& e) {                 // sent, answer lost: the device may still be measuring
+        log(QStringLiteral("Molly: no answer to the measurement (%1)").arg(QString::fromUtf8(e.what())));
+        cancelBestEffort(QStringLiteral("answer lost"));
+        measuring_ = false;
+        laserOn_ = unknown_.load();
+        {
+            std::lock_guard<std::mutex> lk(m_);
+            healthError_ = QString::fromUtf8(e.what());
+        }
+        healthy_ = false;
+        throw;
+    } catch (const NetworkError& e) {             // not sent: nothing runs on the device
+        measuring_ = false;
+        laserOn_ = false;
+        {
+            std::lock_guard<std::mutex> lk(m_);
+            healthError_ = QString::fromUtf8(e.what());
+        }
+        healthy_ = false;
+        throw;
+    } catch (...) {                               // the device answered (fault, damaged result)
         measuring_ = false;
         laserOn_ = false;
         throw;
@@ -634,6 +862,7 @@ Spectrum MollyInstrument::acquire(const AcquireOptions& o) {
     s.shift = r.spectrum.x;
     s.intensity = r.spectrum.y;
     s.t = QDateTime::currentDateTime();
+    s.model = QStringLiteral("Molly");
     s.meta = {{"laser_nm", "785 + 852 (shifted excitation)"},
               {"serial", r.serial},
               {"firmware", r.firmware},
@@ -663,11 +892,8 @@ void MollyInstrument::acquireLaserOn(const AcquireOptions& o, const Vec&, const 
 }
 
 void MollyInstrument::laserOffNow() {
-    if (!measuring_) return;
-    try {
-        client_.cancel();
-    } catch (const std::exception&) {
-    }
+    // Never blocks: the measuring thread sees the stop flag (or abort_) and sends the cancel itself.
+    if (measuring_) abort_ = true;
 }
 
 Vec MollyInstrument::pixelNumbers(int) const {
@@ -677,7 +903,15 @@ Vec MollyInstrument::pixelNumbers(int) const {
     return v;
 }
 
-void MollyInstrument::close(bool) { laserOffNow(); }
+void MollyInstrument::close(bool) {
+    abort_ = true;
+    stopKeepalive();
+    if (measuring_ || unknown_) {                 // (normally the measuring thread has cancelled already)
+        closing_ = false;                         // (the cancel must not see the keepalive's stop flag)
+        cancelBestEffort(QStringLiteral("closing"));
+        closing_ = true;
+    }
+}
 
 DeviceStatus MollyInstrument::deviceStatus() const {
     std::lock_guard<std::mutex> lk(m_);

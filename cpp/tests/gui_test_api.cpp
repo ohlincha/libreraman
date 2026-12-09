@@ -65,6 +65,7 @@ private slots:
     void matchExtensionPoint();
     void cliRemote();
     void mcpServer();
+    void mollySettingsRefused();
     void stopRemovesApiFile();
 
 private:
@@ -606,6 +607,44 @@ void GuiTestApi::mcpServer() {
     mcp.closeWriteChannel();                                   // EOF: the server ends
     QTRY_COMPARE_WITH_TIMEOUT(mcp.state(), QProcess::NotRunning, 5000);
     QCOMPARE(mcp.exitCode(), 0);
+}
+
+void GuiTestApi::mollySettingsRefused() {
+    // with Molly connected, settings it can't do are refused before a job is accepted
+    setControl(true);
+    QSignalSpy connected(m_ctl, &Controller::connected);
+    m_ctl->setKind(Controller::Kind::Molly);
+    m_win->connectInstrument(true);
+    QVERIFY(connected.wait(10000));
+    QVERIFY(m_ctl->connectedToMolly());
+    QSignalSpy busy(m_ctl, &Controller::busyChanged);
+    const QList<QPair<QByteArray, QJsonObject>> bad = {
+        {"/measure", QJsonObject{{"exposure_s", 1}, {"background", "none"}}},
+        {"/measure", QJsonObject{{"exposure_s", 1}, {"prebleach_s", 5}}},
+        {"/measure", QJsonObject{{"exposure_s", 1}, {"channel", 532}}},
+        {"/measure", QJsonObject{{"exposure_s", 120}}},
+        {"/measure", QJsonObject{{"exposure_s", 1}, {"averages", 5000}}},
+        {"/series", QJsonObject{{"exposure_s", 1}, {"count", 2}, {"background", "once"}}},
+        {"/series", QJsonObject{{"exposure_s", 1}, {"count", 2}, {"laser_stays_on", true}}},
+        {"/series", QJsonObject{{"exposure_s", 1}, {"count", 2}, {"channel", 1064}}},
+    };
+    for (const auto& b : bad) {
+        const lr::api::Reply r = call("POST", QString::fromLatin1(b.first), b.second);
+        QVERIFY2(r.status == 400, qPrintable(QStringLiteral("%1 %2: %3").arg(QString::fromLatin1(b.first))
+                                                 .arg(QString::fromUtf8(QJsonDocument(b.second).toJson(QJsonDocument::Compact)))
+                                                 .arg(r.status)));
+        QVERIFY(!r.json.toObject().value("error").toString().isEmpty());
+    }
+    QVERIFY(busy.isEmpty());
+    // what Molly can do is accepted
+    lr::api::Reply r = call("POST", "/measure", QJsonObject{{"exposure_s", 0.05}, {"channel", 785}, {"wait", true}});
+    QCOMPARE(r.status, 200);
+    QCOMPARE(r.json.toObject().value("state").toString(), QStringLiteral("done"));
+    m_ctl->setKind(Controller::Kind::Cora);
+    m_win->connectInstrument(true);
+    QVERIFY(connected.wait(10000));
+    QVERIFY(!m_ctl->connectedToMolly());
+    setControl(false);
 }
 
 void GuiTestApi::stopRemovesApiFile() {

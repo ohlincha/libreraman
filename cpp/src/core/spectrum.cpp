@@ -25,7 +25,7 @@ void Spectrum::saveCsv(const QString& path) const {
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate))
         throw Error(("cannot write " + path).toStdString());
     QTextStream o(&f);
-    o << "# Cora 5000 spectrum, " << iso(t) << "\n";
+    o << "# " << (model.isEmpty() ? QStringLiteral("Cora 5000") : model) << " spectrum, " << iso(t) << "\n";
     o << "# channel: " << channel << " nm\n# exposure_s: " << py::str(exposure_s) << "\n# averages: " << averages << "\n";
     for (const auto& kv : meta) o << "# " << kv.first << ": " << kv.second << "\n";
     o << "raman_shift_cm1,intensity,signal,background\n";

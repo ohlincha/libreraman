@@ -12,6 +12,7 @@
 // (per-user QLocalServer "libreraman-gui-<user>"). Not for --sim, --screenshot and --selftest, which may run
 // next to the real program (they do not get the local API port then; the REMOTE tile says why).
 #include "core/legacyname.h"
+#include "core/molly.h"
 #include "gui/desktopentry.h"
 #include "controller.h"
 #include "decimalpoint.h"
@@ -144,6 +145,7 @@ int main(int argc, char** argv) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
 
     QApplication app(argc, argv);
+    lr::molly::preferOpenSsl();                        // Molly's TLS 1.0 (before any TLS use)
     lr::gui::useDecimalPoint(app);                     // "1.5 s", not "1,5 s" on European systems
     QApplication::setApplicationName(QStringLiteral("LibreRaman"));
     QApplication::setOrganizationName(QStringLiteral("LibreRaman"));

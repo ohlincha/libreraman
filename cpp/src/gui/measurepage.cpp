@@ -8,6 +8,7 @@
 #include "theme.h"
 
 #include "core/acqcheck.h"
+#include "core/molly.h"
 #include "core/peaks.h"
 #include "core/processing.h"
 #include "core/pyformat.h"
@@ -339,6 +340,8 @@ void MeasurePage::setMolly(bool on) {
                                                       m_lblLaser, m_channel, m_focusBtn, m_fastest})
         w->setVisible(!on);
     m_lblExposure->setText(on ? QStringLiteral("Integration") : QStringLiteral("Exposure"));
+    m_exposure->setMaximum(on ? lr::molly::kMaxIntegrationS : 600);   // (Molly: about 2 s + 11 × integration × scans)
+    m_averages->setMaximum(on ? lr::molly::kMaxScans : 10000);
     m_detForm->setRowVisible(m_fillRow, !on);           // Molly returns finished spectra: no raw counts
     m_detForm->setRowVisible(m_lblDark, !on);
     updateMinInterval();
