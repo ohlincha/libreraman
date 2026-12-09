@@ -21,6 +21,7 @@ struct Spectrum {
     Vec pixels;                        // calibration pixel for each point (may be empty)
     QDateTime t = QDateTime::currentDateTime();
     Meta meta;
+    QString model;                     // instrument for the file header; empty = "Cora 5000"
 
     QString metaValue(const QString& key, const QString& fallback = {}) const;
     void setMeta(const QString& key, const QString& value);     // replaces or appends

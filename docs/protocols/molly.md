@@ -1,0 +1,48 @@
+# Molly: network protocol
+
+Molly is a handheld dual-laser Raman spectrometer (785 and 852 nm). It removes fluorescence itself by shifted
+excitation (three slightly shifted excitation lines per laser) and joins the two lasers' ranges, so a measurement
+returns a finished spectrum. Driver: `cpp/src/core/molly.h`. Untested on the instrument so far.
+
+## Connection
+
+- Ethernet through the dock: device `10.10.0.1`, computer fixed `10.10.0.2`, mask `255.255.255.0`. The device
+  hands out no addresses. Wi-Fi is also offered by the device (address: the one set on the device).
+- HTTPS on port 8443, TLS 1.0 only (RSA key exchange, AES-256-CBC, SHA-1). LibreRaman uses Qt's OpenSSL backend
+  for it (cipher string `HIGH:!aNULL:!eNULL:!PSK:!SRP:@SECLEVEL=0`: strong authenticated suites only, AES256-SHA among them) and refuses a peer without a certificate. The certificate is signed by the
+  maker's own root; LibreRaman instead remembers the device's certificate on the first connection.
+- SOAP 1.1 over HTTP/1.1, one connection per call (`Connection: close`), HTTP Basic login.
+- `POST /soap/<Service>?` with `Content-Type: text/xml` and an empty `SOAPAction`.
+- Large answers use chunked transfer coding.
+- The XML namespace of the services and the login belong to the maker and are not published here: they are read
+  from the owner's connection file (`molly.conf`: a `[molly]` section of `key=value` lines: namespace, user,
+  password, host, port, certificate_sha256; values as written, no quoting; `;` and `#` start comments).
+
+## Calls used
+
+| Service | Call | Answer |
+|---|---|---|
+| Info | `GetDeviceStatus` | serial, firmware/software/boot versions, model, qualification (OQ/PQ status, date, validity in s) |
+| Info | `GetDeviceStatusUpdate(status)` | long poll: the device holds the call ~40 s and answers with its status, sooner when it changes |
+| OVP | `GetValidationList` | names of the stored qualification records |
+| Measurement | `MeasureSample(params)` | the result (below); blocks until the measurement is done |
+| Measurement | `CancelMeasurement` | 0 |
+
+`params`: `integrationTime` (ms, 0 = automatic), `scans` (0 = automatic), `useLaser785` and `useLaser852` (both 1),
+`flags` (0), `temperatures` (empty), `tip` (`any` = the fitted tip). Automatic chose 750 ms × 1. The wall time is
+about 2 s + 11 × the total integration time (the six excitations); LibreRaman waits 1.5 × that plus 60 s for the
+answer and allows at most 60 s × 1000 scans. The spectral range is not a device setting:
+the device always returns 300-3200 cm⁻¹ and a narrower range is cut on the computer.
+
+Result: `spectrum` (`data`, `xAxis`: 300-3200 cm⁻¹, 2 cm⁻¹ steps, ~1451 points), `spectra785` and `spectra852`
+(three spectra each: 1199-3201 and 299-2201 cm⁻¹), `tip` (detected: `vial`, `bag`, ...), `neonReference`,
+`neonCorrection`, `ccdOverload`, `validated`, `ovpStatus`, versions, serial, `operatorName`, `scans`,
+`totalAcquisitionTime` (ms), `flags`, `error`.
+
+Errors are SOAP faults (`soap:Receiver`, e.g. "measurement failed" when nothing is in front of the tip).
+
+## Not used
+
+The device also stores its handheld results, libraries, users and qualification records (Data, Setup, Admin and
+OVP services). Qualification (OQ/PQ) by the maker's program measures polystyrene and calcite and then writes a new
+record to the device; LibreRaman sends nothing that writes to the device.

@@ -20,6 +20,8 @@ struct StatusView {
     bool laserOn = false;
     int channel = 0;            // 532 / 1064 nm; 0 unknown
     QString model, serial;      // empty: not known yet
+    bool molly = false;         // Molly chosen: both lasers, TIP instead of COMPARTMENT, no ARM
+    QString tip;                // Molly: tip detected in the last measurement ("" before the first)
 };
 
 // Dark slate tile with a coloured accent bar at the left; alarm: the whole tile filled.
@@ -29,6 +31,7 @@ public:
     explicit Tile(const QString& title, QWidget* parent = nullptr);
     void set(theme::Tone tone, const QString& main, const QString& sub = {}, bool alarm = false);
     QString title() const;
+    void setTitle(const QString& t);
     QString mainText() const;
     QString subText() const;
     theme::Tone tone() const { return m_tone; }

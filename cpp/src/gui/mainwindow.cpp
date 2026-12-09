@@ -3,6 +3,7 @@
 #include "datapage.h"
 #include "datapagehost.h"
 
+#include "acquiredialogs.h"
 #include "apiserver.h"
 #include "desktopentry.h"
 #include "helpwindow.h"
@@ -14,6 +15,7 @@
 
 #include "core/apiclient.h"
 #include "core/errors.h"
+#include "core/molly.h"
 #include "core/simulator.h"
 #include "core/windrivers.h"
 
@@ -28,6 +30,8 @@
 #include <QLabel>
 #include <QMenuBar>
 #include <QFileDialog>
+#include <QFileInfo>
+#include <QInputDialog>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -123,8 +127,15 @@ MainWindow::MainWindow(Controller* ctl, QWidget* parent) : QMainWindow(parent), 
     showArea(0);
     buildMenus();
     updateRemoteTile();
+    updateForKind();
+    connect(ctl, &Controller::kindChanged, this, &MainWindow::updateForKind);
 
     connect(ctl, &Controller::status, this, &MainWindow::onStatus);
+    if (ctl->kind() == Controller::Kind::Molly) {      // Molly's tiles from the start (before the first poll)
+        StatusView v;
+        v.molly = true;
+        m_strip->update(v);
+    }
     connect(ctl, &Controller::log, this, &MainWindow::addLog);
     connect(ctl, &Controller::error, this, &MainWindow::onError);
     connect(ctl, &Controller::spectrum, this, &MainWindow::onSpectrum);
@@ -251,6 +262,7 @@ QWidget* MainWindow::buildSimulatorBar() {
             ordered << n;
     ordered << lr::simulatorDamageName();          // changes under the laser: damage check, until S/N (#9, #10)
     ordered << lr::simulatorReactionNames();       // spectra change with time: for trying time series
+    m_coraSamples = ordered;
     m_simSample->addItems(ordered);
     connect(m_simSample, &QComboBox::currentTextChanged, m_ctl, &Controller::simSetSample);
     sl->addWidget(m_simSample);
@@ -262,11 +274,13 @@ QWidget* MainWindow::buildSimulatorBar() {
         auto* b = new QPushButton(QString::fromLatin1(label));
         connect(b, &QPushButton::clicked, m_ctl, slot);
         sl->addWidget(b);
+        m_simCoraOnly.push_back(b);
     }
     auto* acc = new QCheckBox(QStringLiteral("Lid-open accessory"));
     acc->setToolTip(QStringLiteral("Simulate the lid-open accessory (Focus)"));
     connect(acc, &QCheckBox::toggled, m_ctl, &Controller::simSetLidAccessory);
     sl->addWidget(acc);
+    m_simCoraOnly.push_back(acc);
     sl->addStretch();
     return bar;
 }
@@ -296,6 +310,7 @@ void MainWindow::buildMenus() {
     m = menuBar()->addMenu(QStringLiteral("&Measure"));
     QAction* snr = m->addAction(QStringLiteral("Acquire until S/N…"), m_measure, &MeasurePage::openSnrDialog);
     snr->setObjectName(QStringLiteral("acquireUntilSnr"));
+    m_snrAction = snr;
     snr->setToolTip(QStringLiteral("Add up short frames until a band reaches a target signal-to-noise ratio"));
     QAction* rep = m->addAction(QStringLiteral("Repeated measurements…"), m_measure, &MeasurePage::openRepeatDialog);
     rep->setObjectName(QStringLiteral("repeatedMeasurements"));
@@ -303,6 +318,22 @@ void MainWindow::buildMenus() {
     m->setToolTipsVisible(true);
 
     m = menuBar()->addMenu(QStringLiteral("&Instrument"));
+    QMenu* instMenu = m;
+    {
+        auto* kinds = new QActionGroup(m);
+        m_kindCora = m->addAction(Controller::kindName(Controller::Kind::Cora), this,
+                                  [this] { chooseInstrument(Controller::Kind::Cora); });
+        m_kindMolly = m->addAction(Controller::kindName(Controller::Kind::Molly), this,
+                                   [this] { chooseInstrument(Controller::Kind::Molly); });
+        m_kindCora->setObjectName(QStringLiteral("instrumentCora"));
+        m_kindMolly->setObjectName(QStringLiteral("instrumentMolly"));
+        m_kindMolly->setToolTip(QStringLiteral("Handheld Raman spectrometer, 785 + 852 nm, over the network"));
+        for (QAction* k : {m_kindCora, m_kindMolly}) {
+            k->setCheckable(true);
+            kinds->addAction(k);
+        }
+        m->addSeparator();
+    }
     m->addAction(QStringLiteral("Use simulator"), this, [this] { connectInstrument(true); });
     m->addAction(QStringLiteral("Reconnect"), this, [this] { connectInstrument(false); });
     QAction* fac = m->addAction(QStringLiteral("Load factory calibration…"), this, &MainWindow::loadFactoryCalibration);
@@ -310,8 +341,51 @@ void MainWindow::buildMenus() {
     m_shutDownAction = m->addAction(QStringLiteral("Shut down instrument…"), this, &MainWindow::shutDownInstrument);
     m_shutDownAction->setToolTip(QStringLiteral("Laser off, then switch the instrument off"));
     m_shutDownAction->setEnabled(false);
+    {
+        QAction* file = m->addAction(QStringLiteral("Molly connection file…"), this, [this] {
+            const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Molly connection file"), QString(),
+                                                              QStringLiteral("Connection file (*.conf *.ini);;All files (*)"));
+            if (!path.isEmpty())
+                importMollyConnection(path);
+        });
+        file->setObjectName(QStringLiteral("mollyConnectionFile"));
+        file->setToolTip(QStringLiteral("Login and address of Molly, from the instrument's owner"));
+        m_mollyAddress = m->addAction(QStringLiteral("Molly address…"), this, [this] {
+            QString host = QStringLiteral("10.10.0.1");
+            try {
+                host = lr::molly::readConnectionFile(lr::molly::defaultConnectionPath()).host;
+            } catch (const std::exception&) {
+            }
+            bool ok = false;
+            const QString h = QInputDialog::getText(this, QStringLiteral("Molly address"),
+                                                    QStringLiteral("Address (dock: 10.10.0.1)"), QLineEdit::Normal,
+                                                    host, &ok);
+            if (ok)
+                setMollyAddress(h);
+        });
+        m_mollyAddress->setObjectName(QStringLiteral("mollyAddress"));
+        m_mollyForget = m->addAction(QStringLiteral("Forget Molly's certificate"), this, &MainWindow::forgetMollyCertificate);
+        m_mollyForget->setObjectName(QStringLiteral("mollyForgetCertificate"));
+        m_mollyForget->setToolTip(QStringLiteral("The next connection accepts and remembers Molly's certificate"));
+        m_mollyOnly = {file, m_mollyAddress, m_mollyForget};
+        connect(instMenu, &QMenu::aboutToShow, this, [this] {   // need the connection file
+            QString cert;
+            bool have = false;
+            try {
+                const auto c = lr::molly::readConnectionFile(lr::molly::defaultConnectionPath());
+                have = true;
+                cert = QString::fromLatin1(c.certSha256);
+            } catch (const std::exception&) {
+            }
+            const bool locked = !mollyFileRefusal().isEmpty();   // not while measuring or connecting
+            m_mollyOnly[0]->setEnabled(!locked);
+            m_mollyAddress->setEnabled(have && !locked);
+            m_mollyForget->setEnabled(have && !cert.isEmpty() && !locked);
+        });
+    }
     m->addSeparator();
     QMenu* onClose = m->addMenu(QStringLiteral("When closing LibreRaman"));
+    m_coraOnly = {fac, m_shutDownAction, onClose->menuAction()};
     auto* grp = new QActionGroup(onClose);
     const std::pair<const char*, OnClose> choices[] = {{"Ask", OnClose::Ask},
                                                        {"Shut the instrument down", OnClose::ShutDown},
@@ -366,6 +440,8 @@ void MainWindow::buildMenus() {
     QAction* qs = m->addAction(QStringLiteral("Quick start"), this, [this] { showHelp(HelpWindow::Doc::QuickStart); });
     qs->setShortcut(QKeySequence::HelpContents);
     m->addAction(QStringLiteral("Manual"), this, [this] { showHelp(HelpWindow::Doc::Manual); });
+    m->addAction(QStringLiteral("Molly network set-up"), this, &MainWindow::showNetworkHelp)
+        ->setObjectName(QStringLiteral("networkHelp"));
     m->addSeparator();
     m->addAction(QStringLiteral("About LibreRaman"), this, [this] {
         QMessageBox::about(this, QStringLiteral("About LibreRaman"),
@@ -386,6 +462,134 @@ void MainWindow::showHelp(HelpWindow::Doc d) {
     m_help->show();
     m_help->raise();
     m_help->activateWindow();
+}
+
+void MainWindow::showNetworkHelp() {
+    showHelp(HelpWindow::Doc::Manual);
+    m_help->showSection(HelpWindow::Doc::Manual, QStringLiteral("Network set-up (Molly)"));
+}
+
+void MainWindow::updateForKind() {
+    const bool molly = m_ctl->kind() == Controller::Kind::Molly;
+    if (m_kindCora) {
+        m_kindCora->setChecked(!molly);
+        m_kindMolly->setChecked(molly);
+    }
+    for (QAction* a : m_coraOnly) a->setVisible(!molly);
+    for (QAction* a : m_mollyOnly) a->setVisible(molly);
+    if (m_snrAction) m_snrAction->setVisible(!molly);   // needs a laser-off background
+    for (QWidget* w : m_simCoraOnly) w->setVisible(!molly);
+    if (m_simSample) {
+        const QStringList names = molly ? lr::molly::SimDevice::sampleNames() : m_coraSamples;
+        QStringList have;
+        for (int i = 0; i < m_simSample->count(); ++i) have << m_simSample->itemText(i);
+        if (have != names) {
+            const QSignalBlocker b(m_simSample);
+            m_simSample->clear();
+            m_simSample->addItems(names);
+        }
+    }
+}
+
+void MainWindow::chooseInstrument(Controller::Kind k) {
+    if (k == m_ctl->kind()) {
+        updateForKind();
+        return;
+    }
+    if (m_ctl->isBusy()) {
+        onError(QStringLiteral("Busy: stop the current measurement first."));
+        updateForKind();                                 // back to the instrument in use
+        return;
+    }
+    if (const RepeatDialog* r = m_measure->repeatDialog(); r && r->running()) {   // one group, one instrument
+        onError(QStringLiteral("Finish the repeated measurements first."));
+        updateForKind();
+        return;
+    }
+    const bool sim = m_ctl->simulated();
+    m_ctl->setKind(k);
+    addLog(QStringLiteral("Instrument: %1").arg(Controller::kindName(k)));
+    connectInstrument(sim);
+}
+
+void MainWindow::mollyMessage(const QString& text, bool warning) {
+    addLog(text);
+    if (!dialogsEnabled())
+        return;
+    if (warning)
+        QMessageBox::warning(this, QStringLiteral("Molly"), text);
+}
+
+QString MainWindow::mollyFileRefusal() const {
+    if (m_ctl->isBusy())
+        return QStringLiteral("Busy: stop the current measurement first.");
+    if (const RepeatDialog* r = m_measure->repeatDialog(); r && r->running())
+        return QStringLiteral("Finish the repeated measurements first.");
+    return {};
+}
+
+void MainWindow::reconnectMolly() {
+    if (m_ctl->kind() == Controller::Kind::Molly && !m_ctl->simulated() && !m_ctl->isBusy())
+        connectInstrument(false);
+}
+
+bool MainWindow::importMollyConnection(const QString& path) {
+    if (const QString why = mollyFileRefusal(); !why.isEmpty()) {
+        mollyMessage(QStringLiteral("Molly connection file not used: ") + why, true);
+        return false;
+    }
+    try {   // owner-only (holds the login); a file without a certificate keeps the remembered one
+        lr::molly::importConnectionFile(path, lr::molly::defaultConnectionPath());
+    } catch (const std::exception& e) {
+        mollyMessage(QStringLiteral("Molly connection file not used: ") + QString::fromUtf8(e.what()), true);
+        return false;
+    }
+    mollyMessage(QStringLiteral("Molly connection file stored"));
+    if (m_ctl->kind() != Controller::Kind::Molly)
+        chooseInstrument(Controller::Kind::Molly);
+    else
+        reconnectMolly();
+    return true;
+}
+
+bool MainWindow::setMollyAddress(const QString& host) {
+    const QString h = host.trimmed();
+    if (const QString why = mollyFileRefusal(); !why.isEmpty()) {
+        mollyMessage(QStringLiteral("Molly address not changed: ") + why, true);
+        return false;
+    }
+    if (!lr::molly::isValidHost(h)) {
+        mollyMessage(QStringLiteral("Molly address not changed: \"%1\" is not an address (e.g. 10.10.0.1)").arg(h), true);
+        return false;
+    }
+    const QString path = lr::molly::defaultConnectionPath();
+    try {
+        if (lr::molly::readConnectionFile(path).host == h)
+            return true;
+        lr::molly::updateConnectionFile(path, [&h](lr::molly::Connection& c) { c.host = h; });
+    } catch (const std::exception& e) {
+        mollyMessage(QStringLiteral("Molly address not changed: ") + QString::fromUtf8(e.what()), true);
+        return false;
+    }
+    mollyMessage(QStringLiteral("Molly address: %1").arg(h));
+    reconnectMolly();
+    return true;
+}
+
+void MainWindow::forgetMollyCertificate() {
+    if (const QString why = mollyFileRefusal(); !why.isEmpty()) {
+        mollyMessage(why, true);
+        return;
+    }
+    const QString path = lr::molly::defaultConnectionPath();
+    try {
+        lr::molly::updateConnectionFile(path, [](lr::molly::Connection& c) { c.certSha256.clear(); });
+    } catch (const std::exception& e) {
+        mollyMessage(QString::fromUtf8(e.what()), true);
+        return;
+    }
+    mollyMessage(QStringLiteral("Molly's certificate forgotten"));
+    reconnectMolly();
 }
 
 void MainWindow::fitToScreen() {
@@ -500,14 +704,17 @@ void MainWindow::onConnectFailed(const QString& msg) {
     if (!dialogsEnabled())
         return;
     // after the other receivers (main(): show this window and close the splash screen)
-    QTimer::singleShot(0, this, [this, msg] {
+    const bool molly = m_ctl->kind() == Controller::Kind::Molly;
+    QTimer::singleShot(0, this, [this, msg, molly] {
         QMessageBox r(this);
         r.setWindowTitle(QStringLiteral("No Raman spectrometer found"));
         r.setIcon(QMessageBox::Warning);
         r.setText(QStringLiteral("<b>No Raman spectrometer found.</b>"));
-        r.setInformativeText(QStringLiteral("Check the USB cable, switch the instrument on and press <i>On</i> "
+        r.setInformativeText((molly ? QStringLiteral("Check that Molly is switched on and in its dock, the network cable, "
+                                                     "and this computer's fixed address (Help > Molly network set-up).<br><br>")
+                                    : QStringLiteral("Check the USB cable, switch the instrument on and press <i>On</i> "
                                             "(wait until its screen is ready), and close any other program that uses the instrument."
-                                            "<br><br>") +
+                                            "<br><br>")) +
                              msg.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>")));
         QPushButton* retry = r.addButton(QStringLiteral("Try again"), QMessageBox::AcceptRole);
         QPushButton* sim = r.addButton(QStringLiteral("Use simulator"), QMessageBox::ActionRole);
@@ -629,7 +836,7 @@ void MainWindow::closeEvent(QCloseEvent* e) {
         return;
     }
     bool powerDown = false;
-    const bool real = m_ctl->instrument() && !m_ctl->simulated() &&
+    const bool real = m_ctl->instrument() && !m_ctl->simulated() && !m_ctl->connectedToMolly() &&
                       m_ctl->connection() == Controller::Connection::Connected;
     if (real) {
         const OnClose policy = onClosePolicy();

@@ -4,6 +4,7 @@
 
 #include "core/apiclient.h"
 #include "core/errors.h"
+#include "core/molly.h"
 #include "core/peaks.h"
 #include "core/standards.h"
 
@@ -470,6 +471,11 @@ bool ApiServer::mayControl(const Call& c, const Reply& reply) {
     return true;
 }
 
+bool ApiServer::mollySelected() const {
+    // the instrument in use; without one, the one chosen (so a request for it gets 503, not a channel error)
+    return m_ctl->instrument() ? m_ctl->connectedToMolly() : m_ctl->kind() == Controller::Kind::Molly;
+}
+
 void ApiServer::postMeasure(const Call& c, const Reply& reply) {
     if (!mayControl(c, reply))
         return;
@@ -480,20 +486,29 @@ void ApiServer::postMeasure(const Call& c, const Reply& reply) {
     Fields f(body, {QStringLiteral("exposure_s"), QStringLiteral("averages"), QStringLiteral("background"),
                     QStringLiteral("prebleach_s"), QStringLiteral("sample"), QStringLiteral("channel"),
                     QStringLiteral("wait")});
-    MeasureSettings s;
-    s.exposure_s = f.num(QStringLiteral("exposure_s"), 1.0, kLimits.exposureMin, kLimits.exposureMax);
-    s.averages = f.integer(QStringLiteral("averages"), 1, 1, kLimits.averagesMax);
+    const bool molly = mollySelected();
+    MeasureSettings s;   // Molly: exposure_s 0 and averages 0 = automatic (checked by mollyRefusal below)
+    s.exposure_s = f.num(QStringLiteral("exposure_s"), 1.0, molly ? 0.0 : kLimits.exposureMin, kLimits.exposureMax);
+    s.averages = f.integer(QStringLiteral("averages"), 1, molly ? 0 : 1, kLimits.averagesMax);
     s.background = f.choice(QStringLiteral("background"), QStringLiteral("each"), {QStringLiteral("each"), QStringLiteral("none")});
     s.prebleach_s = f.num(QStringLiteral("prebleach_s"), 0.0, 0.0, kLimits.prebleachMax);
     s.sample = f.text(QStringLiteral("sample"), QStringLiteral("sample"));
     s.channel = f.integer(QStringLiteral("channel"), 0, 0, 1064);
-    if (s.channel != 0 && s.channel != 532 && s.channel != 1064)
+    if (molly && s.channel != 0 && s.channel != lr::MollyInstrument::kChannel)
+        f.fail(QStringLiteral("channel must be 785 (or 0): Molly uses both lasers"));
+    else if (!molly && s.channel != 0 && s.channel != 532 && s.channel != 1064)
         f.fail(QStringLiteral("channel must be 532 or 1064 (or 0: keep the current channel)"));
     const bool wait = f.boolean(QStringLiteral("wait"), false);
     if (!f.error().isEmpty())
         return reply(Response::error(400, f.error()));
     if (m_ctl->connection() != Controller::Connection::Connected || !m_ctl->instrument())
         return reply(Response::error(503, QStringLiteral("No instrument connected.")));
+    if (molly) {
+        if (const QString why = Controller::mollyRefusal(s.background, s.prebleach_s, false, s.exposure_s, s.averages);
+            !why.isEmpty())
+            return reply(Response::error(400, why));
+        s.channel = 0;
+    }
     if (m_ctl->isBusy())
         return reply(Response::error(409, QStringLiteral("Busy: a measurement or series is running.")));
     s.folder = m_folder ? m_folder() : QDir(QDir::homePath()).filePath(QStringLiteral("Documents/LibreRaman"));
@@ -519,9 +534,10 @@ void ApiServer::postSeries(const Call& c, const Reply& reply) {
                     QStringLiteral("count"), QStringLiteral("duration_s"), QStringLiteral("start_delay_s"),
                     QStringLiteral("laser_stays_on"), QStringLiteral("channel")});
     lr::SeriesSettings s;
+    const bool molly = mollySelected();
     s.sample = f.text(QStringLiteral("sample"), QStringLiteral("sample"));
-    s.exposure_s = f.num(QStringLiteral("exposure_s"), 1.0, kLimits.exposureMin, kLimits.exposureMax);
-    s.averages = f.integer(QStringLiteral("averages"), 1, 1, kLimits.averagesMax);
+    s.exposure_s = f.num(QStringLiteral("exposure_s"), 1.0, molly ? 0.0 : kLimits.exposureMin, kLimits.exposureMax);
+    s.averages = f.integer(QStringLiteral("averages"), 1, molly ? 0 : 1, kLimits.averagesMax);
     s.background = f.choice(QStringLiteral("background"), QStringLiteral("each"),
                             {QStringLiteral("each"), QStringLiteral("once"), QStringLiteral("none")});
     s.prebleach_s = f.num(QStringLiteral("prebleach_s"), 0.0, 0.0, kLimits.prebleachMax);
@@ -533,13 +549,22 @@ void ApiServer::postSeries(const Call& c, const Reply& reply) {
     s.duration_s = f.num(QStringLiteral("duration_s"), 60.0, 1.0, kLimits.durationMax);
     s.start_delay_s = f.num(QStringLiteral("start_delay_s"), 0.0, 0.0, kLimits.startDelayMax);
     s.laserStaysOn = f.boolean(QStringLiteral("laser_stays_on"), false);
-    const int channel = f.integer(QStringLiteral("channel"), 0, 0, 1064);
-    if (channel != 0 && channel != 532 && channel != 1064)
+    int channel = f.integer(QStringLiteral("channel"), 0, 0, 1064);
+    if (molly && channel != 0 && channel != lr::MollyInstrument::kChannel)
+        f.fail(QStringLiteral("channel must be 785 (or 0): Molly uses both lasers"));
+    else if (!molly && channel != 0 && channel != 532 && channel != 1064)
         f.fail(QStringLiteral("channel must be 532 or 1064 (or 0: keep the current channel)"));
     if (!f.error().isEmpty())
         return reply(Response::error(400, f.error()));
     if (m_ctl->connection() != Controller::Connection::Connected || !m_ctl->instrument())
         return reply(Response::error(503, QStringLiteral("No instrument connected.")));
+    if (molly) {
+        if (const QString why = Controller::mollyRefusal(s.background, s.prebleach_s, s.laserStaysOn, s.exposure_s,
+                                                         s.averages);
+            !why.isEmpty())
+            return reply(Response::error(400, why));
+        channel = 0;
+    }
     if (m_ctl->isBusy())
         return reply(Response::error(409, QStringLiteral("Busy: a measurement or series is running.")));
     s.folder = m_folder ? m_folder() : QDir(QDir::homePath()).filePath(QStringLiteral("Documents/LibreRaman"));

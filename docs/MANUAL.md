@@ -98,7 +98,7 @@ has *Clear*.
 
 ### Focus mode
 
-**◎ Focus…** (below Stop on the Measure page) opens a window for setting the sample distance with the instrument's
+**◎ Focus…** (beside Stop and Pause on the Measure page) opens a window for setting the sample distance with the instrument's
 distance knob. **START FOCUS** takes a dark background, switches the laser on and keeps it on, and measures short
 spectra one after another (*Exposure*, 0.2 s by default). For each spectrum it shows
 
@@ -214,7 +214,7 @@ calibration…**; it is stored per serial number and used whenever that instrume
 using one or more reference standards. The header shows which calibration is in use; **Revert to factory
 calibration** returns to the factory one at any time.
 
-### Steps
+### Steps (one tab each; Check and accept stays below them)
 
 1. **Standards.** Tick the standard(s) you have. Below the list are the reference bands of the selected one.
 2. **Spectra.** Put the standard in, close the compartment, arm, press **MEASURE** (or *Load file…*). The
@@ -276,3 +276,75 @@ the spectrum (2D/G in carbons, or ratios of bands at 500 and 3000 cm⁻¹) depen
 Tick **intensity correction** in Measure (Processing) or on the Data page to apply it. Raw data are never
 changed; saved spectra carry the instrument's serial number, so the Data page corrects each file with its own
 instrument's response. Outside the valid range the factor at the nearest end is used.
+
+## Molly
+
+Molly is a handheld Raman spectrometer with two lasers (785 and 852 nm) that is driven over the network. It
+removes fluorescence and background itself and returns a finished spectrum from 300 to 3200 cm⁻¹. LibreRaman's
+Molly support has not been tested on the instrument yet.
+
+**Choosing it.** **Instrument → Molly** (and back with **Instrument → Cora 5000**); the choice is kept. LibreRaman
+needs Molly's connection file (login and address), which the instrument's owner provides: **Instrument → Molly
+connection file…** stores a copy that only your user account can read (on Windows this relies on the file
+permissions Qt sets, which an administrator can still read). On the first connection LibreRaman remembers Molly's
+certificate (the log shows its SHA-256 fingerprint) and from then on refuses any other; choosing the connection file
+again keeps it. Make the first connection through the dock's cable rather than a shared Wi-Fi network. **Instrument →
+Forget Molly's certificate** is for a repaired or replaced instrument. **Instrument → Use simulator** gives a
+simulated Molly.
+
+**TLS 1.0.** Molly only speaks the old TLS 1.0, which LibreRaman makes through OpenSSL 3. The Windows and macOS
+installers include it; on Linux it comes with the system (install the `openssl` or `libssl3` package if connecting
+reports that OpenSSL is missing).
+
+**Measuring.** *Settings*: **automatic** lets the instrument choose the integration time and the number of scans;
+**fixed** uses *Integration* (at most 60 s) and *Scans* (at most 1000). One spectrum takes about 2 s + 11 × the
+total integration time (the instrument measures three shifted excitations per laser). There is no laser choice,
+background, pre-bleach, Focus, *Acquire until S/N* or *as fast as possible* for Molly; the remote API refuses these
+settings too (HTTP 400). Over the API, `exposure_s` 0 with `averages` 0 means automatic. While a repeated-measurement group is open the instrument cannot be switched.
+
+**Connection.** While idle, LibreRaman asks Molly for its status every 30 s; when Molly no longer answers, or a
+measurement's answer is lost, the connection is shown as lost (**Instrument → Reconnect**). If a measurement's
+answer is lost, LibreRaman cancels the measurement; if that fails too, the log says that the lasers' state is
+unknown and the status bar shows *LASER ON*, also while the connection is lost, until a cancel succeeds (LibreRaman
+retries every 30 s). The status bar shows both lasers under CHANNEL, *LASER ON* while
+Molly measures, and under TIP the tip it detected in the last measurement. Molly calibrates itself with every
+measurement, so the Calibration area only shows its qualification state (OQ/PQ).
+
+### Network set-up (Molly)
+
+Molly's dock has an Ethernet port. Molly has the address **10.10.0.1** there and gives out no addresses, so the
+computer's Ethernet port needs a fixed address: **10.10.0.2**, mask **255.255.255.0**, no gateway and no DNS.
+Connect the cable from the dock to the computer, then:
+
+**Windows 10 and 11**
+
+1. Settings → Network & internet → Ethernet (Windows 10: Settings → Network & Internet → Ethernet → the
+   adapter's name).
+2. Under *IP assignment* choose **Edit** (Windows 10: *IP settings → Edit*), then **Manual**.
+3. Switch **IPv4** on. IP address `10.10.0.2`, Subnet mask `255.255.255.0` (Windows 11 may ask for the prefix
+   length: `24`), leave Gateway and DNS empty.
+4. **Save**.
+
+**macOS**
+
+1. System Settings → Network → the Ethernet port (for a USB adapter: its name) → **Details…**
+   (macOS 12 and older: System Preferences → Network → Ethernet).
+2. TCP/IP: Configure IPv4 **Manually**; IP address `10.10.0.2`, Subnet mask `255.255.255.0`, Router empty.
+3. **OK**, then **Apply** if asked.
+
+**Linux**
+
+- Desktop (GNOME): Settings → Network → the wired connection's ⚙ → IPv4 → **Manual**; Address `10.10.0.2`,
+  Netmask `255.255.255.0`, Gateway empty; **Apply**, then switch the connection off and on.
+- Terminal (NetworkManager; replace `eth0` with the port's name from `nmcli device`):
+
+  ```
+  sudo nmcli connection add type ethernet ifname eth0 con-name molly ipv4.method manual ipv4.addresses 10.10.0.2/24 ipv6.method disabled
+  sudo nmcli connection up molly
+  ```
+
+Check with `ping 10.10.0.1` (Molly switched on and in its dock), then **Instrument → Reconnect**.
+
+**Wi-Fi.** Molly can also join a Wi-Fi network. Then no fixed address is needed on the computer; enter the address
+set on Molly under **Instrument → Molly address…** (for the dock again: `10.10.0.1`).
+

@@ -67,6 +67,7 @@ IntensityPanel::IntensityPanel(Host host, QWidget* parent) : QWidget(parent), m_
     left->setFixedWidth(410);
     auto* v = new QVBoxLayout(left);
     v->setContentsMargins(0, 0, 8, 0);
+    v->setSpacing(4);
 
     QGroupBox* b = box(QStringLiteral("Intensity response"));
     auto* f = new QFormLayout(b);
@@ -123,7 +124,7 @@ IntensityPanel::IntensityPanel(Host host, QWidget* parent) : QWidget(parent), m_
 
     m_btnMeasure = new QPushButton(QStringLiteral("▶  MEASURE REFERENCE"));
     m_btnMeasure->setStyleSheet(theme::bigButtonStyle(theme::Action::Measure));
-    m_btnMeasure->setMinimumHeight(44);
+    m_btnMeasure->setMinimumHeight(40);
     connect(m_btnMeasure, &QPushButton::clicked, this, [this] { measure(); });
     m_btnLoad = new QPushButton(QStringLiteral("Use a saved spectrum…"));
     connect(m_btnLoad, &QPushButton::clicked, this, [this] {
@@ -171,6 +172,8 @@ IntensityPanel::IntensityPanel(Host host, QWidget* parent) : QWidget(parent), m_
     ul->addWidget(m_btnRemove);
     v->addWidget(b);
     v->addStretch();
+    for (QGroupBox* gb : left->findChildren<QGroupBox*>())   // compact: fits 1536×864 at 125 %
+        gb->layout()->setSpacing(3);
     h->addWidget(left);
 
     auto* split = new QSplitter(Qt::Vertical);
