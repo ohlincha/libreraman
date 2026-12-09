@@ -624,6 +624,9 @@ void GuiTestApi::mollySettingsRefused() {
         {"/measure", QJsonObject{{"exposure_s", 1}, {"channel", 532}}},
         {"/measure", QJsonObject{{"exposure_s", 120}}},
         {"/measure", QJsonObject{{"exposure_s", 1}, {"averages", 5000}}},
+        {"/measure", QJsonObject{{"exposure_s", 1}, {"averages", 0}}},           // fixed needs scans
+        {"/measure", QJsonObject{{"exposure_s", 0}, {"averages", 5}}},           // automatic is 0 and 0
+        {"/measure", QJsonObject{{"exposure_s", 0.0004}, {"averages", 1}}},      // below 1 ms
         {"/series", QJsonObject{{"exposure_s", 1}, {"count", 2}, {"background", "once"}}},
         {"/series", QJsonObject{{"exposure_s", 1}, {"count", 2}, {"laser_stays_on", true}}},
         {"/series", QJsonObject{{"exposure_s", 1}, {"count", 2}, {"channel", 1064}}},
@@ -640,6 +643,24 @@ void GuiTestApi::mollySettingsRefused() {
     lr::api::Reply r = call("POST", "/measure", QJsonObject{{"exposure_s", 0.05}, {"channel", 785}, {"wait", true}});
     QCOMPARE(r.status, 200);
     QCOMPARE(r.json.toObject().value("state").toString(), QStringLiteral("done"));
+    // automatic mode (0 and 0), single and as a series
+    r = call("POST", "/measure", QJsonObject{{"exposure_s", 0}, {"averages", 0}, {"wait", true}});
+    QCOMPARE(r.status, 200);
+    QCOMPARE(r.json.toObject().value("state").toString(), QStringLiteral("done"));
+    QVERIFY(log().contains(QStringLiteral(": automatic")));
+    QSignalSpy spectra(m_ctl, &Controller::spectrum);
+    r = call("POST", "/series", QJsonObject{{"exposure_s", 0}, {"averages", 0}, {"count", 2}, {"interval_s", 1}});
+    QCOMPARE(r.status, 202);
+    const QJsonObject job = waitJob(r.json.toObject().value("id").toInt());
+    QCOMPARE(job.value("state").toString(), QStringLiteral("done"));
+    QCOMPARE(spectra.size(), 2);
+    QCOMPARE(spectra.at(0).at(0).value<lr::Spectrum>().metaValue(QStringLiteral("settings")), QStringLiteral("automatic"));
+    QTRY_VERIFY(!m_ctl->isBusy());
+    // Molly chosen but not connected: 503 (try again later), not a channel error
+    m_ctl->disconnectInstrument();
+    QVERIFY(!m_ctl->instrument());
+    QCOMPARE(call("POST", "/measure", QJsonObject{{"exposure_s", 1}, {"channel", 785}}).status, 503);
+    QCOMPARE(call("POST", "/series", QJsonObject{{"exposure_s", 1}, {"channel", 785}, {"count", 2}}).status, 503);
     m_ctl->setKind(Controller::Kind::Cora);
     m_win->connectInstrument(true);
     QVERIFY(connected.wait(10000));

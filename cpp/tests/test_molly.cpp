@@ -118,6 +118,16 @@ QByteArray chunked(const QByteArray& body) {
     return out + "0\r\n\r\n";
 }
 
+// A transport that answers every call with a fixed body (Client checks).
+class FixedTransport : public Transport {
+public:
+    explicit FixedTransport(QByteArray body) : body_(std::move(body)) {}
+    QByteArray call(const QString&, const QByteArray&, int, StopFlags) override { return body_; }
+
+private:
+    QByteArray body_;
+};
+
 }  // namespace
 
 class TestMolly : public QObject {
@@ -497,6 +507,240 @@ private slots:
         m->close();
     }
 
+    void connectionFileValues() {
+        // passwords with , \ @ " and = are kept as written (no INI quoting)
+        const QString path = m_cfg.filePath("values/molly.conf");
+        for (const QString& pw : {QStringLiteral("a,b\\c@d"), QStringLiteral("@ByteArray(x)"), QStringLiteral("\"q\"=1;#")}) {
+            Connection c;
+            c.ns = kNs;
+            c.user = "u";
+            c.password = pw;
+            writeConnectionFile(c, path);
+            QCOMPARE(readConnectionFile(path).password, pw);
+            QVERIFY(updateConnectionFile(path, [](Connection& x) { x.host = "10.10.0.7"; }).password == pw);
+            QCOMPARE(readConnectionFile(path).password, pw);
+        }
+        // a file written by hand: comments, blanks, other sections, a BOM, Windows line ends
+        const Connection h = parseConnectionText("\xEF\xBB\xBF; owner's file\r\n[other]\r\nuser=x\r\n[molly]\r\n"
+                                                 "# login\r\n namespace = urn:a:b \r\nuser=Op\r\npassword=p,w\r\n"
+                                                 "port=9443\r\nhost=molly.lab\r\n");
+        QCOMPARE(h.ns, QStringLiteral("urn:a:b"));
+        QCOMPARE(h.user, QStringLiteral("Op"));
+        QCOMPARE(h.password, QStringLiteral("p,w"));
+        QCOMPARE(h.port, 9443);
+        QCOMPARE(h.host, QStringLiteral("molly.lab"));
+        // values that can't be written as one line are refused, not mangled
+        Connection bad;
+        bad.ns = kNs;
+        bad.user = "u";
+        bad.password = "a\nhost=evil";
+        QVERIFY_THROWS_EXCEPTION(Error, writeConnectionFile(bad, path));
+        QCOMPARE(readConnectionFile(path).host, QStringLiteral("10.10.0.7"));
+        // no temporary copies left next to it
+        QCOMPARE(QDir(m_cfg.filePath("values")).entryList(QDir::Files | QDir::Hidden).size(), 1);
+    }
+
+    void invalidHostOrPort() {
+        for (const char* h : {"10.10.0.1", "192.168.1.50", "molly", "molly-1.lab.example"})
+            QVERIFY2(isValidHost(h), h);
+        for (const char* h : {"", "10.10.0", "10.10.0.256", "https://10.10.0.1", "10.10.0.1:8443", "10.10.0.1/",
+                              "a b", "a\nb", "a\tb", "-a", "a..b", "user@host", "h?x", "h#x"})
+            QVERIFY2(!isValidHost(h), h);
+        for (const char* line : {"port=0", "port=70000", "port=-1", "port=x", "host=", "host=https://m", "host=a\tb"}) {
+            const QByteArray text = QByteArray("[molly]\nnamespace=n\nuser=u\n") + line + "\n";
+            QVERIFY_THROWS_EXCEPTION(Error, parseConnectionText(text));
+        }
+        Connection c;
+        c.ns = kNs;
+        c.user = "u";
+        c.port = 0;
+        QVERIFY_THROWS_EXCEPTION(Error, writeConnectionFile(c, m_cfg.filePath("port0.conf")));
+        c.port = 8443;
+        c.host = "10.10.0.1\r\nX: y";
+        QVERIFY_THROWS_EXCEPTION(Error, writeConnectionFile(c, m_cfg.filePath("host.conf")));
+        c.host = "a b";                                // never reaches the network either
+        Client client(kNs, std::make_unique<HttpsTransport>(c));
+        QVERIFY_THROWS_EXCEPTION(NetworkError, client.status());
+    }
+
+    void exposureEdgeCases() {
+        auto m = makeMollySimulator({}, 1000.0, 4);
+        m->connect();
+        AcquireOptions o;
+        for (double e : {-1.0, 0.0004, std::nan("")}) {
+            o.exposure_s = e;
+            QVERIFY_THROWS_EXCEPTION(Error, m->acquire(o));
+        }
+        o.exposure_s = 0.001;                          // the shortest fixed integration: 1 ms, not automatic
+        o.averages = 1;
+        QCOMPARE(m->acquire(o).metaValue("settings"), QStringLiteral("fixed"));
+        QVERIFY(envelope("a\"b<", "M").contains("xmlns=\"a&quot;b&lt;\""));
+    }
+
+    void laserOffNowStopsWithAStopFlag() {
+        // the worker passes its own stop flag; laserOffNow() (API, emergency) must still end the measurement
+        auto m = makeMollySimulator({}, 1.0, 1);       // real speed: ~10 s
+        m->connect();
+        std::atomic<bool> stop{false};                 // never set
+        AcquireOptions o;
+        o.exposure_s = 0;
+        o.stop = &stop;
+        auto f = std::async(std::launch::async, [&] {
+            try {
+                m->acquire(o);
+                return QStringLiteral("finished");
+            } catch (const Stopped&) {
+                return QStringLiteral("stopped");
+            }
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(m->status().laser_on, 2000);
+        m->laserOffNow();
+        QCOMPARE(f.get(), QStringLiteral("stopped"));
+        auto* dev = static_cast<SimDevice*>(m->client().transport());
+        QCOMPARE(dev->calls().last(), QStringLiteral("Measurement/CancelMeasurement"));
+        QVERIFY(!m->laserOn());
+
+        // in a run (laser stays on): laserOffNow() between two spectra ends it too
+        auto fast = makeMollySimulator({}, 1000.0, 1);
+        fast->connect();
+        int n = 0;
+        fast->acquireLaserOn(o, {}, [] { return true; }, [&](Spectrum&) {
+            if (++n == 2) fast->laserOffNow();
+        });
+        QCOMPARE(n, 2);
+    }
+
+    void unknownStateRecovers() {
+        QStringList log;
+        std::mutex lm;
+        auto logFn = [&](const QString& s) {
+            std::lock_guard<std::mutex> lk(lm);
+            log << s;
+        };
+        // stopped and the cancel failed: unknown; the keepalive's cancel clears it (lasers off)
+        auto m = makeMollySimulator(logFn, 1.0, 5);
+        m->connect();
+        auto* dev = static_cast<SimDevice*>(m->client().transport());
+        std::atomic<bool> stop{false};
+        AcquireOptions o;
+        o.exposure_s = 0;
+        o.stop = &stop;
+        auto f = std::async(std::launch::async, [&] {
+            try {
+                m->acquire(o);
+            } catch (const Stopped&) {
+            }
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(m->status().laser_on, 2000);
+        dev->setUnreachable(true);
+        stop = true;
+        f.get();
+        QVERIFY(m->stateUnknown() && m->laserOn());
+        dev->setUnreachable(false);
+        m->setKeepaliveInterval(0);
+        QTRY_VERIFY_WITH_TIMEOUT((m->keepalive(), !m->stateUnknown()), 3000);
+        QVERIFY(!m->laserOn());
+        QVERIFY(!m->status().laser_on);
+        m->close();
+
+        // answer lost, cancel failed, connection lost: the keepalive still retries the cancel (only that)
+        auto l = makeMollySimulator(logFn, 1.0, 6);
+        l->connect();
+        auto* ldev = static_cast<SimDevice*>(l->client().transport());
+        stop = false;
+        auto g = std::async(std::launch::async, [&] {
+            try {
+                l->acquire(o);
+            } catch (const std::exception&) {
+            }
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(l->status().laser_on, 2000);
+        ldev->setUnreachable(true);
+        stop = true;
+        g.get();
+        QVERIFY(l->stateUnknown());
+        l->setKeepaliveInterval(0);
+        // mark the connection lost the way a failed check does
+        QTRY_VERIFY_WITH_TIMEOUT(
+            [&] {
+                l->keepalive();
+                try {
+                    l->status();
+                    return false;
+                } catch (const NetworkError&) {
+                    return true;
+                }
+            }(),
+            3000);
+        QVERIFY(l->laserOn());
+        ldev->setUnreachable(false);
+        const int before = int(ldev->calls().count(QStringLiteral("Info/GetDeviceStatus")));
+        QTRY_VERIFY_WITH_TIMEOUT((l->keepalive(), !l->stateUnknown()), 3000);
+        QVERIFY(!l->laserOn());
+        QCOMPARE(int(ldev->calls().count(QStringLiteral("Info/GetDeviceStatus"))), before);   // still lost
+        QVERIFY_THROWS_EXCEPTION(NetworkError, l->status());
+        l->close();
+
+        // a new measurement answered after an unknown state: the earlier one is over
+        auto a = makeMollySimulator(logFn, 1.0, 7);
+        a->connect();
+        auto* adev = static_cast<SimDevice*>(a->client().transport());
+        stop = false;
+        auto h = std::async(std::launch::async, [&] {
+            try {
+                a->acquire(o);
+            } catch (const Stopped&) {
+            }
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(a->status().laser_on, 2000);
+        adev->setUnreachable(true);
+        stop = true;
+        h.get();
+        QVERIFY(a->stateUnknown());
+        adev->setUnreachable(false);
+        AcquireOptions fixed;
+        fixed.exposure_s = 0.001;
+        fixed.averages = 1;
+        a->acquire(fixed);                               // ~2 s at real speed
+        QVERIFY(!a->stateUnknown());
+        QVERIFY(!a->laserOn());
+        a->close();
+    }
+
+    void cancelMustBeAnswered() {
+        Client empty(kNs, std::make_unique<FixedTransport>(QByteArray()));
+        QVERIFY_THROWS_EXCEPTION(Error, empty.cancel());
+        Client garbled(kNs, std::make_unique<FixedTransport>("<soap:Envelope xmlns:soap=\"x\"><soap:Bo"));
+        QVERIFY_THROWS_EXCEPTION(Error, garbled.cancel());
+        Client ok(kNs, std::make_unique<FixedTransport>(envelope(kNs, "CancelMeasurementResponse", "<r>0</r>")));
+        ok.cancel();
+        // a measurement answer cut off: NoAnswer (the caller cancels), not a device error
+        const QByteArray cut = envelope(kNs, "MeasureSampleResponse", "<MeasureSampleResult><spectrum><data>");
+        Client m(kNs, std::make_unique<FixedTransport>(cut.left(cut.indexOf("<data>") + 6)));
+        QVERIFY_THROWS_EXCEPTION(NoAnswer, m.measure({}));
+    }
+
+    void stressKeepaliveAndClose() {
+        // keepalive (GUI thread) racing close() (worker) and getters: no crash, no hang
+        for (int i = 0; i < 20; ++i) {
+            auto m = makeMollySimulator({}, 1000.0, uint64_t(i));
+            m->connect();
+            m->setKeepaliveInterval(0);
+            std::atomic<bool> done{false};
+            auto t = std::async(std::launch::async, [&] {
+                while (!done) {
+                    m->keepalive();
+                    (void)m->serial();
+                    m->setTip("any");
+                }
+            });
+            QThread::msleep(5);
+            m->close();
+            done = true;
+            t.get();
+        }
+    }
+
     void httpsAgainstOldTls() {
         // CI sets LIBRERAMAN_REQUIRE_TLS_TEST when it checks a deployed installation: then this must not be skipped
         const bool required = qEnvironmentVariableIsSet("LIBRERAMAN_REQUIRE_TLS_TEST");
@@ -572,7 +816,8 @@ QT_WARNING_POP
         TlsServer anon(QSslCertificate(), QSslKey(), chunked(statusXml("GetDeviceStatus")), true, "ADH-AES256-SHA");
         anon.start();
         const quint16 aport = anon.port();
-        if (aport) {
+        QVERIFY(aport);
+        {
             c.port = aport;
             QByteArray learned;
             Client a(kNs, std::make_unique<HttpsTransport>(c, [&](const QByteArray& fp) { learned = fp; }));
@@ -582,6 +827,46 @@ QT_WARNING_POP
         }
         anon.quit();
         anon.wait();
+
+        // weak cipher suites are not offered: a server that only has 3DES is refused, no login sent
+        const QByteArray fp = cert.digest(QCryptographicHash::Sha256).toHex();
+        c.certSha256 = fp.toUpper();                                 // (any case)
+        TlsServer weak(cert, key, chunked(statusXml("GetDeviceStatus")), true, "DES-CBC3-SHA");
+        weak.start();
+        c.port = weak.port();
+        QVERIFY(c.port);
+        Client w(kNs, std::make_unique<HttpsTransport>(c));
+        QVERIFY_THROWS_EXCEPTION(NetworkError, w.status());
+        QCOMPARE(weak.requests().size(), 0);
+        weak.quit();
+        weak.wait();
+
+        // an answer cut short (Content-Length not reached): NoAnswer, not a damaged reply
+        const QByteArray full = statusXml("GetDeviceStatus");
+        TlsServer cut(cert, key,
+                      "HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nContent-Length: " + QByteArray::number(full.size()) +
+                          "\r\nConnection: close\r\n\r\n" + full.left(full.size() / 2),
+                      true);
+        cut.start();
+        c.port = cut.port();
+        Client k(kNs, std::make_unique<HttpsTransport>(c));
+        QVERIFY_THROWS_EXCEPTION(NoAnswer, k.status());
+        cut.quit();
+        cut.wait();
+
+        // the login refused
+        TlsServer refused(cert, key, "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", true);
+        refused.start();
+        c.port = refused.port();
+        Client r(kNs, std::make_unique<HttpsTransport>(c));
+        try {
+            r.status();
+            QFAIL("no exception");
+        } catch (const HardwareError& e) {
+            QVERIFY(QString::fromStdString(e.what()).contains("refused the login"));
+        }
+        refused.quit();
+        refused.wait();
 
         c.certSha256.clear();
         c.port = 1;                                                  // nothing listens

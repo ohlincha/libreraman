@@ -215,6 +215,7 @@ CalibrationPage::CalibrationPage(const PageContext& ctx, QWidget* parent) : Page
     m_mollyNote->setObjectName(QStringLiteral("mollyCalibration"));
     m_mollyNote->setAlignment(Qt::AlignTop | Qt::AlignLeft);
     m_mollyNote->setWordWrap(true);
+    m_mollyNote->setTextFormat(Qt::PlainText);           // (holds text from the network)
     m_mollyNote->setContentsMargins(8, 12, 8, 8);
     m_mollyNote->setVisible(false);
     v->addWidget(m_mollyNote, 1);
@@ -741,7 +742,13 @@ void CalibrationPage::setController(Controller* c) {
     });
     connect(c, &Controller::connected, this, &CalibrationPage::onConnected);
     connect(c, &Controller::kindChanged, this, &CalibrationPage::updateMolly);
-    connect(c, &Controller::status, this, [this](const StatusView&) { updateEnabled(); });
+    connect(c, &Controller::status, this, [this](const StatusView& st) {
+        updateEnabled();
+        if (st.connection != m_lastConnection) {          // qualification only while connected
+            m_lastConnection = st.connection;
+            updateMolly();
+        }
+    });
     m_busy = c->isBusy();
     updateHeader();
     updateEnabled();
@@ -763,18 +770,21 @@ void CalibrationPage::updateMolly() {
         m && c->connection() == Controller::Connection::Connected) {
         const lr::molly::Ovp q = m->deviceStatus().ovp;
         auto state = [](int st, const QString& date) {
-            return st == 2 ? QStringLiteral("passed %1").arg(date.left(10)) : QStringLiteral("not passed");
+            return st == 2 ? QStringLiteral("passed %1").arg(date.left(10)).trimmed() : QStringLiteral("not passed");
         };
-        text += QStringLiteral("<br><br>Qualification: OQ %1, PQ %2.").arg(state(q.oqStatus, q.oqDate), state(q.pqStatus, q.pqDate));
+        text += QStringLiteral("\n\nQualification: OQ %1, PQ %2.").arg(state(q.oqStatus, q.oqDate), state(q.pqStatus, q.pqDate));
     }
     m_mollyNote->setText(text);
 }
 
 void CalibrationPage::activated() {
     updateMolly();
-    updateHeader();
-    if (!m_fit)
-        updateDetectorPlot();
+    const bool molly = controller() && controller()->kind() == Controller::Kind::Molly;
+    if (!molly) {                                          // (Molly: header and detector plot are hidden)
+        updateHeader();
+        if (!m_fit)
+            updateDetectorPlot();
+    }
     refreshHistory();
     refreshLog();
     updateEnabled();

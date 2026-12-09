@@ -115,6 +115,8 @@ void StatusStrip::update(const StatusView& st) {
     if (c != QLatin1String("connected")) {
         for (Tile* t : {m_laser, m_comp, m_chan})
             t->set(Tone::Grey, QStringLiteral("—"));
+        if (st.molly && st.laserOn)       // lost while Molly may still measure: the alarm stays
+            m_laser->set(Tone::Red, QStringLiteral("✹ LASER ON"), QStringLiteral("785 + 852 nm, state unknown"), true);
         return;
     }
     if (st.molly) {                       // both lasers, switched by the instrument while it measures

@@ -23,6 +23,7 @@
 #include <QFile>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
@@ -51,10 +52,12 @@ private slots:
     void measureAutomatic();
     void measureFixed();
     void noSwitchDuringRepeats();
+    void lostWhileMeasuring();
     void fitsWithoutScrolling();
     void connectionFileEntries();
     void networkHelp();
     void backToCora();
+    void startsWithMolly();
 
 private:
     QAction* action(const char* name) const { return m_win->findChild<QAction*>(QLatin1String(name)); }
@@ -226,6 +229,11 @@ void GuiTestMolly::noSwitchDuringRepeats() {
     QVERIFY(spectra.wait(15000));
     QTRY_VERIFY(r->waitingForVial());                   // between two measurements: not busy, group open
     QVERIFY(!m_ctl->isBusy());
+    QVERIFY2(!r->promptLabel()->text().contains(QStringLiteral("ARM")), qPrintable(r->promptLabel()->text()));
+    QVERIFY(!r->promptLabel()->text().contains(QStringLiteral("lid")));
+    // the connection file can't change in the middle of a group either
+    QVERIFY(!m_win->setMollyAddress(QStringLiteral("10.10.0.9")));
+    QVERIFY(log().contains(QStringLiteral("Molly address not changed: Finish the repeated measurements first")));
     action("instrumentCora")->trigger();
     QCOMPARE(m_ctl->kind(), Controller::Kind::Molly);
     QVERIFY(action("instrumentMolly")->isChecked());
@@ -233,6 +241,46 @@ void GuiTestMolly::noSwitchDuringRepeats() {
     r->finish();
     QVERIFY(!r->running());
     r->close();
+}
+
+void GuiTestMolly::lostWhileMeasuring() {
+    // the answer of a measurement is lost and the cancel fails: CONNECTION LOST, and LASER ON stays until a
+    // cancel goes through
+    m_ctl->setSimulatorSpeed(5);                        // ~2 s per measurement
+    QSignalSpy connected(m_ctl, &Controller::connected);
+    m_win->connectInstrument(true);
+    QVERIFY(connected.wait(10000));
+    auto* molly = dynamic_cast<lr::MollyInstrument*>(m_ctl->instrument());
+    QVERIFY(molly);
+    molly->setKeepaliveInterval(0);
+    auto* dev = static_cast<lr::molly::SimDevice*>(molly->client().transport());
+    dev->dropNext();
+    StatusStrip* st = m_win->statusStrip();
+    QTest::mouseClick(m_win->measurePage()->measureButton(), Qt::LeftButton);
+    QTRY_COMPARE_WITH_TIMEOUT(st->laserTile()->mainText(), QStringLiteral("✹ LASER ON"), 3000);
+    dev->setUnreachable(true);                          // the answer and then the cancel fail
+    QTRY_VERIFY_WITH_TIMEOUT(!m_ctl->isBusy(), 10000);
+    QVERIFY(molly->stateUnknown());
+    QTRY_COMPARE_WITH_TIMEOUT(m_ctl->connection(), Controller::Connection::Lost, 3000);
+    QTest::qWait(200);
+    QCOMPARE(st->instrumentTile()->mainText(), QStringLiteral("✖ CONNECTION LOST"));
+    QCOMPARE(st->laserTile()->mainText(), QStringLiteral("✹ LASER ON"));
+    QVERIFY(m_win->windowTitle().contains(QStringLiteral("LASER"), Qt::CaseInsensitive));
+    // the network is back: the keepalive's cancel goes through, the alarm ends (the connection stays lost)
+    dev->setUnreachable(false);
+    QTRY_VERIFY_WITH_TIMEOUT(!molly->stateUnknown(), 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(st->laserTile()->mainText(), QStringLiteral("—"), 3000);
+    QCOMPARE(m_ctl->connection(), Controller::Connection::Lost);
+    // a plain StatusView: the strip keeps the alarm only for Molly
+    StatusView v;
+    v.connection = QStringLiteral("lost");
+    v.laserOn = true;
+    v.molly = false;
+    st->update(v);
+    QCOMPARE(st->laserTile()->mainText(), QStringLiteral("—"));
+    m_ctl->setSimulatorSpeed(50);
+    m_win->connectInstrument(true);
+    QVERIFY(connected.wait(10000));
 }
 
 void GuiTestMolly::fitsWithoutScrolling() {
@@ -279,7 +327,38 @@ void GuiTestMolly::connectionFileEntries() {
     // address
     QVERIFY(m_win->setMollyAddress(QStringLiteral("192.168.1.50")));
     QCOMPARE(lr::molly::readConnectionFile(dst).host, QStringLiteral("192.168.1.50"));
-    QVERIFY(!m_win->setMollyAddress(QStringLiteral(" ")));
+    for (const char* h : {" ", "10.10.0.1\nport=1", "a\tb", "https://10.10.0.1", "10.10.0.1:8443", "10.10.0.1/x"}) {
+        QVERIFY2(!m_win->setMollyAddress(QString::fromLatin1(h)), h);
+        QCOMPARE(lr::molly::readConnectionFile(dst).host, QStringLiteral("192.168.1.50"));
+    }
+    QVERIFY(m_win->setMollyAddress(QStringLiteral(" molly.lab ")));   // (blanks around are dropped)
+    QCOMPARE(lr::molly::readConnectionFile(dst).host, QStringLiteral("molly.lab"));
+    QVERIFY(m_win->setMollyAddress(QStringLiteral("192.168.1.50")));
+    // a password with , \ @ survives the entries' read-modify-write
+    lr::molly::updateConnectionFile(dst, [](lr::molly::Connection& c) { c.password = QStringLiteral("a,b\\c@d"); });
+    QVERIFY(m_win->setMollyAddress(QStringLiteral("192.168.1.51")));
+    QCOMPARE(lr::molly::readConnectionFile(dst).password, QStringLiteral("a,b\\c@d"));
+    QVERIFY(m_win->setMollyAddress(QStringLiteral("192.168.1.50")));
+    // not while measuring: the entries are disabled and refuse
+    {
+        QSignalSpy spectra(m_ctl, &Controller::spectrum);
+        QTest::mouseClick(m_win->measurePage()->measureButton(), Qt::LeftButton);
+        QVERIFY(m_ctl->isBusy());
+        QMenu* menu = action("mollyAddress")->associatedObjects().isEmpty()
+                          ? nullptr
+                          : qobject_cast<QMenu*>(action("mollyAddress")->associatedObjects().first());
+        QVERIFY(menu);
+        emit menu->aboutToShow();
+        QVERIFY(!action("mollyAddress")->isEnabled());
+        QVERIFY(!action("mollyConnectionFile")->isEnabled());
+        QVERIFY(!m_win->setMollyAddress(QStringLiteral("10.10.0.9")));
+        QCOMPARE(lr::molly::readConnectionFile(dst).host, QStringLiteral("192.168.1.50"));
+        QVERIFY(spectra.wait(15000));
+        QTRY_VERIFY(!m_ctl->isBusy());
+        emit menu->aboutToShow();
+        QVERIFY(action("mollyAddress")->isEnabled());
+        QVERIFY(action("mollyConnectionFile")->isEnabled());
+    }
     // certificate
     lr::molly::Connection c = lr::molly::readConnectionFile(dst);
     c.certSha256 = "ab12";
@@ -318,6 +397,31 @@ void GuiTestMolly::backToCora() {
     QTRY_COMPARE(m_win->statusStrip()->channelTile()->mainText(), QStringLiteral("532 nm"));
     QCOMPARE(m_win->statusStrip()->compartmentTile()->title(), QStringLiteral("COMPARTMENT"));
     QVERIFY(m_win->simulatorSample()->findText(QStringLiteral("ethanol")) >= 0);
+}
+
+void GuiTestMolly::startsWithMolly() {
+    // Molly chosen last time: a new window shows Molly's tiles and settings from the start
+    QSettings().setValue(QStringLiteral("instrument/kind"), QStringLiteral("molly"));
+    Controller ctl;
+    QCOMPARE(ctl.kind(), Controller::Kind::Molly);
+    MainWindow win(&ctl);
+    QCOMPARE(win.statusStrip()->compartmentTile()->title(), QStringLiteral("TIP"));
+    QVERIFY(win.measurePage()->isMolly());
+    QVERIFY(win.findChild<QAction*>(QStringLiteral("instrumentMolly"))->isChecked());
+    QSignalSpy connected(&ctl, &Controller::connected);
+    win.connectInstrument(true);
+    QVERIFY(connected.wait(10000));
+    QVERIFY(ctl.connectedToMolly());
+    // Calibration: qualification while connected, gone when the connection ends
+    auto* cal = qobject_cast<CalibrationPage*>(win.page(QStringLiteral("Calibration")));
+    QVERIFY(cal);
+    cal->activated();
+    auto* note = cal->findChild<QLabel*>(QStringLiteral("mollyCalibration"));
+    QVERIFY(note->text().contains(QStringLiteral("Qualification: OQ passed 2026-")));
+    QCOMPARE(note->textFormat(), Qt::PlainText);
+    ctl.disconnectInstrument();
+    QTRY_VERIFY(!note->text().contains(QStringLiteral("Qualification")));
+    win.close();
 }
 
 QTEST_MAIN(GuiTestMolly)

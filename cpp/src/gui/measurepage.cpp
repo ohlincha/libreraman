@@ -340,6 +340,9 @@ void MeasurePage::setMolly(bool on) {
                                                       m_lblLaser, m_channel, m_focusBtn, m_fastest})
         w->setVisible(!on);
     m_lblExposure->setText(on ? QStringLiteral("Integration") : QStringLiteral("Exposure"));
+    m_lblAcq->setText(on ? QStringLiteral("Total integration") : QStringLiteral("Acquisition"));
+    m_acq->setToolTip(on ? QStringLiteral("Integration × scans (one spectrum takes about 2 s + 11 × this)")
+                         : QStringLiteral("Total acquisition time = exposure × scans"));
     m_exposure->setMaximum(on ? lr::molly::kMaxIntegrationS : 600);   // (Molly: about 2 s + 11 × integration × scans)
     m_averages->setMaximum(on ? lr::molly::kMaxScans : 10000);
     m_detForm->setRowVisible(m_fillRow, !on);           // Molly returns finished spectra: no raw counts
@@ -472,7 +475,8 @@ QWidget* MeasurePage::buildSettingsPanel() {
     g->addWidget(m_exposure, 0, 1);
     g->addWidget(new QLabel(QStringLiteral("Scans")), 0, 2);
     g->addWidget(m_averages, 0, 3);
-    g->addWidget(new QLabel(QStringLiteral("Acquisition")), 1, 0);
+    m_lblAcq = new QLabel(QStringLiteral("Acquisition"));
+    g->addWidget(m_lblAcq, 1, 0);
     g->addWidget(m_acq, 1, 1);
     g->addWidget(m_lblPrebleach = new QLabel(QStringLiteral("Pre-bleach")), 1, 2);
     g->addWidget(m_prebleach, 1, 3);
