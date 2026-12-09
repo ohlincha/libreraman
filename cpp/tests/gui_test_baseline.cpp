@@ -18,6 +18,7 @@
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QDir>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTabWidget>
 #include <QTemporaryDir>
@@ -203,8 +204,16 @@ void GuiTestBaseline::windowControls() {
                              QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation), m_cfg.path()})
         out.replace(QDir::toNativeSeparators(p).toUtf8(), "<config>");
     out.replace(QDir::toNativeSeparators(m_tmp.path()).toUtf8(), "<tmp>");
-    out.replace("<config>\\libreraman\\", "<config>/libreraman/");
-    out.replace("<tmp>\\", "<tmp>/");
+    {   // and the rest of such a path with '/'
+        QString t = QString::fromUtf8(out);
+        static const QRegularExpression path(QStringLiteral("<(config|tmp)>[^\\s\"]*"));
+        for (qsizetype i = 0; (i = t.indexOf(path, i)) >= 0;) {
+            const QRegularExpressionMatch m = path.match(t, i);
+            t.replace(i, m.capturedLength(), m.captured().replace(QLatin1Char('\\'), QLatin1Char('/')));
+            i += m.capturedLength();
+        }
+        out = t.toUtf8();
+    }
 #endif
     BASELINE("gui/window.txt", out);
 }
