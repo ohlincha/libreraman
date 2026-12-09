@@ -441,7 +441,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
     // ---- spectrum (two compact columns)
     s = box(QStringLiteral("Spectrum"));
     g = new QGridLayout(s);
-    g->setHorizontalSpacing(6);
+    g->setHorizontalSpacing(4);
     g->setVerticalSpacing(4);
     m_exposure = doubleBox(2, 0.01, 600, 1.0, QStringLiteral(" s"));
     m_averages = intBox(1, 10000, 3);
@@ -590,7 +590,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
     m_strength->setMaximumWidth(120);
     // the long method names (popup) must not widen the bar and push the right-hand panel off the window
     m_baseline->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    m_baseline->setMinimumContentsLength(12);
+    m_baseline->setMinimumContentsLength(6);   // (wider fonts: the strip must still fit 1229 px)
     {   // wider screens: up to the longest name
         int w = 0;
         for (int i = 0; i < m_baseline->count(); ++i)
@@ -684,7 +684,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
 
     for (QGroupBox* gb : w->findChildren<QGroupBox*>()) {   // compact boxes
         if (QLayout* l = gb->layout()) {
-            l->setContentsMargins(8, 4, 8, 6);
+            l->setContentsMargins(6, 4, 6, 6);
             l->setSpacing(3);
         }
     }
@@ -697,6 +697,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
         le->setMinimumWidth(60);
     m_intervalUnit->setMinimumContentsLength(3);
     m_channel->setMinimumContentsLength(6);         // "532 nm": room for Background in the same row
+    m_background->setMinimumContentsLength(6);      // (the Spectrum box fits the column with wider fonts too)
     m_start->setMinimumContentsLength(6);
     updateEnabled();
     return outer;

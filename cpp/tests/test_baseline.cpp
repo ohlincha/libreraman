@@ -139,8 +139,12 @@ private slots:
         s.t = kWhen;
         s.meta = {{"sample", "baseline"}, {"calibration", "factory (built-in)"}};
         s.saveCsv(dir.filePath("measurement.csv"));
-        for (const char* f : {"one.csv", "one.jdx", "table.csv", "multi.jdx", "multi.spc", "measurement.csv"})
-            BASELINE(QStringLiteral("writers/") + f, readAll(dir.filePath(f)));
+        for (const char* f : {"one.csv", "one.jdx", "table.csv", "multi.jdx", "multi.spc", "measurement.csv"}) {
+            QByteArray bytes = readAll(dir.filePath(f));
+            if (qstrcmp(f, "measurement.csv") == 0)   // written in text mode: CRLF on Windows
+                bytes.replace("\r\n", "\n");
+            BASELINE(QStringLiteral("writers/") + f, bytes);
+        }
         // and what the readers make of them
         QByteArray r;
         for (const char* f : {"one.csv", "one.jdx", "table.csv", "multi.jdx", "multi.spc", "measurement.csv"}) {

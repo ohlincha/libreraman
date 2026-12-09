@@ -28,6 +28,7 @@
 #include "core/apiclient.h"
 #include "gui/apiserver.h"
 #include "gui/controller.h"
+#include "gui/desktopentry.h"
 #include "gui/mainwindow.h"
 #include "gui/measurepage.h"
 #include "gui/page.h"
@@ -161,7 +162,17 @@ lr::api::Reply GuiTestBaseline::call(const QByteArray& method, const QString& pa
 
 void GuiTestBaseline::windowControls() {
     QByteArray out = "== menus\n";
-    menus(m_win->menuBar()->actions(), &out, 0);
+    QByteArray menuText;
+    menus(m_win->menuBar()->actions(), &menuText, 0);
+    // the golden holds the menus every platform has; the platform-only entries are checked here
+    const QByteArray desktopIcon = "  Put an icon on the desktop\n  ----\n", repairUsb = "  ----\n  Repair USB drivers…\n";
+    QCOMPARE(menuText.contains(desktopIcon), desktop::supported());
+#if defined(Q_OS_WIN)
+    QVERIFY(menuText.contains(repairUsb));
+#else
+    QVERIFY(!menuText.contains(repairUsb));
+#endif
+    out += menuText.replace(desktopIcon, "").replace(repairUsb, "");
     out += "== window before connecting\n";
     QByteArray before;
     inventory(m_win, &before);
