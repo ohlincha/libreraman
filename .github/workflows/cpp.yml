@@ -46,7 +46,9 @@ jobs:
             }
             exit 1
           }
-        env: { QT_QPA_PLATFORM: offscreen }
+        # the offscreen platform finds no fonts on Windows unless told where they are (then the window sizes mean
+        # nothing): the system's own
+        env: { QT_QPA_PLATFORM: offscreen, QT_QPA_FONTDIR: 'C:\Windows\Fonts' }
 
   macos:
     runs-on: macos-15
@@ -54,8 +56,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: jurplel/install-qt-action@v4
         with: { version: "6.8.3", modules: qtserialport, cache: true }
-      - run: brew install libusb hidapi eigen ninja
+      - run: brew install libusb hidapi eigen ninja openssl@3
       - run: cmake -S cpp -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build
-      - run: ctest --test-dir build --output-on-failure
+      # Molly's TLS 1.0 needs Qt's OpenSSL backend, which loads libssl.3.dylib by name (Homebrew's here; exported
+      # in the script: SIP drops DYLD_* variables on the way through the system's bash)
+      - run: |
+          export DYLD_FALLBACK_LIBRARY_PATH="$(brew --prefix openssl@3)/lib:/usr/local/lib:/usr/lib"
+          ctest --test-dir build --output-on-failure
         env: { QT_QPA_PLATFORM: offscreen }

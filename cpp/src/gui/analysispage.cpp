@@ -39,6 +39,7 @@
 
 #include "core/errors.h"
 #include "core/processing.h"
+#include "flowlayout.h"
 #include "plotwidget.h"
 #include "theme.h"
 
@@ -143,6 +144,18 @@ class CompactList : public QListWidget {
 public:
     QSize sizeHint() const override { return {QListWidget::sizeHint().width(), 60}; }
 };
+
+// A tab's control row that wraps on narrow windows (its groups: see FlowLayout::addGroups), with `tail` (the
+// Export button) kept at the right. `bar` is consumed.
+QLayout* wrapRow(QHBoxLayout* bar, QWidget* tail) {
+    auto* flow = new FlowLayout(nullptr, 12, 4);
+    flow->addGroups(bar);
+    delete bar;
+    auto* row = new QHBoxLayout;
+    row->addLayout(flow, 1);
+    row->addWidget(tail, 0, Qt::AlignTop);
+    return row;
+}
 
 }  // namespace
 
@@ -493,9 +506,7 @@ QWidget* AnalysisPage::buildPcaTab() {
     bar->addWidget(new QLabel(QStringLiteral("vs")));
     bar->addWidget(m_pcaY);
     bar->addWidget(m_pcaLabels);
-    bar->addStretch();
-    bar->addWidget(exportButton(Method::Pca));
-    v->addLayout(bar);
+    v->addLayout(wrapRow(bar, exportButton(Method::Pca)));
     connect(m_pcaK, &QSpinBox::valueChanged, this, [this] { m_dirty[0] = true; schedule(); });
     connect(m_pcaScaling, &QComboBox::currentIndexChanged, this, [this] { m_dirty[0] = true; schedule(); });
     for (QComboBox* c : {m_pcaView, m_pcaLabels}) connect(c, &QComboBox::currentIndexChanged, this, &AnalysisPage::drawPca);
@@ -732,6 +743,7 @@ QWidget* AnalysisPage::buildMcrTab() {
     m_mcrInfo->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_mcrInfo->setAlignment(Qt::AlignTop | Qt::AlignLeft);
     sv->addWidget(m_mcrInfo, 1);
+    side->setMaximumWidth(std::max(330, side->minimumSizeHint().width()));   // (wider fonts: nothing squashed)
     h->addWidget(side);
 
     m_mcrSpectra = newPlot(kShift, QStringLiteral("Intensity (scaled)"));
@@ -790,11 +802,10 @@ QWidget* AnalysisPage::buildNnlsTab() {
     bar->addWidget(new QLabel(QStringLiteral("with")));
     bar->addWidget(m_nnlsSource);
     bar->addWidget(refs);
+    bar->addSpacing(6);
     bar->addWidget(new QLabel(QStringLiteral("Background")));
     bar->addWidget(m_nnlsOrder);
-    bar->addStretch();
-    bar->addWidget(exportButton(Method::Nnls));
-    v->addLayout(bar);
+    v->addLayout(wrapRow(bar, exportButton(Method::Nnls)));
     m_refLabel = new QLabel(QStringLiteral("No reference spectra loaded"));
     m_refLabel->setStyleSheet(QStringLiteral("color: %1").arg(theme::mutedText().name()));
     v->addWidget(m_refLabel);
@@ -2016,9 +2027,7 @@ QWidget* AnalysisPage::buildTrendsTab() {
     bar->addSpacing(6);
     bar->addWidget(new QLabel(QStringLiteral("Kinetic fit")));
     bar->addWidget(m_trendKinetic);
-    bar->addStretch();
-    bar->addWidget(exportButton(Method::Trends));
-    v->addLayout(bar);
+    v->addLayout(wrapRow(bar, exportButton(Method::Trends)));
 
     m_trendSpectra = newPlot(kShift, QStringLiteral("Preprocessed"));
     m_trendSpectra->setHeadroom(0.16);

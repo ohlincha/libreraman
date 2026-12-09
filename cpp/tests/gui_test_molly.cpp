@@ -344,8 +344,10 @@ void GuiTestMolly::connectionFileEntries() {
     QVERIFY(m_win->importMollyConnection(good));        // the owner's file again: the certificate stays
     QCOMPARE(lr::molly::readConnectionFile(dst).certSha256, QByteArray("ee55"));
     m_win->forgetMollyCertificate();
+#if !defined(Q_OS_WIN)   // (Windows: owner-only access list, no POSIX group/other bits)
     const auto perm = QFile::permissions(dst);
     QVERIFY(!(perm & (QFileDevice::ReadGroup | QFileDevice::ReadOther)));
+#endif
     QCOMPARE(lr::molly::readConnectionFile(dst).user, QStringLiteral("lab"));
     QVERIFY(m_ctl->simulated());                       // the simulator stays connected
     // address
@@ -506,7 +508,9 @@ void GuiTestMolly::connectDialogFindsNamespace() {
     QCOMPARE(c.user, QStringLiteral("Operator"));
     QCOMPARE(c.host, QStringLiteral("10.10.0.1"));
     QCOMPARE(c.certSha256, kSha);                                  // pinned on that first connection
+#if !defined(Q_OS_WIN)
     QVERIFY(!(QFile::permissions(path) & (QFileDevice::ReadGroup | QFileDevice::ReadOther)));
+#endif
 
     // a device that ignores the namespace: the placeholder is stored; the dialog shows the earlier user name
     MollyConnectDialog e(nullptr, path);

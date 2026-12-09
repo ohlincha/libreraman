@@ -1,7 +1,5 @@
 == menus
 File
-  Put an icon on the desktop
-  ----
   Quit
 Measure
   Acquire until S/N…
