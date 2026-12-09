@@ -18,7 +18,8 @@ from Gaussian/ORCA/xtb/...), Calibration (standards wizard), a local API and an 
 real instrument at 532 nm (Windows 11, macOS 12 and Linux); 1064 nm is untested (faulty channel on the development
 unit). See [PROTOCOL.md](PROTOCOL.md).
 Molly, a handheld 785 + 852 nm Raman spectrometer driven over the network, is supported on the `molly-driver`
-branch (with a simulator); untested on the instrument so far.
+branch (with a simulator); untested on the instrument so far. It needs OpenSSL 3 (TLS 1.0): Linux has it; the
+Windows installer does not include it (install OpenSSL 3, see the manual) and the macOS app cannot use Molly yet.
 
 ![LibreRaman measuring a time series (simulator)](docs/screenshot-measure.png)
 

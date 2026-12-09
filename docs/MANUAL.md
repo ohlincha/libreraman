@@ -285,14 +285,26 @@ Molly support has not been tested on the instrument yet.
 
 **Choosing it.** **Instrument → Molly** (and back with **Instrument → Cora 5000**); the choice is kept. LibreRaman
 needs Molly's connection file (login and address), which the instrument's owner provides: **Instrument → Molly
-connection file…** stores a copy that only your user account can read. On the first connection LibreRaman
-remembers Molly's certificate and from then on refuses any other; **Instrument → Forget Molly's certificate** is
-for a repaired or replaced instrument. **Instrument → Use simulator** gives a simulated Molly.
+connection file…** stores a copy that only your user account can read (on Windows this relies on the file
+permissions Qt sets, which an administrator can still read). On the first connection LibreRaman remembers Molly's
+certificate and from then on refuses any other; choosing the connection file again keeps it. **Instrument →
+Forget Molly's certificate** is for a repaired or replaced instrument. **Instrument → Use simulator** gives a
+simulated Molly.
+
+**TLS 1.0.** Molly only speaks the old TLS 1.0, which LibreRaman makes through OpenSSL 3. Linux has it. On Windows,
+install OpenSSL 3 (the "Win64 OpenSSL v3" package, DLLs to the Windows system folder) if connecting reports that
+OpenSSL is missing. The macOS app does not include OpenSSL yet, so Molly cannot be used from it.
 
 **Measuring.** *Settings*: **automatic** lets the instrument choose the integration time and the number of scans;
-**fixed** uses *Integration* and *Scans*. One spectrum takes about 2 s + 11 × the total integration time (the
-instrument measures three shifted excitations per laser). There is no laser choice, background, pre-bleach,
-Focus or *as fast as possible* for Molly. The status bar shows both lasers under CHANNEL, *LASER ON* while
+**fixed** uses *Integration* (at most 60 s) and *Scans* (at most 1000). One spectrum takes about 2 s + 11 × the
+total integration time (the instrument measures three shifted excitations per laser). There is no laser choice,
+background, pre-bleach, Focus, *Acquire until S/N* or *as fast as possible* for Molly; the remote API refuses these
+settings too (HTTP 400). While a repeated-measurement group is open the instrument cannot be switched.
+
+**Connection.** While idle, LibreRaman asks Molly for its status every 30 s; when Molly no longer answers, or a
+measurement's answer is lost, the connection is shown as lost (**Instrument → Reconnect**). If a measurement's
+answer is lost, LibreRaman cancels the measurement; if that fails too, the log says that the lasers' state is
+unknown and the status bar shows *LASER ON* until a cancel succeeds. The status bar shows both lasers under CHANNEL, *LASER ON* while
 Molly measures, and under TIP the tip it detected in the last measurement. Molly calibrates itself with every
 measurement, so the Calibration area only shows its qualification state (OQ/PQ).
 
