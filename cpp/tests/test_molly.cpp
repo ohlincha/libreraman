@@ -1,6 +1,7 @@
 // Molly driver (core/molly.h): messages byte for byte as the device expects them, parsing of its answers, the
 // simulated device, and the HTTPS transport against a local TLS 1.0-only server (certificate from openssl; the
-// test is skipped without the openssl command). Namespace and login here are made up.
+// test is skipped without the openssl command unless LIBRERAMAN_REQUIRE_TLS_TEST is set, as CI does for the
+// deployed installers). Namespace and login here are made up.
 #include <QDir>
 #include <QElapsedTimer>
 #include <QProcess>
@@ -497,7 +498,13 @@ private slots:
     }
 
     void httpsAgainstOldTls() {
-        if (QStandardPaths::findExecutable("openssl").isEmpty()) QSKIP("no openssl command");
+        // CI sets LIBRERAMAN_REQUIRE_TLS_TEST when it checks a deployed installation: then this must not be skipped
+        const bool required = qEnvironmentVariableIsSet("LIBRERAMAN_REQUIRE_TLS_TEST");
+        qInfo() << "TLS backend" << QSslSocket::activeBackend() << QSslSocket::sslLibraryVersionString();
+        if (QStandardPaths::findExecutable("openssl").isEmpty()) {
+            if (required) QFAIL("no openssl command");
+            QSKIP("no openssl command");
+        }
         QTemporaryDir d;
         QProcess p;
         p.start("openssl", {"req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=molly-test", "-days", "2",

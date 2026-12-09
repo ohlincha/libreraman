@@ -291,9 +291,9 @@ certificate and from then on refuses any other; choosing the connection file aga
 Forget Molly's certificate** is for a repaired or replaced instrument. **Instrument → Use simulator** gives a
 simulated Molly.
 
-**TLS 1.0.** Molly only speaks the old TLS 1.0, which LibreRaman makes through OpenSSL 3. Linux has it. On Windows,
-install OpenSSL 3 (the "Win64 OpenSSL v3" package, DLLs to the Windows system folder) if connecting reports that
-OpenSSL is missing. The macOS app does not include OpenSSL yet, so Molly cannot be used from it.
+**TLS 1.0.** Molly only speaks the old TLS 1.0, which LibreRaman makes through OpenSSL 3. The Windows and macOS
+installers include it; on Linux it comes with the system (install the `openssl` or `libssl3` package if connecting
+reports that OpenSSL is missing).
 
 **Measuring.** *Settings*: **automatic** lets the instrument choose the integration time and the number of scans;
 **fixed** uses *Integration* (at most 60 s) and *Scans* (at most 1000). One spectrum takes about 2 s + 11 × the
