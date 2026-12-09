@@ -8,6 +8,8 @@
 #include "gui/helpwindow.h"
 #include "gui/mainwindow.h"
 #include "gui/measurepage.h"
+#include "gui/mollyconnect.h"
+#include "gui/mollytest.h"
 #include "gui/page.h"
 #include "gui/statusstrip.h"
 #include "gui/theme.h"
@@ -25,6 +27,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -61,6 +64,10 @@ private slots:
     void backToCora();
     void coraFitsWithoutScrolling();
     void startsWithMolly();
+    void connectDialogFindsNamespace();
+    void connectDialogFailure();
+    void connectDialogFromMenu();
+    void mollyConnectionTest();
 
 private:
     QAction* action(const char* name) const { return m_win->findChild<QAction*>(QLatin1String(name)); }
@@ -105,7 +112,7 @@ void GuiTestMolly::coraByDefault() {
     QCOMPARE(m_ctl->kind(), Controller::Kind::Cora);
     QVERIFY(action("instrumentCora")->isChecked());
     QVERIFY(!action("instrumentMolly")->isChecked());
-    QVERIFY(!action("mollyConnectionFile")->isVisible());
+    QVERIFY(!action("mollyConnection")->isVisible());
     QVERIFY(!action("mollyAddress")->isVisible());
     QVERIFY(!action("mollyForgetCertificate")->isVisible());
     QVERIFY(m_win->shutDownAction()->isVisible());
@@ -122,11 +129,11 @@ void GuiTestMolly::missingConnectionFile() {
     QCOMPARE(QSettings().value(QStringLiteral("instrument/kind")).toString(), QStringLiteral("molly"));
     QVERIFY(failed.wait(10000));
     const QString msg = failed.at(0).at(0).toString();
-    QVERIFY2(msg.contains(QStringLiteral("Instrument > Molly connection file")), qPrintable(msg));
+    QVERIFY2(msg.contains(QStringLiteral("Instrument > Molly connection…")), qPrintable(msg));
     QVERIFY(log().contains(QStringLiteral("No instrument: No connection file for Molly")));
     // menus follow the choice
     QVERIFY(action("instrumentMolly")->isChecked());
-    QVERIFY(action("mollyConnectionFile")->isVisible());
+    QVERIFY(action("mollyConnection")->isVisible());
     QVERIFY(action("mollyAddress")->isVisible());
     QVERIFY(!m_win->shutDownAction()->isVisible());
     QVERIFY(!action("acquireUntilSnr")->isVisible());
@@ -367,14 +374,14 @@ void GuiTestMolly::connectionFileEntries() {
         QVERIFY(menu);
         emit menu->aboutToShow();
         QVERIFY(!action("mollyAddress")->isEnabled());
-        QVERIFY(!action("mollyConnectionFile")->isEnabled());
+        QVERIFY(!action("mollyConnection")->isEnabled());
         QVERIFY(!m_win->setMollyAddress(QStringLiteral("10.10.0.9")));
         QCOMPARE(lr::molly::readConnectionFile(dst).host, QStringLiteral("192.168.1.50"));
         QVERIFY(spectra.wait(15000));
         QTRY_VERIFY(!m_ctl->isBusy());
         emit menu->aboutToShow();
         QVERIFY(action("mollyAddress")->isEnabled());
-        QVERIFY(action("mollyConnectionFile")->isEnabled());
+        QVERIFY(action("mollyConnection")->isEnabled());
     }
     // certificate
     lr::molly::Connection c = lr::molly::readConnectionFile(dst);
@@ -409,7 +416,7 @@ void GuiTestMolly::backToCora() {
     QCOMPARE(QSettings().value(QStringLiteral("instrument/kind")).toString(), QStringLiteral("cora"));
     QVERIFY(!m_win->measurePage()->isMolly());
     QVERIFY(m_win->measurePage()->focusButton()->isVisible());
-    QVERIFY(!action("mollyConnectionFile")->isVisible());
+    QVERIFY(!action("mollyConnection")->isVisible());
     QVERIFY(m_win->shutDownAction()->isVisible());
     QTRY_COMPARE(m_win->statusStrip()->channelTile()->mainText(), QStringLiteral("532 nm"));
     QCOMPARE(m_win->statusStrip()->compartmentTile()->title(), QStringLiteral("COMPARTMENT"));
@@ -439,6 +446,168 @@ void GuiTestMolly::startsWithMolly() {
     ctl.disconnectInstrument();
     QTRY_VERIFY(!note->text().contains(QStringLiteral("Qualification")));
     win.close();
+}
+
+// ---- first connection without a connection file (MollyConnectDialog)
+
+namespace {
+
+const QByteArray kSha(64, 'a');
+
+// A dialog whose transport is a simulated device (strict namespace; WSDL as given); the certificate "seen" is kSha.
+void simulated(MollyConnectDialog& d, lr::molly::SimDevice::Wsdl wsdl, bool strict = true,
+               QStringList* calls = nullptr) {
+    d.setTransportFactory([wsdl, strict, calls](const lr::molly::Connection&, std::function<void(const QByteArray&)> onNew) {
+        onNew(kSha);
+        struct Recording : lr::molly::SimDevice {
+            using SimDevice::SimDevice;
+            QStringList* out = nullptr;
+            ~Recording() override {
+                if (out) *out = calls();
+            }
+        };
+        auto dev = std::make_unique<Recording>(QStringLiteral("urn:example:molly"), 50.0);
+        dev->out = calls;
+        dev->setWsdl(wsdl);
+        dev->setStrictNamespace(strict);
+        return dev;
+    });
+}
+
+// The dialog fits 1229x691 (1536x864 at 125 %) without clipping.
+void checkDialogFits(QDialog& d) {
+    d.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&d));
+    QVERIFY2(d.width() <= 1229 && d.height() <= 691, qPrintable(QStringLiteral("%1x%2").arg(d.width()).arg(d.height())));
+    const QStringList bad = fit::clipped(&d);
+    QVERIFY2(bad.isEmpty(), qPrintable(bad.join(QStringLiteral("; "))));
+}
+
+}  // namespace
+
+void GuiTestMolly::connectDialogFindsNamespace() {
+    const QString path = m_tmp.filePath(QStringLiteral("first/molly.conf"));
+    MollyConnectDialog d(nullptr, path);
+    QCOMPARE(d.windowTitle(), QStringLiteral("Connect to Molly"));
+    QCOMPARE(d.address()->text(), QStringLiteral("10.10.0.1"));
+    QCOMPARE(d.password()->echoMode(), QLineEdit::Password);
+    checkDialogFits(d);
+    QStringList calls;
+    simulated(d, lr::molly::SimDevice::Wsdl::Serve, true, &calls);
+    QSignalSpy stored(&d, &MollyConnectDialog::stored);
+    d.user()->setText(QStringLiteral("Operator"));
+    QTest::mouseClick(d.connectButton(), Qt::LeftButton);         // no password: still tried (the device decides)
+    QTRY_VERIFY_WITH_TIMEOUT(!d.running(), 10000);
+    QCOMPARE(stored.size(), 1);
+    QCOMPARE(d.result(), int(QDialog::Accepted));
+    QCOMPARE(calls, (QStringList{"Info/GetDeviceStatus", "GET /soap/Info?wsdl", "Info/GetDeviceStatus"}));
+    const lr::molly::Connection c = lr::molly::readConnectionFile(path);
+    QCOMPARE(c.ns, QStringLiteral("urn:example:molly"));
+    QCOMPARE(c.user, QStringLiteral("Operator"));
+    QCOMPARE(c.host, QStringLiteral("10.10.0.1"));
+    QCOMPARE(c.certSha256, kSha);                                  // pinned on that first connection
+    QVERIFY(!(QFile::permissions(path) & (QFileDevice::ReadGroup | QFileDevice::ReadOther)));
+
+    // a device that ignores the namespace: the placeholder is stored; the dialog shows the earlier user name
+    MollyConnectDialog e(nullptr, path);
+    QCOMPARE(e.user()->text(), QStringLiteral("Operator"));
+    simulated(e, lr::molly::SimDevice::Wsdl::NotFound, false, &calls);
+    e.address()->setText(QStringLiteral(" 192.168.1.50 "));
+    e.password()->setText(QStringLiteral("se,cr@t"));
+    e.show();
+    QTest::mouseClick(e.connectButton(), Qt::LeftButton);
+    QTRY_VERIFY_WITH_TIMEOUT(!e.running(), 10000);
+    QCOMPARE(calls, QStringList{QStringLiteral("Info/GetDeviceStatus")});
+    const lr::molly::Connection p = lr::molly::readConnectionFile(path);
+    QCOMPARE(p.ns, lr::molly::kPlaceholderNs);
+    QCOMPARE(p.host, QStringLiteral("192.168.1.50"));
+    QCOMPARE(p.password, QStringLiteral("se,cr@t"));
+    QVERIFY(!e.isVisible());
+}
+
+void GuiTestMolly::connectDialogFailure() {
+    const QString path = m_tmp.filePath(QStringLiteral("strict/molly.conf"));
+    MollyConnectDialog d(nullptr, path);
+    simulated(d, lr::molly::SimDevice::Wsdl::NotFound);
+    d.show();
+    // checked before anything is sent
+    d.address()->setText(QStringLiteral("https://10.10.0.1"));
+    d.user()->setText(QStringLiteral("Operator"));
+    QTest::mouseClick(d.connectButton(), Qt::LeftButton);
+    QVERIFY(!d.running());
+    QVERIFY(d.message()->text().contains(QStringLiteral("is not an address")));
+    d.address()->setText(QStringLiteral("10.10.0.1"));
+    d.password()->setText(QStringLiteral(" pw"));
+    QTest::mouseClick(d.connectButton(), Qt::LeftButton);
+    QVERIFY(!d.running());
+    QVERIFY(d.message()->text().contains(QStringLiteral("blank")));
+    // a strict device without a WSDL: one plain sentence, the dialog stays open, nothing stored
+    d.password()->setText(QStringLiteral("pw"));
+    QTest::mouseClick(d.connectButton(), Qt::LeftButton);
+    QVERIFY(d.running());
+    QVERIFY(!d.connectButton()->isEnabled());
+    QTRY_VERIFY_WITH_TIMEOUT(!d.running(), 10000);
+    QCOMPARE(d.message()->text(), QStringLiteral("Molly did not reveal its service namespace. Load a connection file "
+                                                 "instead (see the manual)."));
+    QVERIFY(d.isVisible());
+    QVERIFY(d.connectButton()->isEnabled());
+    QVERIFY(!QFile::exists(path));
+    checkDialogFits(d);
+    // the alternative
+    QTest::mouseClick(d.loadButton(), Qt::LeftButton);
+    QCOMPARE(d.result(), MollyConnectDialog::kLoadFile);
+    QVERIFY(!d.isVisible());
+}
+
+void GuiTestMolly::connectDialogFromMenu() {
+    QCOMPARE(action("mollyConnection")->text(), QStringLiteral("Molly connection…"));
+    MollyConnectDialog* d = m_win->openMollyConnect();
+    QVERIFY(d && d->isVisible());
+    QCOMPARE(m_win->openMollyConnect(), d);                       // one at a time
+    QVERIFY(!d->address()->text().isEmpty());
+    QPointer<MollyConnectDialog> gone(d);
+    d->reject();
+    QTRY_VERIFY(gone.isNull());                                   // deleted on close
+}
+
+// Help > Molly connection test (temporary: removed in 0.5.2 with gui/mollytest.*)
+void GuiTestMolly::mollyConnectionTest() {
+    QAction* entry = action("mollyConnectionTest");
+    QVERIFY(entry);
+    entry->trigger();
+    auto* opened = m_win->findChild<MollyTestDialog*>();
+    QVERIFY(opened && opened->isVisible());
+    opened->reject();
+
+    MollyTestDialog d;
+    d.setTransportFactory([](const lr::molly::Connection&) {
+        auto dev = std::make_unique<lr::molly::SimDevice>(QStringLiteral("urn:example:molly"), 50.0);
+        dev->setWsdl(lr::molly::SimDevice::Wsdl::Serve);
+        return dev;
+    });
+    checkDialogFits(d);
+    QVERIFY(!d.saveButton()->isEnabled());
+    QCOMPARE(d.password()->echoMode(), QLineEdit::Password);
+    d.address()->setText(QStringLiteral("10.10.0.1"));
+    d.user()->setText(QStringLiteral("Operator"));
+    d.password()->setText(QStringLiteral("pa55word"));
+    QTest::mouseClick(d.runButton(), Qt::LeftButton);
+    QTRY_VERIFY_WITH_TIMEOUT(!d.running(), 10000);
+    const QString text = d.output()->toPlainText();
+    QVERIFY2(text.contains(QStringLiteral("WSDL: namespace urn:example:molly")), qPrintable(text));
+    QVERIFY(text.contains(QStringLiteral("==== 1. GET /soap/Info?wsdl")));
+    QVERIFY(!text.contains(QStringLiteral("pa55word")));
+    QVERIFY(d.output()->isReadOnly());
+    QVERIFY(d.saveButton()->isEnabled());
+    const QString file = m_tmp.filePath(QStringLiteral("report.txt"));
+    QVERIFY(d.saveReport(file));
+    QFile f(file);
+    QVERIFY(f.open(QIODevice::ReadOnly));
+    const QByteArray saved = f.readAll();
+    QCOMPARE(QString::fromUtf8(saved), text);
+    QVERIFY(!saved.contains("pa55word"));
+    QVERIFY(!saved.contains("Authorization"));
+    checkDialogFits(d);                                            // with the report the window keeps its size
 }
 
 QTEST_MAIN(GuiTestMolly)

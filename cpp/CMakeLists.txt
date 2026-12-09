@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 if(POLICY CMP0144)
   cmake_policy(SET CMP0144 NEW)        # use <PACKAGENAME>_ROOT hints (LIBUSB_ROOT, HIDAPI_ROOT)
 endif()
-project(LibreRaman VERSION 0.5.0 LANGUAGES CXX)
+project(LibreRaman VERSION 0.5.1 LANGUAGES CXX)
 
 # C++ implementation of LibreRaman (the Python package in ../libreraman is the reference).
 # Layout:  src/core  engine library (Qt Core + SerialPort, libusb, hidapi, Eigen; no widgets)
@@ -101,6 +101,9 @@ if(LIBRERAMAN_TESTS)
   # test_cli runs the command line program
   target_compile_definitions(test_cli PRIVATE CLI_PATH="$<TARGET_FILE:libreraman-cli>")
   add_dependencies(test_cli libreraman-cli)
+  # test_molly runs molly-probe (temporary, 0.5.2 removes it)
+  target_compile_definitions(test_molly PRIVATE CLI_PATH="$<TARGET_FILE:libreraman-cli>")
+  add_dependencies(test_molly libreraman-cli)
   if(LIBRERAMAN_GUI)                       # widget tests: also link the GUI object library
     file(GLOB GUI_TEST_SOURCES CONFIGURE_DEPENDS tests/gui_test_*.cpp)
     foreach(src ${GUI_TEST_SOURCES})

@@ -15,6 +15,7 @@
 //          --json: machine-readable result on stdout (status, dark, acquire, series, standards; messages go to
 //          stderr), exit code 0 ok, 1 error, 2 usage, 130 stopped.
 //   LibreRamanCLI --remote COMMAND ...         talks to the running application (remote.h; --remote -h)
+//   LibreRamanCLI molly-probe --host H --user U ...   Molly connection test (mollyprobe.h; temporary)
 // selftest needs the GUI port and is not available yet.
 #include "core/legacyname.h"
 #include <QCoreApplication>
@@ -52,6 +53,7 @@
 #include "core/standards.h"
 #include "core/watchdog.h"
 #include "core/windrivers.h"
+#include "mollyprobe.h"
 #include "remote.h"
 
 #include <QJsonArray>
@@ -101,7 +103,8 @@ const char* USAGE =
     "                  [-o OUTPUT] [--standard STANDARD] [--from FROM_FILES] [--degree DEGREE] [--sim]\n"
     "                  [--speed SPEED] [--screenshot SCREENSHOT] [--port PORT] [--parent PARENT] [--json]\n"
     "                  {gui,selftest,watchdog,status,init,dark,acquire,series,calibrate,standards,shutdown,drivers,computed}\n"
-    "       libreraman --remote COMMAND ...   (the running application; --remote -h for help)\n";
+    "       libreraman --remote COMMAND ...   (the running application; --remote -h for help)\n"
+    "       libreraman molly-probe --host HOST --user USER ...   (Molly connection test; molly-probe -h)\n";
 
 [[noreturn]] void usageError(const QString& msg) {
     std::fputs(USAGE, stderr);
@@ -539,6 +542,7 @@ int main(int argc, char** argv) {
         rest.removeAll("--remote");
         return lr::cli::runRemote(rest);
     }
+    if (args.value(0) == "molly-probe") return lr::cli::runMollyProbe(args.mid(1));   // (temporary: 0.5.2 removes it)
     const Args a = parse(args);
     if (a.cmd == "watchdog") {
         const int code = lr::watchdog::run(a.port, {}, a.parent);

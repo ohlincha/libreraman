@@ -14,14 +14,32 @@ returns a finished spectrum. Driver: `cpp/src/core/molly.h`. Untested on the ins
 - SOAP 1.1 over HTTP/1.1, one connection per call (`Connection: close`), HTTP Basic login.
 - `POST /soap/<Service>?` with `Content-Type: text/xml` and an empty `SOAPAction`.
 - Large answers use chunked transfer coding.
-- The XML namespace of the services and the login belong to the maker and are not published here: they are read
-  from the owner's connection file (`molly.conf`: a `[molly]` section of `key=value` lines: namespace, user,
-  password, host, port, certificate_sha256; values as written, no quoting; `;` and `#` start comments).
+- The XML namespace of the services and the login belong to the maker and are not published here. The user enters
+  address and login; the namespace is found on the first connection (below) or read from the owner's connection
+  file. Both end up in `molly.conf` (a `[molly]` section of `key=value` lines: namespace, user, password, host,
+  port, certificate_sha256; values as written, no quoting; `;` and `#` start comments).
+
+## First connection: finding the namespace
+
+Only reading requests, in this order (`molly::discoverNamespace`):
+
+1. `POST /soap/Info?` `GetDeviceStatus` with the placeholder namespace `urn:libreraman:molly`. A status answer
+   means the device ignores the namespace: the placeholder is stored and used.
+2. `GET /soap/Info?wsdl` (with the login, no body). From the WSDL: the `targetNamespace` of the schema that declares
+   `GetDeviceStatus` (or the `namespace` of its `soap:body`), then the WSDL's `targetNamespace`. Each candidate is
+   confirmed with one `GetDeviceStatus`. A namespace named in the fault answered to request 1 is tried last, confirmed
+   the same way.
+
+If none is confirmed, the user loads a connection file. Untested on the instrument: it is not known yet whether the
+device serves a WSDL or checks the namespace. The connection test (Help → Molly connection test, `LibreRamanCLI
+molly-probe`) sends exactly `GET /soap/Info?wsdl` and one `GetDeviceStatus` with namespace `urn:example:probe` and
+reports both answers.
 
 ## Calls used
 
 | Service | Call | Answer |
 |---|---|---|
+| Info | `GET /soap/Info?wsdl` | the service description (first connection and connection test only) |
 | Info | `GetDeviceStatus` | serial, firmware/software/boot versions, model, qualification (OQ/PQ status, date, validity in s) |
 | Info | `GetDeviceStatusUpdate(status)` | long poll: the device holds the call ~40 s and answers with its status, sooner when it changes |
 | OVP | `GetValidationList` | names of the stored qualification records |

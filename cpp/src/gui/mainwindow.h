@@ -28,6 +28,7 @@ class QToolButton;
 namespace lr::gui {
 
 class ApiServer;
+class MollyConnectDialog;
 class MeasurePage;
 class Page;
 class StatusStrip;
@@ -87,7 +88,11 @@ public slots:
     // ---- Molly (Instrument menu). Instrument > Cora 5000 / Molly: stores the choice (Controller::setKind) and
     // reconnects (simulator stays simulator). Refused while a measurement runs.
     void chooseInstrument(lr::gui::Controller::Kind k);
-    // Instrument > Molly connection file…: checks the file (molly::readConnectionFile) and copies it to
+    // Instrument > Molly connection… (and when connecting to Molly finds no connection file): the window-modal
+    // MollyConnectDialog; after it stored the connection, connects to Molly; its "Load connection file…" asks for
+    // the file and imports it. nullptr when refused (busy).
+    MollyConnectDialog* openMollyConnect();
+    // "Load connection file…": checks the file (molly::readConnectionFile) and copies it to
     // molly::defaultConnectionPath() (owner-only); errors are shown and logged. Then reconnects to Molly.
     bool importMollyConnection(const QString& path);
     // Instrument > Molly address… (stored in the connection file; Ethernet dock: 10.10.0.1)

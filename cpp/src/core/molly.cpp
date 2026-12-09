@@ -9,7 +9,9 @@
 #include <QFileInfo>
 #include <QDir>
 #include <QLocale>
+#include <QRegularExpression>
 #include <QSslCertificate>
+#include <QSslCipher>
 #include <QSslConfiguration>
 #include <QSslSocket>
 #include <QThread>
@@ -433,7 +435,45 @@ QSsl::SslProtocol HttpsTransport::lastProtocol() const {
     return lastProtocol_;
 }
 
+namespace {
+
+QString protocolName(QSsl::SslProtocol p) {
+QT_WARNING_PUSH
+QT_WARNING_DISABLE_DEPRECATED
+    switch (p) {
+    case QSsl::TlsV1_0: return QStringLiteral("TLS 1.0");
+    case QSsl::TlsV1_1: return QStringLiteral("TLS 1.1");
+    case QSsl::TlsV1_2: return QStringLiteral("TLS 1.2");
+    case QSsl::TlsV1_3: return QStringLiteral("TLS 1.3");
+    default: return QStringLiteral("unknown");
+    }
+QT_WARNING_POP
+}
+
+}  // namespace
+
+HttpAnswer Transport::exchange(const QByteArray&, const QByteArray&, const QByteArray&, int, StopFlags) {
+    throw Error("This connection cannot send that request.");
+}
+
+TlsInfo HttpsTransport::lastTls() const {
+    std::lock_guard<std::mutex> lk(m_);
+    return lastTls_;
+}
+
 QByteArray HttpsTransport::call(const QString& service, const QByteArray& soap, int timeoutMs, StopFlags stop) {
+    const HttpAnswer a = exchange("POST", "/soap/" + service.toUtf8() + "?", soap, timeoutMs, stop);
+    if (a.code == 401)
+        throw HardwareError("Molly refused the login in the connection file.");
+    if (a.code != 200) {
+        throwIfFault(a.body);
+        throw HardwareError(QStringLiteral("Molly answered HTTP %1.").arg(a.code).toStdString());
+    }
+    return a.body;
+}
+
+HttpAnswer HttpsTransport::exchange(const QByteArray& method, const QByteArray& target, const QByteArray& soap,
+                                    int timeoutMs, StopFlags stop) {
     const QString where = QStringLiteral("%1:%2").arg(c_.host).arg(c_.port);
     if (!isValidHost(c_.host) || c_.port < 1 || c_.port > 65535)
         throw NetworkError(QStringLiteral("\"%1\" is not a usable address for Molly.").arg(where).toStdString());
@@ -485,6 +525,10 @@ QByteArray HttpsTransport::call(const QString& service, const QByteArray& soap, 
     {
         std::unique_lock<std::mutex> lk(m_);
         lastProtocol_ = s.sessionProtocol();
+        const QSslCipher ci = s.sessionCipher();
+        lastTls_ = {protocolName(s.sessionProtocol()), ci.name(), peer.subjectDisplayName(), peer.issuerDisplayName(),
+                    peer.effectiveDate().toUTC().toString(Qt::ISODate), peer.expiryDate().toUTC().toString(Qt::ISODate),
+                    fp};
         if (c_.certSha256.isEmpty()) {
             lk.unlock();
             try {
@@ -507,11 +551,13 @@ QByteArray HttpsTransport::call(const QString& service, const QByteArray& soap, 
     }
 
     const QByteArray auth = (c_.user + ':' + c_.password).toUtf8().toBase64();
-    QByteArray req = "POST /soap/" + service.toUtf8() + "? HTTP/1.1\r\nContent-Type: text/xml\r\nAuthorization: Basic " +
-                     auth + "\r\nSOAPAction: \r\nContent-Length: " + QByteArray::number(soap.size()) +
-                     "\r\nConnection: close\r\nDate: " +
+    const bool post = method == "POST";
+    QByteArray req = method + " " + target + " HTTP/1.1\r\n" + (post ? QByteArray("Content-Type: text/xml\r\n") : QByteArray()) +
+                     "Authorization: Basic " + auth + "\r\n" +
+                     (post ? "SOAPAction: \r\nContent-Length: " + QByteArray::number(soap.size()) + "\r\n" : QByteArray()) +
+                     "Connection: close\r\nDate: " +
                      QLocale::c().toString(QDateTime::currentDateTimeUtc(), "ddd, dd MMM yyyy hh:mm:ss 'GMT'").toLatin1() +
-                     "\r\nHost: " + where.toLatin1() + "\r\nUser-Agent: LibreRaman\r\n\r\n" + soap;
+                     "\r\nHost: " + where.toLatin1() + "\r\nUser-Agent: LibreRaman\r\n\r\n" + (post ? soap : QByteArray());
     // from the first byte written the device may act on the request: failures from here on are NoAnswer
     if (s.write(req) != req.size())
         throw NoAnswer(QStringLiteral("Could not send the request to Molly at %1: %2").arg(where, s.errorString()).toStdString());
@@ -563,14 +609,7 @@ QByteArray HttpsTransport::call(const QString& service, const QByteArray& soap, 
         }
     }
     const QList<QByteArray> status = head.left(head.indexOf("\r\n")).split(' ');
-    const int code = status.size() > 1 ? status[1].toInt() : 0;
-    if (code == 401)
-        throw HardwareError("Molly refused the login in the connection file.");
-    if (code != 200) {
-        throwIfFault(body);
-        throw HardwareError(QStringLiteral("Molly answered HTTP %1.").arg(code).toStdString());
-    }
-    return body;
+    return {status.size() > 1 ? status[1].toInt() : 0, head, body};
 }
 
 // ---------------------------------------------------------------- simulated device
@@ -668,7 +707,8 @@ QByteArray SimDevice::call(const QString& service, const QByteArray& soap, int t
                "\"><soap:Body><soap:Fault><soap:Code><soap:Value>soap:Receiver</soap:Value></soap:Code><soap:Reason>"
                "<soap:Text>" + text + "</soap:Text></soap:Reason></soap:Fault></soap:Body></soap:Envelope>";
     };
-    if (!soap.contains(("xmlns=\"" + ns_ + "\"").toUtf8())) return fault("unknown namespace");
+    if (strict_ && !soap.contains(("xmlns=\"" + ns_ + "\"").toUtf8()))
+        return faultNames_ ? fault(("Namespace mismatch: expected " + ns_).toUtf8().constData()) : fault("unknown namespace");
     if (method == QLatin1String("GetDeviceStatus")) {
         sleep(0.05);
         return envelope(ns_, "GetDeviceStatusResponse", QByteArray("<GetDeviceStatusResult>") + kSimStatus + "</GetDeviceStatusResult>");
@@ -750,6 +790,242 @@ QByteArray SimDevice::call(const QString& service, const QByteArray& soap, int t
          QByteArray::number(scans) + "</scans><totalAcquisitionTime>" + QByteArray::number(qint64(integ) * scans) +
          "</totalAcquisitionTime><flags>0</flags><error>0</error></MeasureSampleResult>";
     return envelope(ns_, "MeasureSampleResponse", r);
+}
+
+HttpAnswer SimDevice::exchange(const QByteArray& method, const QByteArray& target, const QByteArray& body,
+                               int timeoutMs, StopFlags stop) {
+    if (unreachable_) throw NetworkError("Cannot reach Molly (simulated): no network.");
+    const auto answer = [](int code, const QByteArray& reason, const QByteArray& b) {
+        return HttpAnswer{code, "HTTP/1.1 " + QByteArray::number(code) + " " + reason +
+                                    "\r\nContent-Type: text/xml; charset=utf-8\r\nContent-Length: " +
+                                    QByteArray::number(b.size()) + "\r\nConnection: close",
+                          b};
+    };
+    if (method == "GET") {
+        {
+            std::lock_guard<std::mutex> lk(m_);
+            calls_ << QStringLiteral("GET ") + QString::fromUtf8(target);
+        }
+        if (target != "/soap/Info?wsdl" || wsdl_ == Wsdl::NotFound) return answer(404, "Not Found", {});
+        if (wsdl_ == Wsdl::Fault)
+            return answer(500, "Internal Server Error",
+                          QByteArray("<?xml version=\"1.0\" encoding=\"UTF-8\"?><soap:Envelope xmlns:soap=\"") + kSoapNs +
+                              "\"><soap:Body><soap:Fault><faultcode>soap:Client</faultcode><faultstring>HTTP GET method "
+                              "not implemented</faultstring></soap:Fault></soap:Body></soap:Envelope>");
+        const QByteArray ns = ns_.toHtmlEscaped().toUtf8();
+        return answer(200, "OK",
+                      "<?xml version=\"1.0\" encoding=\"UTF-8\"?><definitions name=\"Info\" targetNamespace=\"" + ns +
+                          "\" xmlns:tns=\"" + ns + "\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\" "
+                          "xmlns:soap=\"http://schemas.xmlsoap.org/wsdl/soap/\" xmlns=\"http://schemas.xmlsoap.org/wsdl/\">"
+                          "<types><xsd:schema targetNamespace=\"" + ns + "\" elementFormDefault=\"qualified\">"
+                          "<xsd:element name=\"GetDeviceStatus\"><xsd:complexType><xsd:sequence/></xsd:complexType>"
+                          "</xsd:element></xsd:schema></types><portType name=\"InfoPortType\"><operation "
+                          "name=\"GetDeviceStatus\"/></portType></definitions>");
+    }
+    if (method != "POST" || !target.startsWith("/soap/") || !target.endsWith("?")) return answer(404, "Not Found", {});
+    const QString service = QString::fromUtf8(target.mid(6, target.size() - 7));
+    const QByteArray b = call(service, body, timeoutMs, stop);
+    return b.contains("Fault>") ? answer(500, "Internal Server Error", b) : answer(200, "OK", b);
+}
+
+// ---------------------------------------------------------------- first connection: the namespace
+
+bool isStatusAnswer(const QByteArray& soap) {
+    if (soap.contains("Fault>")) return false;
+    try {
+        parseStatus(soap);
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+namespace {
+
+bool standardNs(const QString& ns) {
+    return ns.isEmpty() || ns.startsWith(QLatin1String("http://schemas.xmlsoap.org/")) ||
+           ns.startsWith(QLatin1String("http://www.w3.org/")) || ns.startsWith(QLatin1String("https://www.w3.org/"));
+}
+
+}  // namespace
+
+QStringList wsdlNamespaces(const QByteArray& wsdl) {
+    QStringList specific, general;
+    QXmlStreamReader r(wsdl);
+    QStringList schemaNs;              // targetNamespace of the enclosing schemas
+    QString operation;                 // enclosing operation's name
+    int depth = 0, opDepth = -1;
+    while (!r.atEnd()) {
+        const auto t = r.readNext();
+        if (t == QXmlStreamReader::StartElement) {
+            ++depth;
+            const QString n = r.name().toString();
+            const auto a = r.attributes();
+            if (n == QLatin1String("definitions")) general << a.value(QLatin1String("targetNamespace")).toString().trimmed();
+            if (n == QLatin1String("schema")) schemaNs << a.value(QLatin1String("targetNamespace")).toString().trimmed();
+            if (n == QLatin1String("element") && a.value(QLatin1String("name")) == QLatin1String("GetDeviceStatus") &&
+                !schemaNs.isEmpty())
+                specific << schemaNs.back();
+            if (n == QLatin1String("operation")) {
+                operation = a.value(QLatin1String("name")).toString();
+                opDepth = depth;
+            }
+            if (n == QLatin1String("body") && operation == QLatin1String("GetDeviceStatus") && a.hasAttribute(QLatin1String("namespace")))
+                specific << a.value(QLatin1String("namespace")).toString().trimmed();
+        } else if (t == QXmlStreamReader::EndElement) {
+            if (r.name() == QLatin1String("schema") && !schemaNs.isEmpty()) schemaNs.removeLast();
+            if (depth == opDepth) {
+                operation.clear();
+                opDepth = -1;
+            }
+            --depth;
+        }
+    }
+    if (r.hasError()) return {};
+    QStringList out;
+    for (const QString& ns : specific + general)
+        if (!standardNs(ns) && !out.contains(ns)) out << ns;
+    return out;
+}
+
+QString faultNamespace(const QByteArray& soap, const QStringList& sent) {
+    if (!soap.contains("Fault>")) return {};
+    QString text;
+    try {
+        std::function<void(const Node&)> all = [&](const Node& n) {
+            text += n.text + QLatin1Char(' ');
+            for (const Node& k : n.kids) all(k);
+        };
+        const Node root = parseXml(soap);
+        if (const Node* f = root.find(QStringLiteral("Fault"))) all(*f);
+    } catch (const std::exception&) {
+        return {};
+    }
+    static const QRegularExpression re(QStringLiteral(R"((?:urn:|https?://)[^\s"'<>]+)"));
+    for (auto it = re.globalMatch(text); it.hasNext();) {
+        QString ns = it.next().captured(0);
+        while (!ns.isEmpty() && QStringLiteral(".,;:)]'").contains(ns.back())) ns.chop(1);
+        if (!standardNs(ns) && !sent.contains(ns) && ns.size() > 6) return ns;
+    }
+    return {};
+}
+
+Discovery discoverNamespace(Transport& t, StopFlags stop) {
+    const auto refused = [](const HttpAnswer& a) {
+        if (a.code == 401) throw HardwareError("Molly refused the user name or password.");
+    };
+    const auto statusWith = [&](const QString& ns) {
+        const HttpAnswer a = t.exchange("POST", "/soap/Info?", envelope(ns, QStringLiteral("GetDeviceStatus")), 15000, stop);
+        refused(a);
+        return a;
+    };
+    // (a) a device that ignores the namespace answers the placeholder
+    const HttpAnswer first = statusWith(kPlaceholderNs);
+    if (first.code == 200 && isStatusAnswer(first.body)) return {kPlaceholderNs, QStringLiteral("ignored"), {}};
+    const QString named = faultNamespace(first.body, {kPlaceholderNs});
+    // (b) its WSDL; then the namespace named in (a)'s fault
+    const HttpAnswer wsdl = t.exchange("GET", "/soap/Info?wsdl", {}, 15000, stop);
+    refused(wsdl);
+    QList<std::pair<QString, QString>> tries;
+    if (wsdl.code == 200)
+        for (const QString& ns : wsdlNamespaces(wsdl.body)) tries.append({ns, QStringLiteral("wsdl")});
+    if (!named.isEmpty() && std::none_of(tries.begin(), tries.end(), [&](const auto& p) { return p.first == named; }))
+        tries.append({named, QStringLiteral("fault")});
+    for (const auto& [ns, how] : tries.mid(0, 3)) {    // each confirmed with one GetDeviceStatus
+        const HttpAnswer a = statusWith(ns);
+        if (a.code == 200 && isStatusAnswer(a.body)) return {ns, how, {}};
+    }
+    return {{}, {}, QStringLiteral("Molly did not reveal its service namespace.")};
+}
+
+// ---------------------------------------------------------------- connection test (temporary, see molly.h)
+
+QString probeReport(const QString& where, const TlsInfo& tls, const HttpAnswer& wsdl, const QString& wsdlError,
+                    const HttpAnswer& status, const QString& statusError) {
+    constexpr qsizetype kCap = 200 * 1024;
+    QString o;
+    o += QStringLiteral("Molly connection test, %1\nAddress: %2\n\n")
+             .arg(QDateTime::currentDateTimeUtc().toString(Qt::ISODate), where);
+    o += QStringLiteral("TLS: %1, cipher %2\nCertificate subject: %3\nCertificate issuer: %4\nValid: %5 to %6\n"
+                        "SHA-256: %7\n")
+             .arg(tls.protocol.isEmpty() ? QStringLiteral("-") : tls.protocol, tls.cipher, tls.subject, tls.issuer,
+                  tls.notBefore, tls.notAfter, QString::fromLatin1(tls.sha256));
+    const auto part = [&](const QString& title, const HttpAnswer& a, const QString& err) {
+        o += QStringLiteral("\n==== %1\n").arg(title);
+        if (!err.isEmpty()) {
+            o += QStringLiteral("No answer: %1\n").arg(err);
+            return;
+        }
+        // the device's answer only (never the request, which holds the login)
+        o += QString::fromUtf8(a.head).replace(QStringLiteral("\r\n"), QStringLiteral("\n")) + QStringLiteral("\n\n");
+        o += QString::fromUtf8(a.body.left(kCap));
+        if (a.body.size() > kCap) o += QStringLiteral("\n[... %1 more bytes not shown]").arg(a.body.size() - kCap);
+        o += QLatin1Char('\n');
+    };
+    part(QStringLiteral("1. GET /soap/Info?wsdl"), wsdl, wsdlError);
+    part(QStringLiteral("2. POST /soap/Info? GetDeviceStatus (namespace %1)").arg(kProbeNs), status, statusError);
+
+    o += QStringLiteral("\n==== Result\n");
+    QStringList found;
+    if (wsdlError.isEmpty()) {
+        const QStringList ns = wsdl.code == 200 ? wsdlNamespaces(wsdl.body) : QStringList();
+        if (!ns.isEmpty()) found << ns;
+        o += ns.isEmpty() ? QStringLiteral("WSDL: none (HTTP %1).\n").arg(wsdl.code)
+                          : QStringLiteral("WSDL: namespace %1.\n").arg(ns.join(QStringLiteral(", ")));
+    }
+    if (statusError.isEmpty()) {
+        if (status.code == 401) o += QStringLiteral("Status request: the user name or password was refused.\n");
+        else if (status.code == 200 && isStatusAnswer(status.body))
+            o += QStringLiteral("Status request: answered with another namespace: the device ignores the namespace.\n");
+        else if (const QString n = faultNamespace(status.body, {kProbeNs}); !n.isEmpty()) {
+            o += QStringLiteral("Status request: refused; the fault names namespace %1.\n").arg(n);
+            found << n;
+        } else
+            o += QStringLiteral("Status request: refused (HTTP %1); no namespace named.\n").arg(status.code);
+    }
+    if (!wsdlError.isEmpty() && !statusError.isEmpty())
+        o += QStringLiteral("Molly did not answer: check the address and the network (Help > Molly network set-up).\n");
+    else if (status.code == 200 && isStatusAnswer(status.body))
+        o += QStringLiteral("A first connection without a connection file will work.\n");
+    else if (!found.isEmpty())
+        o += QStringLiteral("A first connection without a connection file will probably work.\n");
+    else
+        o += QStringLiteral("A connection file is needed.\n");
+    return o;
+}
+
+ProbeResult runProbe(Transport& t, const QString& where, const QString& user, const QString& password, StopFlags stop) {
+    HttpAnswer wsdl, status;
+    QString wsdlErr, statusErr;
+    const auto attempt = [&](const QByteArray& method, const QByteArray& body, HttpAnswer& a, QString& err) {
+        try {
+            a = t.exchange(method, method == "GET" ? "/soap/Info?wsdl" : "/soap/Info?", body, 15000, stop);
+        } catch (const Stopped&) {
+            throw;
+        } catch (const std::exception& e) {
+            err = QString::fromUtf8(e.what());
+        }
+    };
+    attempt("GET", {}, wsdl, wsdlErr);
+    attempt("POST", envelope(kProbeNs, QStringLiteral("GetDeviceStatus")), status, statusErr);
+    const auto* https = dynamic_cast<const HttpsTransport*>(&t);
+    ProbeResult r;
+    r.report = probeReport(where, https ? https->lastTls() : TlsInfo{}, wsdl, wsdlErr, status, statusErr);
+    // the device should never echo the login; removed in case it does
+    if (password.size() >= 3) r.report.replace(password, QStringLiteral("[password]"));
+    r.report.replace(QString::fromLatin1((user + ':' + password).toUtf8().toBase64()), QStringLiteral("[login]"));
+    r.answeredBoth = wsdlErr.isEmpty() && statusErr.isEmpty();
+    return r;
+}
+
+ProbeResult runProbe(const QString& host, int port, const QString& user, const QString& password, StopFlags stop) {
+    Connection c;
+    c.host = host;
+    c.port = port;
+    c.user = user;
+    c.password = password;
+    HttpsTransport t(c, [](const QByteArray&) {});      // the first certificate is accepted (and kept for request 2)
+    return runProbe(t, QStringLiteral("%1:%2").arg(host).arg(port), user, password, stop);
 }
 
 // ---------------------------------------------------------------- client
