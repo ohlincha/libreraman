@@ -1,0 +1,469 @@
+[
+    {
+        "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Instrument status"
+        },
+        "description": "Current state of the Raman spectrometer: connection, ARM, compartment, laser, channel, whether a measurement is running, and whether remote measurements are allowed at the instrument.",
+        "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+            },
+            "type": "object"
+        },
+        "name": "status",
+        "title": "Instrument status"
+    },
+    {
+        "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Measure one spectrum"
+        },
+        "description": "Measure one Raman spectrum and wait for it (switches the laser on). Needs 'Allow remote measurements' in the LibreRaman GUI and ARM pressed on the instrument; refused while another measurement runs. Returns the job with the new spectrum id.",
+        "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+                "averages": {
+                    "description": "Number of frames averaged (1-10000, default 1)",
+                    "type": "integer"
+                },
+                "background": {
+                    "description": "Dark background: 'each' (default) or 'none'",
+                    "enum": [
+                        "each",
+                        "none"
+                    ],
+                    "type": "string"
+                },
+                "channel": {
+                    "description": "532 or 1064 nm (default: keep the current channel)",
+                    "type": "integer"
+                },
+                "exposure_s": {
+                    "description": "Exposure per frame in seconds (0.01-600, default 1)",
+                    "type": "number"
+                },
+                "prebleach_s": {
+                    "description": "Laser on before measuring, seconds (0-3600, default 0)",
+                    "type": "number"
+                },
+                "sample": {
+                    "description": "Sample name (used in the file name)",
+                    "type": "string"
+                }
+            },
+            "type": "object"
+        },
+        "name": "acquire",
+        "title": "Measure one spectrum"
+    },
+    {
+        "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Start a time series"
+        },
+        "description": "Start a time series of spectra (returns at once with a job id; use series_progress, get_job and list_spectra to follow it, stop to end it). Same permissions as acquire.",
+        "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+                "averages": {
+                    "description": "Frames per spectrum (default 1)",
+                    "type": "integer"
+                },
+                "background": {
+                    "description": "'each' (default), 'once' or 'none'",
+                    "enum": [
+                        "each",
+                        "once",
+                        "none"
+                    ],
+                    "type": "string"
+                },
+                "count": {
+                    "description": "Number of spectra (default 10; or give duration_s)",
+                    "type": "integer"
+                },
+                "duration_s": {
+                    "description": "Duration of the series in seconds (instead of count)",
+                    "type": "number"
+                },
+                "exposure_s": {
+                    "description": "Exposure per frame in seconds (default 1)",
+                    "type": "number"
+                },
+                "interval_s": {
+                    "description": "Time between spectra in seconds (default 10)",
+                    "type": "number"
+                },
+                "laser_stays_on": {
+                    "description": "Fastest mode: laser on throughout, background once",
+                    "type": "boolean"
+                },
+                "sample": {
+                    "description": "Sample name",
+                    "type": "string"
+                },
+                "start_delay_s": {
+                    "description": "Wait before the first spectrum, seconds",
+                    "type": "number"
+                }
+            },
+            "type": "object"
+        },
+        "name": "run_series",
+        "title": "Start a time series"
+    },
+    {
+        "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Series progress"
+        },
+        "description": "Progress of the running or last time series.",
+        "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+            },
+            "type": "object"
+        },
+        "name": "series_progress",
+        "title": "Series progress"
+    },
+    {
+        "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Job state"
+        },
+        "description": "State of a measurement or series started through the API.",
+        "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+                "id": {
+                    "description": "Job id",
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "id"
+            ],
+            "type": "object"
+        },
+        "name": "get_job",
+        "title": "Job state"
+    },
+    {
+        "annotations": {
+            "destructiveHint": true,
+            "idempotentHint": false,
+            "openWorldHint": false,
+            "readOnlyHint": false,
+            "title": "Stop and laser off"
+        },
+        "description": "Stop the running measurement or series and switch the laser off immediately. Always allowed.",
+        "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+            },
+            "type": "object"
+        },
+        "name": "stop",
+        "title": "Stop and laser off"
+    },
+    {
+        "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Recent spectra"
+        },
+        "description": "Recent spectra (metadata, newest last).",
+        "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+                "limit": {
+                    "description": "At most this many (default 20)",
+                    "type": "integer"
+                }
+            },
+            "type": "object"
+        },
+        "name": "list_spectra",
+        "title": "Recent spectra"
+    },
+    {
+        "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Spectrum data"
+        },
+        "description": "Data of one spectrum: Raman shift (cm-1) and intensity, metadata.",
+        "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+                "id": {
+                    "description": "Spectrum id (from list_spectra or acquire)",
+                    "type": "integer"
+                },
+                "include_raw": {
+                    "description": "Also return the raw signal and background frames",
+                    "type": "boolean"
+                },
+                "max_points": {
+                    "description": "Return at most this many points (decimated; default all, ~2000)",
+                    "type": "integer"
+                }
+            },
+            "required": [
+                "id"
+            ],
+            "type": "object"
+        },
+        "name": "get_spectrum",
+        "title": "Spectrum data"
+    },
+    {
+        "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Find peaks"
+        },
+        "description": "Peaks of a spectrum (position cm-1, height, FWHM, area, S/N) after baseline processing.",
+        "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+                "id": {
+                    "description": "Spectrum id (from list_spectra or acquire)",
+                    "type": "integer"
+                },
+                "min_fwhm": {
+                    "description": "Minimum FWHM in cm-1 (default 2)",
+                    "type": "number"
+                },
+                "settings": {
+                    "additionalProperties": false,
+                    "description": "Processing before the analysis (default: the settings of the Measure page in the GUI).",
+                    "properties": {
+                        "band": {
+                            "description": "Band position (cm-1) for normalize=band",
+                            "type": "number"
+                        },
+                        "baseline": {
+                            "description": "Baseline method",
+                            "enum": [
+                                "none",
+                                "als",
+                                "arpls",
+                                "airpls",
+                                "polynomial",
+                                "rolling_ball",
+                                "snip",
+                                "snip4"
+                            ],
+                            "type": "string"
+                        },
+                        "derivative": {
+                            "description": "0, 1 or 2",
+                            "type": "integer"
+                        },
+                        "despike": {
+                            "description": "Remove cosmic-ray spikes",
+                            "type": "boolean"
+                        },
+                        "fit_min": {
+                            "description": "Fit the baseline above this shift only, cm-1 (default 150, the edge filter; 0 = from 0 cm-1)",
+                            "type": "number"
+                        },
+                        "normalize": {
+                            "description": "Normalisation",
+                            "enum": [
+                                "none",
+                                "max",
+                                "area",
+                                "band"
+                            ],
+                            "type": "string"
+                        },
+                        "smooth": {
+                            "description": "Savitzky-Golay smoothing",
+                            "type": "boolean"
+                        },
+                        "smooth_window": {
+                            "description": "Smoothing window (points, odd)",
+                            "type": "integer"
+                        },
+                        "strength": {
+                            "description": "Baseline stiffness 0-10 (default 5)",
+                            "type": "number"
+                        }
+                    },
+                    "type": "object"
+                },
+                "snr": {
+                    "description": "Minimum signal-to-noise ratio (default 5)",
+                    "type": "number"
+                },
+                "xmax": {
+                    "description": "Upper limit of the region, cm-1",
+                    "type": "number"
+                },
+                "xmin": {
+                    "description": "Lower limit of the region, cm-1",
+                    "type": "number"
+                }
+            },
+            "required": [
+                "id"
+            ],
+            "type": "object"
+        },
+        "name": "find_peaks",
+        "title": "Find peaks"
+    },
+    {
+        "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Process spectrum"
+        },
+        "description": "Apply processing (baseline, despike, smoothing, derivative, normalisation) to a spectrum; returns the processed data and the baseline.",
+        "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+                "id": {
+                    "description": "Spectrum id (from list_spectra or acquire)",
+                    "type": "integer"
+                },
+                "max_points": {
+                    "description": "Return at most this many points (decimated; default all)",
+                    "type": "integer"
+                },
+                "settings": {
+                    "additionalProperties": false,
+                    "description": "Processing before the analysis (default: the settings of the Measure page in the GUI).",
+                    "properties": {
+                        "band": {
+                            "description": "Band position (cm-1) for normalize=band",
+                            "type": "number"
+                        },
+                        "baseline": {
+                            "description": "Baseline method",
+                            "enum": [
+                                "none",
+                                "als",
+                                "arpls",
+                                "airpls",
+                                "polynomial",
+                                "rolling_ball",
+                                "snip",
+                                "snip4"
+                            ],
+                            "type": "string"
+                        },
+                        "derivative": {
+                            "description": "0, 1 or 2",
+                            "type": "integer"
+                        },
+                        "despike": {
+                            "description": "Remove cosmic-ray spikes",
+                            "type": "boolean"
+                        },
+                        "fit_min": {
+                            "description": "Fit the baseline above this shift only, cm-1 (default 150, the edge filter; 0 = from 0 cm-1)",
+                            "type": "number"
+                        },
+                        "normalize": {
+                            "description": "Normalisation",
+                            "enum": [
+                                "none",
+                                "max",
+                                "area",
+                                "band"
+                            ],
+                            "type": "string"
+                        },
+                        "smooth": {
+                            "description": "Savitzky-Golay smoothing",
+                            "type": "boolean"
+                        },
+                        "smooth_window": {
+                            "description": "Smoothing window (points, odd)",
+                            "type": "integer"
+                        },
+                        "strength": {
+                            "description": "Baseline stiffness 0-10 (default 5)",
+                            "type": "number"
+                        }
+                    },
+                    "type": "object"
+                }
+            },
+            "required": [
+                "id"
+            ],
+            "type": "object"
+        },
+        "name": "process",
+        "title": "Process spectrum"
+    },
+    {
+        "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Reference standards"
+        },
+        "description": "Raman shift reference standards (calibration) with their band positions.",
+        "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+            },
+            "type": "object"
+        },
+        "name": "list_standards",
+        "title": "Reference standards"
+    },
+    {
+        "annotations": {
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false,
+            "readOnlyHint": true,
+            "title": "Application log"
+        },
+        "description": "Log lines of the LibreRaman application (with origin of each action).",
+        "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+                "since": {
+                    "description": "Only lines after this sequence number",
+                    "type": "integer"
+                }
+            },
+            "type": "object"
+        },
+        "name": "get_log",
+        "title": "Application log"
+    }
+]

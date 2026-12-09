@@ -115,6 +115,8 @@ if(LIBRERAMAN_TESTS)
     target_compile_definitions(gui_test_api PRIVATE CLI_PATH="$<TARGET_FILE:libreraman-cli>"
                                MCP_PATH="$<TARGET_FILE:libreraman-mcp>")
     add_dependencies(gui_test_api libreraman-cli libreraman-mcp)
+    target_compile_definitions(gui_test_baseline PRIVATE MCP_PATH="$<TARGET_FILE:libreraman-mcp>")
+    add_dependencies(gui_test_baseline libreraman-mcp)
   endif()
 endif()
 
