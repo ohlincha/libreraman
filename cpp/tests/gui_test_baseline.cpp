@@ -17,6 +17,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QDir>
 #include <QStandardPaths>
 #include <QTabWidget>
 #include <QTemporaryDir>
@@ -32,6 +33,7 @@
 #include "gui/mainwindow.h"
 #include "gui/measurepage.h"
 #include "gui/page.h"
+#include "gui/statusstrip.h"
 #include "gui/theme.h"
 
 using namespace lr::gui;
@@ -48,6 +50,8 @@ void inventory(QWidget* root, QByteArray* out, int depth = 0) {
         QString line;
         if (auto* b = qobject_cast<QAbstractButton*>(w))
             line = QStringLiteral("button \"%1\"%2").arg(clean(b->text()), b->isCheckable() ? " checkable" : "");
+        else if (auto* e = qobject_cast<ElidedLabel*>(w); e && !e->fullText().isEmpty())   // (not as elided: font)
+            line = QStringLiteral("label \"%1\"").arg(clean(e->fullText()));
         else if (auto* l = qobject_cast<QLabel*>(w); l && !l->text().isEmpty() && l->pixmap().isNull())
             line = QStringLiteral("label \"%1\"").arg(clean(l->text()));
         else if (auto* g = qobject_cast<QGroupBox*>(w))
@@ -194,6 +198,14 @@ void GuiTestBaseline::windowControls() {
     out.replace(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation).toUtf8(), "<config>");
     out.replace(m_tmp.path().toUtf8(), "<tmp>");
     out.replace(m_cfg.path().toUtf8(), "<config>");
+#if defined(Q_OS_WIN)   // paths shown with native separators
+    for (const QString& p : {QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation),
+                             QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation), m_cfg.path()})
+        out.replace(QDir::toNativeSeparators(p).toUtf8(), "<config>");
+    out.replace(QDir::toNativeSeparators(m_tmp.path()).toUtf8(), "<tmp>");
+    out.replace("<config>\\libreraman\\", "<config>/libreraman/");
+    out.replace("<tmp>\\", "<tmp>/");
+#endif
     BASELINE("gui/window.txt", out);
 }
 
