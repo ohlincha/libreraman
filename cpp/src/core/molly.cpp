@@ -134,6 +134,7 @@ void writeConnectionFile(const Connection& c, const QString& path) {
         s.setValue(QStringLiteral("user"), c.user);
         s.setValue(QStringLiteral("password"), c.password);
         if (!c.certSha256.isEmpty()) s.setValue(QStringLiteral("certificate_sha256"), QString::fromLatin1(c.certSha256));
+        else s.remove(QStringLiteral("certificate_sha256"));         // forgotten
         s.endGroup();
         s.sync();
         if (s.status() != QSettings::NoError)
@@ -688,6 +689,24 @@ Result MollyInstrument::lastResult() const {
     return last_;
 }
 
+QString MollyInstrument::lastTip() const {
+    std::lock_guard<std::mutex> lk(m_);
+    return last_.tip;
+}
+
+void MollyInstrument::setSample(const QString& name) {
+    auto* d = dynamic_cast<SimDevice*>(client_.transport());
+    if (!d) throw Error("Sample choice: simulator only.");
+    d->setSample(name);
+}
+
+QString MollyInstrument::sample() const {
+    auto* d = dynamic_cast<SimDevice*>(client_.transport());
+    return d ? d->sample() : QString();
+}
+
+QStringList MollyInstrument::sampleNames() const { return SimDevice::sampleNames(); }
+
 std::unique_ptr<MollyInstrument> makeMolly(const Connection& c, LogFn log, std::function<void(const QByteArray&)> onNew) {
     return std::make_unique<MollyInstrument>(c, std::make_unique<HttpsTransport>(c, std::move(onNew)), std::move(log));
 }
@@ -696,7 +715,9 @@ std::unique_ptr<MollyInstrument> makeMollySimulator(LogFn log, double speed, std
     Connection c;
     c.ns = QStringLiteral("urn:example:molly");
     c.user = QStringLiteral("user");
-    return std::make_unique<MollyInstrument>(c, std::make_unique<SimDevice>(c.ns, speed, seed), std::move(log), true);
+    auto m = std::make_unique<MollyInstrument>(c, std::make_unique<SimDevice>(c.ns, speed, seed), std::move(log), true);
+    m->setSpeed(speed);
+    return m;
 }
 
 }  // namespace lr

@@ -168,6 +168,8 @@ private:
     QWidget* buildLog();
     void onAcquired(const lr::Spectrum& sp, const QString& tag);
     void onConnected();
+    // Molly calibrates itself: the page shows one sentence (and the qualification state) instead of the tabs.
+    void updateMolly();
     void updateHeader();
     void updateEnabled();
     void updateStandardInfo();
@@ -225,6 +227,8 @@ private:
     QLabel* m_hdrReminder;
     QSpinBox* m_reminder;
     QTabWidget* m_tabs;
+    QWidget* m_header = nullptr;
+    QLabel* m_mollyNote = nullptr;
     // wizard
     QListWidget* m_stdList;
     QLabel* m_stdInfo;

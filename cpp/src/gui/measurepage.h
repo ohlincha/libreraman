@@ -117,6 +117,14 @@ public:
 
     void addSpectrum(const lr::Spectrum& sp) override;   // Python add_spectrum
 
+    // Molly (Controller::Kind::Molly, followed automatically): "automatic" ticked sends 0/0 (the device chooses
+    // integration time and scans); unticked, Exposure is the integration time, Scans the device's scans;
+    // no pre-bleach, background, laser choice, Focus or "laser stays on"; no dark level or signal bar.
+    void setMolly(bool on);
+    bool isMolly() const { return m_molly; }
+    QCheckBox* mollyAutoBox() const { return m_mollyAuto; }
+    QPushButton* focusButton() const { return m_focusBtn; }
+
 signals:
     // "Add to library…" (Last spectrum ⋯ menu, plot menu): handled by MainWindow::addToLibrary.
     void addToLibraryRequested(const lr::Spectrum& sp);
@@ -221,6 +229,12 @@ private:
     QDoubleSpinBox *m_exposure, *m_acq, *m_prebleach, *m_interval, *m_duration;
     QSpinBox *m_averages, *m_count;
     QComboBox *m_background, *m_channel, *m_intervalUnit, *m_stopBy, *m_start;
+    bool m_molly = false;
+    QCheckBox* m_mollyAuto = nullptr;
+    QLabel *m_lblExposure = nullptr, *m_lblPrebleach = nullptr, *m_lblBackground = nullptr,
+           *m_lblLaser = nullptr;
+    QPushButton* m_focusBtn = nullptr;
+    QHBoxLayout* m_fillRow = nullptr;
     QTimeEdit* m_startAt;
     QCheckBox *m_seriesOn, *m_fastest;
     QLabel* m_minLabel;

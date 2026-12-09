@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "instrument.h"
+#include "simulator.h"
 
 namespace lr::molly {
 
@@ -153,7 +154,9 @@ namespace lr {
 // The Instrument interface for Molly. No laser control, channels or dark frames of its own: a measurement is one
 // MeasureSample (exposure -> integration time, averages -> scans; exposure 0 = automatic); the device switches
 // its lasers. Spectra carry the device's results as metadata; lastResult() gives the per-laser spectra.
-class MollyInstrument : public Instrument {
+// SimControls: with the simulated device (makeMollySimulator) the sample choice goes to the SimDevice; ARM,
+// compartment and lid accessory do not exist on Molly (no-ops).
+class MollyInstrument : public Instrument, public SimControls {
 public:
     MollyInstrument(molly::Connection c, std::unique_ptr<molly::Transport> t, LogFn log, bool simulated = false);
     void connect() override;
@@ -176,10 +179,22 @@ public:
 
     molly::DeviceStatus deviceStatus() const;
     molly::Result lastResult() const;
+    QString lastTip() const;                   // tip detected in the last measurement ("" before the first)
     void setTip(const QString& tip) { tip_ = tip; }
     molly::Client& client() { return client_; }
 
     static constexpr int kChannel = 785;       // the "channel" of every spectrum (both lasers are used)
+
+    // SimControls (simulated device only; setSample throws Error for the real one)
+    void pressArm() override {}
+    void openCompartment() override {}
+    void closeCompartment() override {}
+    void setLidAccessory(bool) override {}
+    void setSample(const QString& name) override;
+    QString sample() const override;
+    QStringList sampleNames() const override;
+    double speed() const override { return simSpeed_; }
+    void setSpeed(double speed) override { simSpeed_ = speed; }   // (the device's speed is fixed when made)
 
 private:
     molly::Connection c_;
@@ -190,6 +205,7 @@ private:
     molly::Result last_;
     QString tip_ = QStringLiteral("any");
     std::atomic<bool> measuring_{false};
+    std::atomic<double> simSpeed_{1.0};
 };
 
 std::unique_ptr<MollyInstrument> makeMolly(const molly::Connection& c, LogFn log,

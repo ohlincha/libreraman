@@ -7,10 +7,16 @@ Measure
   Acquire until S/N…
   Repeated measurements…
 Instrument
+  Cora 5000 checkable
+  Molly checkable
+  ----
   Use simulator
   Reconnect
   Load factory calibration…
   Shut down instrument…
+  Molly connection file…
+  Molly address…
+  Forget Molly's certificate
   ----
   When closing LibreRaman
     Ask checkable
@@ -24,6 +30,7 @@ Tools
 Help
   Quick start  [F1]
   Manual
+  Molly network set-up
   ----
   About LibreRaman
 == window before connecting
@@ -424,6 +431,7 @@ group "Spectrum"
   combo [each spectrum | once (series) | none]
   label "Laser"
   combo [532 nm | 1064 nm]
+  button "automatic" checkable #mollyAutomatic
 group "Time series"
   button "measure repeatedly" checkable
   button "as fast as possible (laser stays on)" checkable
@@ -518,6 +526,7 @@ group "Spectrum"
   combo [each spectrum | once (series) | none]
   label "Laser"
   combo [532 nm | 1064 nm]
+  button "automatic" checkable #mollyAutomatic
 group "Time series"
   button "measure repeatedly" checkable
   button "as fast as possible (laser stays on)" checkable
@@ -1256,6 +1265,7 @@ group "Spectrum"
   combo [each spectrum | once (series) | none]
   label "Laser"
   combo [532 nm | 1064 nm]
+  button "automatic" checkable #mollyAutomatic
 group "Time series"
   button "measure repeatedly" checkable
   button "as fast as possible (laser stays on)" checkable

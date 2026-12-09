@@ -1,6 +1,8 @@
 #include "helpwindow.h"
 
+#include <QAbstractTextDocumentLayout>
 #include <QDesktopServices>
+#include <QTextBlock>
 #include <algorithm>
 #include <QFile>
 #include <QHBoxLayout>
@@ -104,6 +106,24 @@ void HelpWindow::showDoc(Doc d) {
     if (m_browser->source() != u)
         m_browser->setSource(u, QTextDocument::MarkdownResource);
     m_browser->verticalScrollBar()->setValue(0);
+}
+
+}  // namespace lr::gui
+
+namespace lr::gui {
+
+bool HelpWindow::showSection(Doc d, const QString& heading) {
+    showDoc(d);
+    QTextDocument* doc = m_browser->document();
+    for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
+        if (b.blockFormat().headingLevel() > 0 && b.text().trimmed() == heading) {
+            m_browser->setTextCursor(QTextCursor(b));
+            const QRectF r = doc->documentLayout()->blockBoundingRect(b);
+            m_browser->verticalScrollBar()->setValue(int(r.top()));
+            return true;
+        }
+    }
+    return false;
 }
 
 }  // namespace lr::gui
