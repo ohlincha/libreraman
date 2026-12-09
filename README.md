@@ -6,12 +6,12 @@ and 1064 nm lasers), whose vendor software needs an old, never-updated Windows. 
 to the instrument directly over USB from Linux, Windows 10/11 and macOS and adds what the
 vendor software lacks: scheduled scans, time series and calibration against common standards.
 
-**Latest release: [0.5.0](https://github.com/ohlincha/libreraman/releases/latest)** (9 December 2026): second instrument (Molly), window fits 1536x864 at 125 %; installers for Windows (also Windows 7), macOS and Linux.
+**Latest release: [0.5.1](https://github.com/ohlincha/libreraman/releases/latest)** (9 December 2026): Molly connects with its address, user name and password (no connection file needed if Molly reveals or ignores its service namespace; untested on the instrument); Help → Molly connection test.
 
 *LibreRaman is an independent project, not affiliated with or endorsed by Anton Paar or BaySpec.
 Product names are used only to describe compatibility.*
 
-**Status: 0.5.0.** (Called LibreRamen up to 0.3.9.) The C++/Qt 6 application (`cpp/`) is the main program: measurement (single spectra and
+**Status: 0.5.1.** (Called LibreRamen up to 0.3.9.) The C++/Qt 6 application (`cpp/`) is the main program: measurement (single spectra and
 time series with a laser watchdog), Data (overlay, waterfall, heat map, peak fitting, export to CSV, JCAMP-DX,
 SPC), Library (SQLite, matching), Analysis (PCA, EFA, MCR-ALS, peak trends with kinetics, computed spectra
 from Gaussian/ORCA/xtb/...), Calibration (standards wizard), a local API and an MCP server. Verified on the

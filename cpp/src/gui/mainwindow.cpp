@@ -16,6 +16,8 @@
 #include "core/apiclient.h"
 #include "core/errors.h"
 #include "core/molly.h"
+#include "mollyconnect.h"
+#include "mollytest.h"   // (temporary, 0.5.2 removes it)
 #include "core/simulator.h"
 #include "core/windrivers.h"
 
@@ -342,14 +344,9 @@ void MainWindow::buildMenus() {
     m_shutDownAction->setToolTip(QStringLiteral("Laser off, then switch the instrument off"));
     m_shutDownAction->setEnabled(false);
     {
-        QAction* file = m->addAction(QStringLiteral("Molly connection file…"), this, [this] {
-            const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Molly connection file"), QString(),
-                                                              QStringLiteral("Connection file (*.conf *.ini);;All files (*)"));
-            if (!path.isEmpty())
-                importMollyConnection(path);
-        });
-        file->setObjectName(QStringLiteral("mollyConnectionFile"));
-        file->setToolTip(QStringLiteral("Login and address of Molly, from the instrument's owner"));
+        QAction* file = m->addAction(QStringLiteral("Molly connection…"), this, &MainWindow::openMollyConnect);
+        file->setObjectName(QStringLiteral("mollyConnection"));
+        file->setToolTip(QStringLiteral("Address and login of Molly, or its connection file"));
         m_mollyAddress = m->addAction(QStringLiteral("Molly address…"), this, [this] {
             QString host = QStringLiteral("10.10.0.1");
             try {
@@ -442,6 +439,12 @@ void MainWindow::buildMenus() {
     m->addAction(QStringLiteral("Manual"), this, [this] { showHelp(HelpWindow::Doc::Manual); });
     m->addAction(QStringLiteral("Molly network set-up"), this, &MainWindow::showNetworkHelp)
         ->setObjectName(QStringLiteral("networkHelp"));
+    // mollytest: temporary (removed in 0.5.2 with gui/mollytest.*)
+    m->addAction(QStringLiteral("Molly connection test…"), this, [this] {
+         auto* d = new MollyTestDialog(this);
+         d->setAttribute(Qt::WA_DeleteOnClose);
+         d->open();
+     })->setObjectName(QStringLiteral("mollyConnectionTest"));
     m->addSeparator();
     m->addAction(QStringLiteral("About LibreRaman"), this, [this] {
         QMessageBox::about(this, QStringLiteral("About LibreRaman"),
@@ -531,6 +534,37 @@ QString MainWindow::mollyFileRefusal() const {
 void MainWindow::reconnectMolly() {
     if (m_ctl->kind() == Controller::Kind::Molly && !m_ctl->simulated() && !m_ctl->isBusy())
         connectInstrument(false);
+}
+
+MollyConnectDialog* MainWindow::openMollyConnect() {
+    if (auto* open = findChild<MollyConnectDialog*>(); open && open->isVisible()) {
+        open->raise();
+        return open;
+    }
+    if (const QString why = mollyFileRefusal(); !why.isEmpty()) {
+        mollyMessage(QStringLiteral("Molly connection not changed: ") + why, true);
+        return nullptr;
+    }
+    auto* d = new MollyConnectDialog(this);
+    d->setAttribute(Qt::WA_DeleteOnClose);
+    connect(d, &MollyConnectDialog::stored, this, [this](const QString& ns) {
+        addLog(ns == lr::molly::kPlaceholderNs ? QStringLiteral("Molly connection stored")
+                                               : QStringLiteral("Molly connection stored (namespace from the device)"));
+        if (m_ctl->kind() != Controller::Kind::Molly)
+            chooseInstrument(Controller::Kind::Molly);
+        else if (!m_ctl->isBusy())
+            connectInstrument(false);
+    });
+    connect(d, &QDialog::finished, this, [this](int r) {
+        if (r != MollyConnectDialog::kLoadFile)
+            return;
+        const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Molly connection file"), QString(),
+                                                          QStringLiteral("Connection file (*.conf *.ini);;All files (*)"));
+        if (!path.isEmpty())
+            importMollyConnection(path);
+    });
+    d->open();
+    return d;
 }
 
 bool MainWindow::importMollyConnection(const QString& path) {
@@ -705,6 +739,10 @@ void MainWindow::onConnectFailed(const QString& msg) {
         return;
     // after the other receivers (main(): show this window and close the splash screen)
     const bool molly = m_ctl->kind() == Controller::Kind::Molly;
+    if (molly && !m_ctl->simulated() && !QFileInfo::exists(lr::molly::defaultConnectionPath())) {
+        QTimer::singleShot(0, this, [this] { openMollyConnect(); });   // first connection: address and login
+        return;
+    }
     QTimer::singleShot(0, this, [this, msg, molly] {
         QMessageBox r(this);
         r.setWindowTitle(QStringLiteral("No Raman spectrometer found"));

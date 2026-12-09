@@ -14,6 +14,7 @@
 #include <QTemporaryDir>
 #include <QThread>
 #include <QtTest>
+#include <functional>
 #include <future>
 
 #include "core/errors.h"
@@ -66,6 +67,7 @@ public:
         : cert_(std::move(cert)), key_(std::move(key)), reply_(std::move(reply)), tls10_(tls10Only),
           cipher_(std::move(cipher)) {}
     quint16 port() { return portFuture_.get(); }
+    void setAnswer(std::function<QByteArray(const QByteArray& request)> f) { answer_ = std::move(f); }  // (before start)
     QList<QByteArray> requests() {
         std::lock_guard<std::mutex> lk(m_);
         return requests_;
@@ -96,13 +98,14 @@ protected:
                     const int he = buf->indexOf("\r\n\r\n");
                     if (he < 0) return;
                     const QByteArray head = buf->left(he).toLower();
-                    const int cl = head.mid(head.indexOf("content-length:") + 15).split('\r').first().trimmed().toInt();
+                    const int at = head.indexOf("content-length:");
+                    const int cl = at < 0 ? 0 : head.mid(at + 15).split('\r').first().trimmed().toInt();
                     if (buf->size() < he + 4 + cl) return;
                     {
                         std::lock_guard<std::mutex> lk(m_);
                         requests_ << *buf;
                     }
-                    s->write(reply_);
+                    s->write(answer_ ? answer_(*buf) : reply_);
                     s->disconnectFromHost();
                 });
             }
@@ -121,11 +124,38 @@ private:
     QByteArray reply_;
     bool tls10_;
     QByteArray cipher_;
+    std::function<QByteArray(const QByteArray&)> answer_;
     std::promise<quint16> portPromise_;
     std::future<quint16> portFuture_ = portPromise_.get_future();
     std::mutex m_;
     QList<QByteArray> requests_;
 };
+
+// A self-signed certificate made by the openssl command (false: no openssl; the caller skips or fails).
+bool makeCert(const QTemporaryDir& d, QSslCertificate& cert, QSslKey& key) {
+    if (QStandardPaths::findExecutable("openssl").isEmpty()) return false;
+    QProcess p;
+    p.start("openssl", {"req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=molly-test", "-days", "2",
+                        "-keyout", d.filePath("k.pem"), "-out", d.filePath("c.pem")});
+    if (!p.waitForFinished(30000) || p.exitCode() != 0) return false;
+    QFile cf(d.filePath("c.pem")), kf(d.filePath("k.pem"));
+    if (!cf.open(QIODevice::ReadOnly) || !kf.open(QIODevice::ReadOnly)) return false;
+    cert = QSslCertificate(cf.readAll());
+    key = QSslKey(kf.readAll(), QSsl::Rsa);
+    return !cert.isNull() && !key.isNull();
+}
+
+QByteArray httpAnswer(int code, const QByteArray& body) {
+    return "HTTP/1.1 " + QByteArray::number(code) + (code == 200 ? " OK" : " Error") +
+           "\r\nContent-Type: text/xml\r\nContent-Length: " + QByteArray::number(body.size()) +
+           "\r\nConnection: close\r\n\r\n" + body;
+}
+
+QByteArray soapFault(const QByteArray& text) {
+    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><SOAP-ENV:Envelope xmlns:SOAP-ENV=\"http://schemas.xmlsoap.org/"
+           "soap/envelope/\"><SOAP-ENV:Body><SOAP-ENV:Fault><faultcode>SOAP-ENV:Client</faultcode><faultstring>" +
+           text + "</faultstring></SOAP-ENV:Fault></SOAP-ENV:Body></SOAP-ENV:Envelope>";
+}
 
 QByteArray chunked(const QByteArray& body) {
     QByteArray out = "HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\nConnection: close\r\nTransfer-Encoding: chunked\r\n\r\n";
@@ -881,6 +911,202 @@ QT_WARNING_POP
         } catch (const HardwareError& e) {
             QVERIFY(QString::fromStdString(e.what()).contains("Network set-up"));
         }
+    }
+
+    // ---- first connection without a connection file: the namespace
+
+    void discoveryDeviceIgnoresNamespace() {
+        SimDevice dev(kNs, 50.0);
+        dev.setStrictNamespace(false);
+        const Discovery d = discoverNamespace(dev);
+        QCOMPARE(d.ns, kPlaceholderNs);
+        QCOMPARE(d.how, QStringLiteral("ignored"));
+        QCOMPARE(dev.calls(), QStringList{QStringLiteral("Info/GetDeviceStatus")});      // nothing else sent
+        // and the placeholder works for everything afterwards
+        Client c(kPlaceholderNs, std::make_unique<SimDevice>(kNs, 50.0));
+        auto* sim = static_cast<SimDevice*>(c.transport());
+        sim->setStrictNamespace(false);
+        QCOMPARE(c.status().serial, QStringLiteral("SIM00001"));
+    }
+
+    void discoveryFromWsdl() {
+        SimDevice dev(kNs, 50.0);
+        dev.setWsdl(SimDevice::Wsdl::Serve);
+        const Discovery d = discoverNamespace(dev);
+        QCOMPARE(d.ns, kNs);
+        QCOMPARE(d.how, QStringLiteral("wsdl"));
+        QCOMPARE(dev.calls(), (QStringList{"Info/GetDeviceStatus", "GET /soap/Info?wsdl", "Info/GetDeviceStatus"}));
+    }
+
+    void discoveryFromFault() {
+        for (const SimDevice::Wsdl w : {SimDevice::Wsdl::NotFound, SimDevice::Wsdl::Fault}) {
+            SimDevice dev(kNs, 50.0);
+            dev.setWsdl(w);
+            dev.setFaultNamesNamespace(true);
+            const Discovery d = discoverNamespace(dev);
+            QCOMPARE(d.ns, kNs);
+            QCOMPARE(d.how, QStringLiteral("fault"));
+            QCOMPARE(dev.calls(), (QStringList{"Info/GetDeviceStatus", "GET /soap/Info?wsdl", "Info/GetDeviceStatus"}));
+        }
+    }
+
+    void discoveryStrictDeviceWithoutWsdl() {
+        for (const SimDevice::Wsdl w : {SimDevice::Wsdl::NotFound, SimDevice::Wsdl::Fault}) {
+            SimDevice dev(kNs, 50.0);
+            dev.setWsdl(w);
+            const Discovery d = discoverNamespace(dev);
+            QVERIFY(d.ns.isEmpty());
+            QCOMPARE(d.reason, QStringLiteral("Molly did not reveal its service namespace."));
+            QCOMPARE(dev.calls(), (QStringList{"Info/GetDeviceStatus", "GET /soap/Info?wsdl"}));
+        }
+        SimDevice off(kNs, 50.0);
+        off.setUnreachable(true);
+        QVERIFY_THROWS_EXCEPTION(NetworkError, discoverNamespace(off));
+    }
+
+    void discoveryHelpers() {
+        // document/literal: the schema that declares GetDeviceStatus first, then the definitions' namespace
+        const QByteArray doc =
+            "<definitions targetNamespace=\"urn:a:wsdl\" xmlns=\"http://schemas.xmlsoap.org/wsdl/\" "
+            "xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\"><types><xsd:schema targetNamespace=\"urn:a:other\">"
+            "<xsd:element name=\"Other\"/></xsd:schema><xsd:schema targetNamespace=\"urn:a:types\"><xsd:element "
+            "name=\"GetDeviceStatus\"/></xsd:schema></types></definitions>";
+        QCOMPARE(wsdlNamespaces(doc), (QStringList{"urn:a:types", "urn:a:wsdl"}));
+        // rpc: the soap:body namespace of the GetDeviceStatus operation
+        const QByteArray rpc =
+            "<definitions targetNamespace=\"http://tempuri.org/x.wsdl\" xmlns=\"http://schemas.xmlsoap.org/wsdl/\" "
+            "xmlns:soap=\"http://schemas.xmlsoap.org/wsdl/soap/\"><binding name=\"b\"><operation name=\"Other\"><input>"
+            "<soap:body use=\"encoded\" namespace=\"urn:wrong\"/></input></operation><operation name=\"GetDeviceStatus\">"
+            "<input><soap:body use=\"encoded\" namespace=\"urn:rpc:ns\"/></input></operation></binding></definitions>";
+        QCOMPARE(wsdlNamespaces(rpc), (QStringList{"urn:rpc:ns", "http://tempuri.org/x.wsdl"}));
+        QVERIFY(wsdlNamespaces("not xml <").isEmpty());
+        QVERIFY(wsdlNamespaces("<html><body>404</body></html>").isEmpty());
+        // a namespace named in a fault (not the one sent, not SOAP's own)
+        QCOMPARE(faultNamespace(soapFault("Validation constraint violation: tag name or namespace mismatch in element "
+                                          "'urn:libreraman:molly':GetDeviceStatus, expected 'urn:dev:ns'."),
+                                {kPlaceholderNs}),
+                 QStringLiteral("urn:dev:ns"));
+        QCOMPARE(faultNamespace(soapFault("Method not implemented: see http://schemas.xmlsoap.org/soap/envelope/")),
+                 QString());
+        QCOMPARE(faultNamespace(statusXml("GetDeviceStatus")), QString());
+        QVERIFY(isStatusAnswer(statusXml("GetDeviceStatus")));
+        QVERIFY(!isStatusAnswer(soapFault("x")));
+        QVERIFY(!isStatusAnswer("<html/>"));
+    }
+
+    void probeReportAgainstSimulator() {
+        const QString pw = QStringLiteral("pa55word");
+        SimDevice dev(kNs, 50.0);
+        dev.setWsdl(SimDevice::Wsdl::Serve);
+        const ProbeResult r = runProbe(dev, QStringLiteral("10.10.0.1:8443"), QStringLiteral("Operator"), pw);
+        QVERIFY(r.answeredBoth);
+        QCOMPARE(dev.calls(), (QStringList{"GET /soap/Info?wsdl", "Info/GetDeviceStatus"}));   // exactly these two
+        QVERIFY(r.report.contains(QStringLiteral("HTTP/1.1 200 OK")));
+        QVERIFY(r.report.contains(QStringLiteral("HTTP/1.1 500")));
+        QVERIFY(r.report.contains(QStringLiteral("WSDL: namespace ") + kNs));
+        QVERIFY(r.report.contains(QStringLiteral("probably work")));
+        QVERIFY(!r.report.contains(pw));
+        QVERIFY(!r.report.contains(QStringLiteral("Authorization")));
+        SimDevice lax(kNs, 50.0);
+        lax.setStrictNamespace(false);
+        const ProbeResult l = runProbe(lax, QStringLiteral("x:1"), QStringLiteral("u"), QStringLiteral("p"));
+        QVERIFY(l.report.contains(QStringLiteral("the device ignores the namespace")));
+        QVERIFY(l.report.contains(QStringLiteral("without a connection file will work")));
+        SimDevice strict(kNs, 50.0);
+        const ProbeResult s = runProbe(strict, QStringLiteral("x:1"), QStringLiteral("u"), QStringLiteral("p"));
+        QVERIFY(s.report.contains(QStringLiteral("A connection file is needed.")));
+        SimDevice off(kNs, 50.0);
+        off.setUnreachable(true);
+        const ProbeResult o = runProbe(off, QStringLiteral("x:1"), QStringLiteral("u"), QStringLiteral("p"));
+        QVERIFY(!o.answeredBoth);
+        QVERIFY(o.report.contains(QStringLiteral("No answer: Cannot reach Molly")));
+        QVERIFY(o.report.contains(QStringLiteral("Molly did not answer")));
+        // a long body is cut at 200 kB
+        HttpAnswer big{200, "HTTP/1.1 200 OK", QByteArray(300 * 1024, 'x')};
+        const QString rep = probeReport("h:1", {}, big, {}, big, {});
+        QVERIFY(rep.contains(QStringLiteral("more bytes not shown")));
+        QVERIFY(rep.size() < 450 * 1024);
+    }
+
+    // HTTPS: GET with the login, discovery and the command line's molly-probe against a local TLS 1.0 server
+    void httpsDiscoveryAndProbe() {
+        const bool required = qEnvironmentVariableIsSet("LIBRERAMAN_REQUIRE_TLS_TEST");
+        QTemporaryDir d;
+        QSslCertificate cert;
+        QSslKey key;
+        if (!makeCert(d, cert, key)) {
+            if (required) QFAIL("no openssl command");
+            QSKIP("no openssl command");
+        }
+        const QByteArray wsdl = "<definitions targetNamespace=\"" + kNs.toUtf8() +
+                                "\" xmlns=\"http://schemas.xmlsoap.org/wsdl/\"/>";
+        TlsServer srv(cert, key, {}, true);
+        srv.setAnswer([&](const QByteArray& req) {
+            if (req.startsWith("GET /soap/Info?wsdl ")) return httpAnswer(200, wsdl);
+            if (req.contains("xmlns=\"" + kNs.toUtf8() + "\"")) return chunked(statusXml("GetDeviceStatus"));
+            return httpAnswer(500, soapFault("namespace mismatch"));
+        });
+        srv.start();
+        struct Quit {
+            TlsServer& s;
+            ~Quit() {
+                s.quit();
+                s.wait();
+            }
+        } quit{srv};
+        const quint16 port = srv.port();
+        QVERIFY(port);
+        Connection c;
+        c.host = "127.0.0.1";
+        c.port = port;
+        c.user = "Operator";
+        c.password = "s3cret-pw";
+        QByteArray learned;
+        HttpsTransport t(c, [&](const QByteArray& fp) { learned = fp; });
+        const Discovery found = discoverNamespace(t);
+        QCOMPARE(found.ns, kNs);
+        QCOMPARE(learned, cert.digest(QCryptographicHash::Sha256).toHex());
+        QCOMPARE(t.certificate(), learned);
+        const QList<QByteArray> reqs = srv.requests();
+        QCOMPARE(reqs.size(), 3);
+        QVERIFY(reqs[0].startsWith("POST /soap/Info? HTTP/1.1\r\n"));
+        QVERIFY(reqs[0].endsWith(envelope(kPlaceholderNs, "GetDeviceStatus")));
+        QVERIFY(reqs[1].startsWith("GET /soap/Info?wsdl HTTP/1.1\r\n"));
+        QVERIFY(reqs[1].contains("\r\nAuthorization: Basic " + QByteArray("Operator:s3cret-pw").toBase64() + "\r\n"));
+        QVERIFY(!reqs[1].toLower().contains("content-length"));
+        QVERIFY(reqs[1].endsWith("\r\n\r\n"));
+        QVERIFY(reqs[2].endsWith(envelope(kNs, "GetDeviceStatus")));
+        QCOMPARE(t.lastTls().sha256, learned);
+        QVERIFY(t.lastTls().cipher.contains(QStringLiteral("AES256")));
+
+        // LibreRamanCLI molly-probe: exactly the two requests; the password never in its output or report
+        QProcess p;
+        const QString out = d.filePath("probe.txt");
+        p.start(QStringLiteral(CLI_PATH), {"molly-probe", "--host", "127.0.0.1", "--port", QString::number(port),
+                                           "--user", "Operator", "--password-stdin", "--out", out});
+        QVERIFY(p.waitForStarted());
+        p.write("s3cret-pw\n");
+        p.closeWriteChannel();
+        QVERIFY(p.waitForFinished(60000));
+        const QByteArray stdoutText = p.readAllStandardOutput(), stderrText = p.readAllStandardError();
+        QVERIFY2(p.exitCode() == 0, stderrText.constData());
+        QFile f(out);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray report = f.readAll();
+        for (const QByteArray& text : {stdoutText, stderrText, report}) {
+            QVERIFY(!text.contains("s3cret-pw"));
+            QVERIFY(!text.contains(QByteArray("Operator:s3cret-pw").toBase64()));
+            QVERIFY(!text.contains("Authorization"));
+        }
+        QVERIFY(report.contains("SHA-256: " + learned));
+        QVERIFY(report.contains("Certificate subject: molly-test"));
+        QVERIFY2(report.contains("TLS: TLS 1.0, cipher AES256-SHA"), report.left(400).constData());
+        QVERIFY(report.contains("WSDL: namespace " + kNs.toUtf8()));
+        QVERIFY(stdoutText.contains("==== 2. POST /soap/Info? GetDeviceStatus"));
+        const QList<QByteArray> all = srv.requests();
+        QCOMPARE(all.size(), 5);
+        QVERIFY(all[3].startsWith("GET /soap/Info?wsdl HTTP/1.1\r\n"));
+        QVERIFY(all[4].endsWith(envelope(kProbeNs, "GetDeviceStatus")));
     }
 
 private:

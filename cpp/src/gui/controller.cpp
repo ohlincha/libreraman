@@ -188,13 +188,13 @@ void Controller::connectInstrument(bool simulate) {
             } else if (kind == Kind::Molly) {
                 const QString path = lr::molly::defaultConnectionPath();
                 if (!QFileInfo::exists(path))
-                    throw lr::Error("No connection file for Molly: choose it under Instrument > Molly connection file…");
+                    throw lr::Error("No connection file for Molly: enter its login under Instrument > Molly connection…");
                 lr::molly::Connection c;
                 try {
                     c = lr::molly::readConnectionFile(path);
                 } catch (const lr::Error& e) {
                     throw lr::Error(what(e).toStdString() +
-                                    " Choose it again under Instrument > Molly connection file…");
+                                    " Enter the login again under Instrument > Molly connection…");
                 }
                 // first connection: remember the device's certificate, only in the file this handshake was made
                 // from (unchanged meanwhile); if it can't be stored the connection fails (throws)

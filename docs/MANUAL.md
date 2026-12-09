@@ -283,16 +283,25 @@ Molly is a handheld Raman spectrometer with two lasers (785 and 852 nm) that is 
 removes fluorescence and background itself and returns a finished spectrum from 300 to 3200 cm⁻¹. LibreRaman's
 Molly support has not been tested on the instrument yet.
 
-**Choosing it.** **Instrument → Molly** (and back with **Instrument → Cora 5000**); the choice is kept. LibreRaman
-needs Molly's connection file (login and address), which the instrument's owner provides: **Instrument → Molly
-connection file…** stores a copy that only your user account can read (on Windows this relies on the file
-permissions Qt sets, which an administrator can still read). On the first connection LibreRaman remembers Molly's
-certificate (the log shows its SHA-256 fingerprint) and from then on refuses any other; choosing the connection file
-again keeps it. Make the first connection through the dock's cable rather than a shared Wi-Fi network. **Instrument →
-Forget Molly's certificate** is for a repaired or replaced instrument. **Instrument → Use simulator** gives a
-simulated Molly.
+**Choosing it.** **Instrument → Molly** (and back with **Instrument → Cora 5000**); the choice is kept. The first
+time, LibreRaman asks for Molly's **Address** (10.10.0.1 in the dock), **User name** and **Password**
+(**Connect to Molly**; later **Instrument → Molly connection…**). It then asks Molly for its service namespace and
+stores everything in a file that only your user account can read (on Windows this relies on the file permissions
+Qt sets, which an administrator can still read). If Molly does not reveal its namespace, the dialog says so: use
+**Load connection file…** with the connection file from the instrument's owner (below). On the first connection
+LibreRaman remembers Molly's certificate (the log shows its SHA-256 fingerprint) and from then on refuses any
+other; loading a connection file again keeps it. Make the first connection through the dock's cable rather than a
+shared Wi-Fi network. **Instrument → Forget Molly's certificate** is for a repaired or replaced instrument.
+**Instrument → Use simulator** gives a simulated Molly.
 
-**The connection file.** A plain UTF-8 text file (any name; LibreRaman keeps its copy as `molly.conf` in
+**Connection test.** **Help → Molly connection test…** (Address, User name, Password, **Run**) sends Molly two
+reading requests (its service description, `GET /soap/Info?wsdl`, and one status request) and shows the TLS
+connection, Molly's certificate, both answers and whether a connection file is needed. **Save report…** writes it
+to a text file (without the password) to send to whoever helps with the connection. The same from a command
+prompt: `LibreRamanCLI molly-probe --host 10.10.0.1 --user USER` (asks for the password without showing it;
+`--password-stdin` reads it from standard input; `--out FILE`, default `molly-probe.txt`; `--port`, default 8443).
+
+**The connection file.** Needed only when Molly does not reveal its namespace. A plain UTF-8 text file (any name; LibreRaman keeps its copy as `molly.conf` in
 `~/.config/libreraman/` on every system, or `$XDG_CONFIG_HOME/libreraman/`). It can be written by hand:
 
 ```

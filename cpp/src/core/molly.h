@@ -5,13 +5,16 @@
 // The device is a SOAP server on HTTPS port 8443 (10.10.0.1 on its dock's Ethernet; the PC has a fixed address,
 // the device hands out none). One connection per call, HTTP Basic login, TLS 1.0 with RSA key exchange.
 // Services /soap/Info, /soap/Measurement, /soap/OVP, /soap/Data, ...
-// The XML namespace and the login are specific to the device's maker and are not part of this program: they come
-// from a connection file (Connection, readConnectionFile()) that the owner keeps. The device's certificate is
+// The XML namespace and the login are specific to the device's maker and are not part of this program: they are
+// found on the first connection (discoverNamespace(), if the device reveals or ignores the namespace) or come from
+// a connection file that the owner keeps; either way they are stored in molly.conf (Connection,
+// readConnectionFile()). The device's certificate is
 // remembered on the first connection (its SHA-256 is stored in the connection file) and any other is refused.
 //
 // Only reading calls and measurements are sent: GetDeviceStatus, GetDeviceStatusUpdate, GetValidationList,
-// MeasureSample, CancelMeasurement (the ones the maker's own program was seen to send). Nothing that writes to
-// the device (validation records, users, libraries).
+// MeasureSample, CancelMeasurement (the ones the maker's own program was seen to send), and on a first connection
+// without a connection file GET /soap/Info?wsdl (discoverNamespace()). Nothing that writes to the device
+// (validation records, users, libraries).
 #include <QByteArray>
 #include <QElapsedTimer>
 #include <QSsl>
@@ -74,7 +77,7 @@ Connection readConnectionFile(const QString& path);               // throws Erro
 // privacy rests on that and on the per-user settings folder, and writing never fails for it. Readers and writers
 // below are serialised with each other (one lock for the process).
 void writeConnectionFile(const Connection& c, const QString& path);
-// Instrument > Molly connection file: reads src and stores it at dst. A file without a certificate keeps the one
+// Instrument > Molly connection… > Load connection file…: reads src and stores it at dst. A file without a certificate keeps the one
 // already stored at dst (a new device only via forgetting the certificate); one with a certificate replaces it.
 Connection importConnectionFile(const QString& src, const QString& dst);
 // Read-modify-write of the file (address, forgetting the certificate); throws Error.
@@ -137,6 +140,13 @@ private:
     const std::atomic<bool>* b_;
 };
 
+// One HTTP answer as received (any status).
+struct HttpAnswer {
+    int code = 0;          // HTTP status
+    QByteArray head;       // status line and headers, as received (the device's answer: no login in it)
+    QByteArray body;       // body, chunked coding removed
+};
+
 // ---- transport: one call = one connection
 class Transport {
 public:
@@ -145,6 +155,16 @@ public:
     // NoAnswer (sent, but no complete answer), HardwareError (HTTP status, certificate), Stopped when a stop flag
     // becomes true while waiting (also after the last byte arrived).
     virtual QByteArray call(const QString& service, const QByteArray& soap, int timeoutMs, StopFlags stop = {}) = 0;
+    // One request with any HTTP answer returned: "GET" (body empty) or "POST" (SOAP body) of `target`, e.g.
+    // "/soap/Info?wsdl". Throws like call() for everything but the HTTP status. Default: Error (not supported).
+    virtual HttpAnswer exchange(const QByteArray& method, const QByteArray& target, const QByteArray& body,
+                                int timeoutMs, StopFlags stop = {});
+};
+
+// The TLS session of the last connection (molly-probe, Help > Molly connection test).
+struct TlsInfo {
+    QString protocol, cipher, subject, issuer, notBefore, notAfter;
+    QByteArray sha256;     // hex, lower case
 };
 
 // HTTPS with the device's old TLS allowed for this connection only (OpenSSL backend; authenticated cipher
@@ -155,12 +175,16 @@ class HttpsTransport : public Transport {
 public:
     HttpsTransport(Connection c, std::function<void(const QByteArray& sha256)> onNewCertificate = {});
     QByteArray call(const QString& service, const QByteArray& soap, int timeoutMs, StopFlags stop = {}) override;
+    HttpAnswer exchange(const QByteArray& method, const QByteArray& target, const QByteArray& body, int timeoutMs,
+                        StopFlags stop = {}) override;
     QByteArray certificate() const;
     QSsl::SslProtocol lastProtocol() const;    // negotiated in the last handshake
+    TlsInfo lastTls() const;                   // of the last handshake
 
 private:
     Connection c_;
     QSsl::SslProtocol lastProtocol_ = QSsl::UnknownProtocol;
+    TlsInfo lastTls_;
     std::function<void(const QByteArray&)> onNew_;
     mutable std::mutex m_;
 };
@@ -170,6 +194,10 @@ class SimDevice : public Transport {
 public:
     explicit SimDevice(QString ns, double speed = 1.0, std::optional<uint64_t> seed = std::nullopt);
     QByteArray call(const QString& service, const QByteArray& soap, int timeoutMs, StopFlags stop = {}) override;
+    // GET /soap/Info?wsdl (as setWsdl says) and POST /soap/<service>? (500 for a SOAP fault); recorded in calls()
+    // ("GET /soap/Info?wsdl", "Info/GetDeviceStatus").
+    HttpAnswer exchange(const QByteArray& method, const QByteArray& target, const QByteArray& body, int timeoutMs,
+                        StopFlags stop = {}) override;
     static QStringList sampleNames();
     void setSample(const QString& name);    // throws Error for unknown names
     QString sample() const;
@@ -181,6 +209,13 @@ public:
     void dropNext() { dropNext_ = true; }
     int measurements() const { return count_; }
     QStringList calls() const;               // methods called so far
+    // How the device treats the service namespace (first connection, discoverNamespace()): strict (default)
+    // answers a fault to any other namespace, else it answers whatever namespace is sent; the fault names the
+    // expected namespace if faultNamesNamespace. Its WSDL: served, 404 (default) or a SOAP fault.
+    enum class Wsdl { Serve, NotFound, Fault };
+    void setStrictNamespace(bool on) { strict_ = on; }
+    void setFaultNamesNamespace(bool on) { faultNames_ = on; }
+    void setWsdl(Wsdl w) { wsdl_ = w; }
 
 private:
     QByteArray respond(const QString& method, const QByteArray& inner) const;
@@ -190,9 +225,49 @@ private:
     QString sample_ = QStringLiteral("polystyrene"), tip_ = QStringLiteral("vial");
     std::atomic<bool> failNext_{false}, cancelled_{false}, unreachable_{false}, dropNext_{false};
     std::atomic<int> count_{0};
+    std::atomic<bool> strict_{true}, faultNames_{false};
+    std::atomic<Wsdl> wsdl_{Wsdl::NotFound};
     QStringList calls_;
     uint64_t seed_;
 };
+
+// ---- first connection without a connection file: the service namespace
+// Placeholder sent to a device that ignores the namespace (then stored in the connection file).
+inline const QString kPlaceholderNs = QStringLiteral("urn:libreraman:molly");
+// Namespace sent by the connection test (molly-probe): a device that answers it ignores namespaces.
+inline const QString kProbeNs = QStringLiteral("urn:example:probe");
+struct Discovery {
+    QString ns;            // found namespace ("" = not found)
+    QString how;           // "ignored" (the device takes any), "wsdl", "fault" (named in its fault)
+    QString reason;        // not found: one sentence
+};
+// Only these requests, all reading: (a) POST /soap/Info? GetDeviceStatus with kPlaceholderNs: a status answer
+// means the device ignores the namespace; (b) GET /soap/Info?wsdl: the namespace of its GetDeviceStatus element
+// or its targetNamespace, each confirmed with one GetDeviceStatus; a namespace named in (a)'s fault is tried
+// (confirmed the same way) after those. Throws NetworkError etc. as Transport does, HardwareError for a refused
+// login, Stopped.
+Discovery discoverNamespace(Transport& t, StopFlags stop = {});
+QStringList wsdlNamespaces(const QByteArray& wsdl);       // candidates, most specific first
+// A namespace named in a SOAP fault's text (not one of `sent`, not a SOAP/XML schema namespace); "" if none.
+QString faultNamespace(const QByteArray& soap, const QStringList& sent = {});
+bool isStatusAnswer(const QByteArray& soap);              // a GetDeviceStatus result (no fault)
+
+// The connection test (LibreRamanCLI molly-probe, Help > Molly connection test): sends exactly GET
+// /soap/Info?wsdl and POST /soap/Info? GetDeviceStatus with kProbeNs (new certificate accepted, nothing stored),
+// and reports the TLS session, both answers as received (bodies capped at 200 kB) and what they say about the
+// namespace. The report never holds the password or the Authorization header.
+// Temporary: removed in 0.5.2 with its two users (cli/mollyprobe.*, gui/mollytest.*).
+struct ProbeResult {
+    QString report;
+    bool answeredBoth = false;  // the device sent an HTTP answer to both requests
+};
+ProbeResult runProbe(const QString& host, int port, const QString& user, const QString& password, StopFlags stop = {});
+// The same over a given transport (TLS details only from an HttpsTransport); where: "host:port" for the report.
+ProbeResult runProbe(Transport& t, const QString& where, const QString& user, const QString& password,
+                     StopFlags stop = {});
+// The report text from the parts (also for tests); error*: why a request got no answer ("" = it got one).
+QString probeReport(const QString& where, const TlsInfo& tls, const HttpAnswer& wsdl, const QString& wsdlError,
+                    const HttpAnswer& status, const QString& statusError);
 
 // ---- client
 class Client {
