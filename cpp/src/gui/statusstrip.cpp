@@ -59,6 +59,7 @@ void Tile::paintEvent(QPaintEvent*) {
 }
 
 QString Tile::title() const { return m_head->text(); }
+void Tile::setTitle(const QString& t) { m_head->setText(t); }
 QString Tile::mainText() const { return m_main->text(); }
 QString Tile::subText() const { return m_sub->text(); }
 
@@ -90,6 +91,7 @@ StatusStrip::StatusStrip(QWidget* parent) : QWidget(parent) {
 
 void StatusStrip::update(const StatusView& st) {
     m_status = st;
+    m_comp->setTitle(st.molly ? QStringLiteral("TIP") : QStringLiteral("COMPARTMENT"));
     const QString& c = st.connection;
     QString name;
     if (!st.model.isEmpty() || !st.serial.isEmpty())
@@ -104,7 +106,8 @@ void StatusStrip::update(const StatusView& st) {
         m_conn->set(Tone::Yellow, QStringLiteral("◐ INITIALISING…"),
                     QStringLiteral("switching on spectrometers and cooling"));
     else if (c == QLatin1String("lost"))
-        m_conn->set(Tone::Red, QStringLiteral("✖ CONNECTION LOST"), QStringLiteral("check the USB cable"), true);
+        m_conn->set(Tone::Red, QStringLiteral("✖ CONNECTION LOST"),
+                    st.molly ? QStringLiteral("check the network cable") : QStringLiteral("check the USB cable"), true);
     else if (c == QLatin1String("not found"))
         m_conn->set(Tone::Grey, QStringLiteral("○ NOT FOUND"), QStringLiteral("no instrument"));
     else
@@ -112,6 +115,15 @@ void StatusStrip::update(const StatusView& st) {
     if (c != QLatin1String("connected")) {
         for (Tile* t : {m_laser, m_comp, m_chan})
             t->set(Tone::Grey, QStringLiteral("—"));
+        return;
+    }
+    if (st.molly) {                       // both lasers, switched by the instrument while it measures
+        if (st.laserOn)
+            m_laser->set(Tone::Red, QStringLiteral("✹ LASER ON"), QStringLiteral("785 + 852 nm emitting"), true);
+        else
+            m_laser->set(Tone::Grey, QStringLiteral("○ OFF"));
+        m_comp->set(st.tip.isEmpty() ? Tone::Grey : Tone::Green, st.tip.isEmpty() ? QStringLiteral("—") : st.tip);
+        m_chan->set(Tone::Green, QStringLiteral("785 + 852 nm"));
         return;
     }
     const QString ch = st.channel ? QString::number(st.channel) : QStringLiteral("—");

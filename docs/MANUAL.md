@@ -276,3 +276,61 @@ the spectrum (2D/G in carbons, or ratios of bands at 500 and 3000 cm⁻¹) depen
 Tick **intensity correction** in Measure (Processing) or on the Data page to apply it. Raw data are never
 changed; saved spectra carry the instrument's serial number, so the Data page corrects each file with its own
 instrument's response. Outside the valid range the factor at the nearest end is used.
+
+## Molly
+
+Molly is a handheld Raman spectrometer with two lasers (785 and 852 nm) that is driven over the network. It
+removes fluorescence and background itself and returns a finished spectrum from 300 to 3200 cm⁻¹. LibreRaman's
+Molly support has not been tested on the instrument yet.
+
+**Choosing it.** **Instrument → Molly** (and back with **Instrument → Cora 5000**); the choice is kept. LibreRaman
+needs Molly's connection file (login and address), which the instrument's owner provides: **Instrument → Molly
+connection file…** stores a copy that only your user account can read. On the first connection LibreRaman
+remembers Molly's certificate and from then on refuses any other; **Instrument → Forget Molly's certificate** is
+for a repaired or replaced instrument. **Instrument → Use simulator** gives a simulated Molly.
+
+**Measuring.** *Settings*: **automatic** lets the instrument choose the integration time and the number of scans;
+**fixed** uses *Integration* and *Scans*. One spectrum takes about 2 s + 11 × the total integration time (the
+instrument measures three shifted excitations per laser). There is no laser choice, background, pre-bleach,
+Focus or *as fast as possible* for Molly. The status bar shows both lasers under CHANNEL, *LASER ON* while
+Molly measures, and under TIP the tip it detected in the last measurement. Molly calibrates itself with every
+measurement, so the Calibration area only shows its qualification state (OQ/PQ).
+
+### Network set-up (Molly)
+
+Molly's dock has an Ethernet port. Molly has the address **10.10.0.1** there and gives out no addresses, so the
+computer's Ethernet port needs a fixed address: **10.10.0.2**, mask **255.255.255.0**, no gateway and no DNS.
+Connect the cable from the dock to the computer, then:
+
+**Windows 10 and 11**
+
+1. Settings → Network & internet → Ethernet (Windows 10: Settings → Network & Internet → Ethernet → the
+   adapter's name).
+2. Under *IP assignment* choose **Edit** (Windows 10: *IP settings → Edit*), then **Manual**.
+3. Switch **IPv4** on. IP address `10.10.0.2`, Subnet mask `255.255.255.0` (Windows 11 may ask for the prefix
+   length: `24`), leave Gateway and DNS empty.
+4. **Save**.
+
+**macOS**
+
+1. System Settings → Network → the Ethernet port (for a USB adapter: its name) → **Details…**
+   (macOS 12 and older: System Preferences → Network → Ethernet).
+2. TCP/IP: Configure IPv4 **Manually**; IP address `10.10.0.2`, Subnet mask `255.255.255.0`, Router empty.
+3. **OK**, then **Apply** if asked.
+
+**Linux**
+
+- Desktop (GNOME): Settings → Network → the wired connection's ⚙ → IPv4 → **Manual**; Address `10.10.0.2`,
+  Netmask `255.255.255.0`, Gateway empty; **Apply**, then switch the connection off and on.
+- Terminal (NetworkManager; replace `eth0` with the port's name from `nmcli device`):
+
+  ```
+  sudo nmcli connection add type ethernet ifname eth0 con-name molly ipv4.method manual ipv4.addresses 10.10.0.2/24 ipv6.method disabled
+  sudo nmcli connection up molly
+  ```
+
+Check with `ping 10.10.0.1` (Molly switched on and in its dock), then **Instrument → Reconnect**.
+
+**Wi-Fi.** Molly can also join a Wi-Fi network. Then no fixed address is needed on the computer; enter the address
+set on Molly under **Instrument → Molly address…** (for the dock again: `10.10.0.1`).
+

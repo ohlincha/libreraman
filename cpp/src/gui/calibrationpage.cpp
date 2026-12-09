@@ -1,6 +1,7 @@
 #include "calibrationpage.h"
 
 #include "controller.h"
+#include "core/molly.h"
 #include "intensitypanel.h"
 #include "mainwindow.h"
 #include "plotwidget.h"
@@ -177,7 +178,7 @@ CalibrationPage::CalibrationPage(const PageContext& ctx, QWidget* parent) : Page
     auto* v = new QVBoxLayout(this);
     v->setContentsMargins(8, 4, 8, 8);
     v->setSpacing(6);
-    v->addWidget(buildHeader());
+    v->addWidget(m_header = buildHeader());
     m_tabs = new QTabWidget;
     m_tabs->setDocumentMode(true);
     m_tabs->addTab(buildWizard(), QStringLiteral("Calibrate"));
@@ -210,6 +211,13 @@ CalibrationPage::CalibrationPage(const PageContext& ctx, QWidget* parent) : Page
             m_intensity->refresh();
     });
     v->addWidget(m_tabs, 1);
+    m_mollyNote = new QLabel;
+    m_mollyNote->setObjectName(QStringLiteral("mollyCalibration"));
+    m_mollyNote->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+    m_mollyNote->setWordWrap(true);
+    m_mollyNote->setContentsMargins(8, 12, 8, 8);
+    m_mollyNote->setVisible(false);
+    v->addWidget(m_mollyNote, 1);
     setSelectedStandards({QStringLiteral("carbon tetrachloride"), QStringLiteral("chloroform")});
     updateHeader();
     refreshHistory();
@@ -732,13 +740,38 @@ void CalibrationPage::setController(Controller* c) {
         updateEnabled();
     });
     connect(c, &Controller::connected, this, &CalibrationPage::onConnected);
+    connect(c, &Controller::kindChanged, this, &CalibrationPage::updateMolly);
     connect(c, &Controller::status, this, [this](const StatusView&) { updateEnabled(); });
     m_busy = c->isBusy();
     updateHeader();
     updateEnabled();
+    updateMolly();
+}
+
+void CalibrationPage::updateMolly() {
+    Controller* c = controller();
+    const bool molly = c && c->kind() == Controller::Kind::Molly;
+    if (m_mollyNote == nullptr)
+        return;
+    m_header->setVisible(!molly);
+    m_tabs->setVisible(!molly);
+    m_mollyNote->setVisible(molly);
+    if (!molly)
+        return;
+    QString text = QStringLiteral("Molly calibrates itself with every measurement.");
+    if (const auto* m = dynamic_cast<const lr::MollyInstrument*>(c->instrument());
+        m && c->connection() == Controller::Connection::Connected) {
+        const lr::molly::Ovp q = m->deviceStatus().ovp;
+        auto state = [](int st, const QString& date) {
+            return st == 2 ? QStringLiteral("passed %1").arg(date.left(10)) : QStringLiteral("not passed");
+        };
+        text += QStringLiteral("<br><br>Qualification: OQ %1, PQ %2.").arg(state(q.oqStatus, q.oqDate), state(q.pqStatus, q.pqDate));
+    }
+    m_mollyNote->setText(text);
 }
 
 void CalibrationPage::activated() {
+    updateMolly();
     updateHeader();
     if (!m_fit)
         updateDetectorPlot();
@@ -866,6 +899,9 @@ void CalibrationPage::updateHeader() {
 QString CalibrationPage::samplesKey() const { return serial() + QLatin1Char('/') + QString::number(channel()); }
 
 void CalibrationPage::onConnected() {
+    updateMolly();
+    if (controller() && controller()->connectedToMolly())
+        return;
     if (!m_samples.empty() && m_samplesFor != samplesKey()) {   // samples of the instrument used before
         m_samples.clear();
         invalidateFit();

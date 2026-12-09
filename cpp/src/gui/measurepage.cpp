@@ -251,7 +251,7 @@ MeasurePage::MeasurePage(Controller* ctl, QWidget* parent) : Page(parent), m_ctl
     m_fillPct->setMinimumWidth(QFontMetrics(m_fillPct->font()).horizontalAdvance(QStringLiteral("100 %  ")));
     m_fillPct->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     m_fillPct->setToolTip(QStringLiteral("Highest raw signal in % of the detector maximum (65535 counts)"));
-    auto* fillRow = new QHBoxLayout;
+    auto* fillRow = m_fillRow = new QHBoxLayout;
     fillRow->addWidget(m_fill, 1);
     fillRow->addWidget(m_fillPct);
     m_lblDark = new QLabel(QStringLiteral("—"));
@@ -325,6 +325,23 @@ MeasurePage::MeasurePage(Controller* ctl, QWidget* parent) : Page(parent), m_ctl
     m_sinceRedraw.start();
     updateMinInterval();
     redrawTrend();
+    if (m_ctl) {
+        connect(m_ctl, &Controller::kindChanged, this, [this] { setMolly(m_ctl->kind() == Controller::Kind::Molly); });
+        if (m_ctl->kind() == Controller::Kind::Molly)
+            setMolly(true);
+    }
+}
+
+void MeasurePage::setMolly(bool on) {
+    m_molly = on;
+    m_mollyAuto->setVisible(on);
+    for (QWidget* w : std::initializer_list<QWidget*>{m_lblPrebleach, m_prebleach, m_lblBackground, m_background,
+                                                      m_lblLaser, m_channel, m_focusBtn, m_fastest})
+        w->setVisible(!on);
+    m_lblExposure->setText(on ? QStringLiteral("Integration") : QStringLiteral("Exposure"));
+    m_detForm->setRowVisible(m_fillRow, !on);           // Molly returns finished spectra: no raw counts
+    m_detForm->setRowVisible(m_lblDark, !on);
+    updateMinInterval();
 }
 
 QWidget* MeasurePage::buildSettingsPanel() {
@@ -372,7 +389,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
     stopRow->addWidget(m_btnStop, 2);
     stopRow->addWidget(m_btnPause, 1);
     ov->addLayout(stopRow);
-    auto* focusBtn = new QPushButton(QStringLiteral("◎  Focus…"));
+    auto* focusBtn = m_focusBtn = new QPushButton(QStringLiteral("◎  Focus…"));
     focusBtn->setObjectName(QStringLiteral("focus"));
     focusBtn->setToolTip(QStringLiteral("Live spectra with the laser on, to set the sample distance"));
     connect(focusBtn, &QPushButton::clicked, this, &MeasurePage::openFocus);
@@ -448,18 +465,26 @@ QWidget* MeasurePage::buildSettingsPanel() {
     m_background->setToolTip(QStringLiteral("Laser-off background subtracted: with each spectrum, once per series, or none"));
     m_channel = new QComboBox;
     m_channel->addItems({QStringLiteral("532 nm"), QStringLiteral("1064 nm")});
-    g->addWidget(new QLabel(QStringLiteral("Exposure")), 0, 0);
+    g->addWidget(m_lblExposure = new QLabel(QStringLiteral("Exposure")), 0, 0);
     g->addWidget(m_exposure, 0, 1);
     g->addWidget(new QLabel(QStringLiteral("Scans")), 0, 2);
     g->addWidget(m_averages, 0, 3);
     g->addWidget(new QLabel(QStringLiteral("Acquisition")), 1, 0);
     g->addWidget(m_acq, 1, 1);
-    g->addWidget(new QLabel(QStringLiteral("Pre-bleach")), 1, 2);
+    g->addWidget(m_lblPrebleach = new QLabel(QStringLiteral("Pre-bleach")), 1, 2);
     g->addWidget(m_prebleach, 1, 3);
-    g->addWidget(new QLabel(QStringLiteral("Background")), 2, 0);
+    g->addWidget(m_lblBackground = new QLabel(QStringLiteral("Background")), 2, 0);
     g->addWidget(m_background, 2, 1, 1, 3);
-    g->addWidget(new QLabel(QStringLiteral("Laser")), 3, 0);
+    g->addWidget(m_lblLaser = new QLabel(QStringLiteral("Laser")), 3, 0);
     g->addWidget(m_channel, 3, 1, 1, 3);
+    // Molly (in place of Pre-bleach): the device chooses integration time and scans unless unticked
+    m_mollyAuto = new QCheckBox(QStringLiteral("automatic"));
+    m_mollyAuto->setObjectName(QStringLiteral("mollyAutomatic"));
+    m_mollyAuto->setChecked(true);
+    m_mollyAuto->setToolTip(QStringLiteral("The instrument chooses integration time and scans"));
+    g->addWidget(m_mollyAuto, 1, 2, 1, 2);
+    m_mollyAuto->setVisible(false);
+    connect(m_mollyAuto, &QCheckBox::toggled, this, &MeasurePage::updateMinInterval);
     g->setColumnStretch(1, 1);
     g->setColumnStretch(3, 1);
     v->addWidget(s);
@@ -725,7 +750,11 @@ void MeasurePage::browse() {
         setFolder(d);
 }
 
-int MeasurePage::channel() const { return m_channel->currentIndex() == 1 ? 1064 : 532; }
+int MeasurePage::channel() const {
+    if (m_molly)
+        return 0;                                      // both lasers: no channel to choose
+    return m_channel->currentIndex() == 1 ? 1064 : 532;
+}
 
 MeasureSettings MeasurePage::measureSettings() const {
     MeasureSettings s;
@@ -738,6 +767,13 @@ MeasureSettings MeasurePage::measureSettings() const {
     s.background = m_background->currentIndex() == 2 ? QStringLiteral("none") : QStringLiteral("each");
     s.prebleach_s = m_prebleach->value();
     s.channel = channel();
+    if (m_molly) {
+        const bool automatic = m_mollyAuto->isChecked();
+        s.exposure_s = automatic ? 0.0 : m_exposure->value();   // 0: the instrument chooses
+        s.averages = automatic ? 0 : m_averages->value();
+        s.background = QStringLiteral("each");                   // removed by the instrument
+        s.prebleach_s = 0;
+    }
     return s;
 }
 
@@ -765,14 +801,14 @@ lr::SeriesSettings MeasurePage::seriesSettings() const {
     s.exposure_s = m.exposure_s;
     s.averages = m.averages;
     static const char* const bg[] = {"each", "once", "none"};
-    s.background = QString::fromLatin1(bg[std::clamp(m_background->currentIndex(), 0, 2)]);
+    s.background = m_molly ? QStringLiteral("each") : QString::fromLatin1(bg[std::clamp(m_background->currentIndex(), 0, 2)]);
     s.prebleach_s = m.prebleach_s;
     s.interval_s = m_interval->value() * unitSeconds(m_intervalUnit->currentText());
     s.stopByCount = m_stopBy->currentIndex() == 0;
     s.count = m_count->value();
     s.duration_s = m_duration->value() * 3600;
     s.start_delay_s = startDelay();
-    s.laserStaysOn = m_fastest->isChecked();
+    s.laserStaysOn = m_fastest->isChecked() && !m_molly;
     return s;
 }
 
@@ -790,6 +826,10 @@ lr::processing::Settings MeasurePage::processingSettings() const {
 }
 
 double MeasurePage::minInterval() const {
+    if (m_molly) {                                     // about 2 s + 11 × the integration time (six excitations)
+        const double t = m_mollyAuto->isChecked() ? 0.75 : m_exposure->value() * m_averages->value();
+        return 2.0 + 11.0 * t + 0.5;
+    }
     const bool fast = m_fastest->isChecked();
     const bool bg = m_background->currentIndex() == 0 && !fast;
     const double settle = m_ctl ? m_ctl->laserSettleS() : 3.6;
@@ -800,7 +840,7 @@ double MeasurePage::minInterval() const {
 
 void MeasurePage::updateMinInterval() {
     const double mi = minInterval();
-    const bool fast = m_fastest->isChecked();
+    const bool fast = m_fastest->isChecked() && !m_molly;
     const QString muted = QStringLiteral("color: %1; font-size: 9pt;").arg(theme::mutedText().name());
     updateEnabled();
     if (fast) {
@@ -820,7 +860,11 @@ void MeasurePage::updateMinInterval() {
 
 void MeasurePage::updateEnabled() {
     const bool on = m_seriesOn->isChecked();
-    const bool fast = m_fastest->isChecked();
+    const bool fast = m_fastest->isChecked() && !m_molly;
+    if (m_mollyAuto) {                                 // Molly automatic: the instrument chooses
+        const bool fixed = !m_molly || !m_mollyAuto->isChecked();
+        for (QWidget* w : std::initializer_list<QWidget*>{m_exposure, m_averages, m_acq}) w->setEnabled(fixed);
+    }
     m_fastest->setEnabled(on);
     m_interval->setEnabled(on && !fast);
     m_intervalUnit->setEnabled(on && !fast);
@@ -883,7 +927,7 @@ void MeasurePage::startSeries() {
     m_bandAuto = true;                                 // new series: pick the tallest band again
     lr::SeriesSettings s = seriesSettings();
     const double mi = minInterval();
-    if (!m_fastest->isChecked() && s.interval_s < mi) {
+    if (!s.laserStaysOn && s.interval_s < mi) {
         if (dialogsEnabled()) {
             const auto r = QMessageBox::question(
                 this, QStringLiteral("Interval too short"),
@@ -957,7 +1001,12 @@ void MeasurePage::addSpectrum(const lr::Spectrum& sp) {
     }
     m_lblDark->setText(bgAny ? QStringLiteral("%1 counts").arg(bgMean / double(sp.background.size()), 0, 'f', 0)
                              : QStringLiteral("—"));
-    if (rawMax >= 65000)
+    if (sp.metaValue(QStringLiteral("tip")).size() || sp.metaValue(QStringLiteral("ccd_overload")).size())   // Molly
+        m_lblSat->setText(sp.metaValue(QStringLiteral("ccd_overload")) == QLatin1String("yes")
+                              ? QStringLiteral("<b style='color:%1'>OVERLOADED: shorten the integration time</b>")
+                                    .arg(theme::warningText().name())
+                              : QStringLiteral("none"));
+    else if (rawMax >= 65000)
         m_lblSat->setText(QStringLiteral("<b style='color:%1'>SATURATED: shorten the exposure</b>")
                               .arg(theme::warningText().name()));
     else
@@ -983,7 +1032,14 @@ void MeasurePage::addSpectrum(const lr::Spectrum& sp) {
         m_detForm->setRowVisible(m_lblDamage, dmg);
     }
     m_lblTime->setText(sp.t.toString(QStringLiteral("HH:mm:ss")));
-    m_lblSet->setText(QStringLiteral("%1 × %2 s · %3 nm").arg(sp.averages).arg(lr::py::g(sp.exposure_s)).arg(sp.channel));
+    if (sp.metaValue(QStringLiteral("laser_nm")).startsWith(QLatin1String("785 + 852")))   // Molly
+        m_lblSet->setText(QStringLiteral("%1 × %2 s · 785 + 852 nm%3")
+                              .arg(sp.averages)
+                              .arg(lr::py::g(sp.exposure_s))
+                              .arg(sp.metaValue(QStringLiteral("settings")) == QLatin1String("automatic")
+                                       ? QStringLiteral(" · automatic") : QString()));
+    else
+        m_lblSet->setText(QStringLiteral("%1 × %2 s · %3 nm").arg(sp.averages).arg(lr::py::g(sp.exposure_s)).arg(sp.channel));
     scheduleRedraw();
 }
 

@@ -17,6 +17,8 @@ SPC), Library (SQLite, matching), Analysis (PCA, EFA, MCR-ALS, peak trends with 
 from Gaussian/ORCA/xtb/...), Calibration (standards wizard), a local API and an MCP server. Verified on the
 real instrument at 532 nm (Windows 11, macOS 12 and Linux); 1064 nm is untested (faulty channel on the development
 unit). See [PROTOCOL.md](PROTOCOL.md).
+Molly, a handheld 785 + 852 nm Raman spectrometer driven over the network, is supported on the `molly-driver`
+branch (with a simulator); untested on the instrument so far.
 
 ![LibreRaman measuring a time series (simulator)](docs/screenshot-measure.png)
 
