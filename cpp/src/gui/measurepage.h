@@ -227,6 +227,7 @@ private:
     QLineEdit* m_sample;
     ElidedLabel* m_folderLabel;
     QDoubleSpinBox *m_exposure, *m_acq, *m_prebleach, *m_interval, *m_duration;
+    QLabel* m_lblAcq = nullptr;
     QSpinBox *m_averages, *m_count;
     QComboBox *m_background, *m_channel, *m_intervalUnit, *m_stopBy, *m_start;
     bool m_molly = false;

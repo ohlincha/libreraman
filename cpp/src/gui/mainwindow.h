@@ -108,6 +108,7 @@ private:
     void buildMenus();
     QWidget* buildSimulatorBar();
     void updateForKind();                             // menus, simulator bar, title of the instrument choice
+    QString mollyFileRefusal() const;                 // why the connection file can't change now ("": it can)
     void reconnectMolly();                            // after a change of the connection file (real Molly)
     void mollyMessage(const QString& text, bool warning = false);
     void updateTitle(bool laserOn);

@@ -9,14 +9,14 @@ returns a finished spectrum. Driver: `cpp/src/core/molly.h`. Untested on the ins
 - Ethernet through the dock: device `10.10.0.1`, computer fixed `10.10.0.2`, mask `255.255.255.0`. The device
   hands out no addresses. Wi-Fi is also offered by the device (address: the one set on the device).
 - HTTPS on port 8443, TLS 1.0 only (RSA key exchange, AES-256-CBC, SHA-1). LibreRaman uses Qt's OpenSSL backend
-  for it (cipher string `ALL:!aNULL:!eNULL:@SECLEVEL=0`) and refuses a peer without a certificate. The certificate is signed by the
+  for it (cipher string `HIGH:!aNULL:!eNULL:!PSK:!SRP:@SECLEVEL=0`: strong authenticated suites only, AES256-SHA among them) and refuses a peer without a certificate. The certificate is signed by the
   maker's own root; LibreRaman instead remembers the device's certificate on the first connection.
 - SOAP 1.1 over HTTP/1.1, one connection per call (`Connection: close`), HTTP Basic login.
 - `POST /soap/<Service>?` with `Content-Type: text/xml` and an empty `SOAPAction`.
 - Large answers use chunked transfer coding.
 - The XML namespace of the services and the login belong to the maker and are not published here: they are read
-  from the owner's connection file (`molly.conf`: `[molly] namespace, user, password, host, port,
-  certificate_sha256`).
+  from the owner's connection file (`molly.conf`: a `[molly]` section of `key=value` lines: namespace, user,
+  password, host, port, certificate_sha256; values as written, no quoting; `;` and `#` start comments).
 
 ## Calls used
 

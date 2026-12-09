@@ -131,6 +131,11 @@ MainWindow::MainWindow(Controller* ctl, QWidget* parent) : QMainWindow(parent), 
     connect(ctl, &Controller::kindChanged, this, &MainWindow::updateForKind);
 
     connect(ctl, &Controller::status, this, &MainWindow::onStatus);
+    if (ctl->kind() == Controller::Kind::Molly) {      // Molly's tiles from the start (before the first poll)
+        StatusView v;
+        v.molly = true;
+        m_strip->update(v);
+    }
     connect(ctl, &Controller::log, this, &MainWindow::addLog);
     connect(ctl, &Controller::error, this, &MainWindow::onError);
     connect(ctl, &Controller::spectrum, this, &MainWindow::onSpectrum);
@@ -372,8 +377,10 @@ void MainWindow::buildMenus() {
                 cert = QString::fromLatin1(c.certSha256);
             } catch (const std::exception&) {
             }
-            m_mollyAddress->setEnabled(have);
-            m_mollyForget->setEnabled(have && !cert.isEmpty());
+            const bool locked = !mollyFileRefusal().isEmpty();   // not while measuring or connecting
+            m_mollyOnly[0]->setEnabled(!locked);
+            m_mollyAddress->setEnabled(have && !locked);
+            m_mollyForget->setEnabled(have && !cert.isEmpty() && !locked);
         });
     }
     m->addSeparator();
@@ -513,12 +520,24 @@ void MainWindow::mollyMessage(const QString& text, bool warning) {
         QMessageBox::warning(this, QStringLiteral("Molly"), text);
 }
 
+QString MainWindow::mollyFileRefusal() const {
+    if (m_ctl->isBusy())
+        return QStringLiteral("Busy: stop the current measurement first.");
+    if (const RepeatDialog* r = m_measure->repeatDialog(); r && r->running())
+        return QStringLiteral("Finish the repeated measurements first.");
+    return {};
+}
+
 void MainWindow::reconnectMolly() {
     if (m_ctl->kind() == Controller::Kind::Molly && !m_ctl->simulated() && !m_ctl->isBusy())
         connectInstrument(false);
 }
 
 bool MainWindow::importMollyConnection(const QString& path) {
+    if (const QString why = mollyFileRefusal(); !why.isEmpty()) {
+        mollyMessage(QStringLiteral("Molly connection file not used: ") + why, true);
+        return false;
+    }
     try {   // owner-only (holds the login); a file without a certificate keeps the remembered one
         lr::molly::importConnectionFile(path, lr::molly::defaultConnectionPath());
     } catch (const std::exception& e) {
@@ -535,8 +554,12 @@ bool MainWindow::importMollyConnection(const QString& path) {
 
 bool MainWindow::setMollyAddress(const QString& host) {
     const QString h = host.trimmed();
-    if (h.isEmpty() || h.contains(QLatin1Char(' '))) {
-        mollyMessage(QStringLiteral("Molly address not changed: \"%1\" is not an address").arg(h), true);
+    if (const QString why = mollyFileRefusal(); !why.isEmpty()) {
+        mollyMessage(QStringLiteral("Molly address not changed: ") + why, true);
+        return false;
+    }
+    if (!lr::molly::isValidHost(h)) {
+        mollyMessage(QStringLiteral("Molly address not changed: \"%1\" is not an address (e.g. 10.10.0.1)").arg(h), true);
         return false;
     }
     const QString path = lr::molly::defaultConnectionPath();
@@ -554,6 +577,10 @@ bool MainWindow::setMollyAddress(const QString& host) {
 }
 
 void MainWindow::forgetMollyCertificate() {
+    if (const QString why = mollyFileRefusal(); !why.isEmpty()) {
+        mollyMessage(why, true);
+        return;
+    }
     const QString path = lr::molly::defaultConnectionPath();
     try {
         lr::molly::updateConnectionFile(path, [](lr::molly::Connection& c) { c.certSha256.clear(); });

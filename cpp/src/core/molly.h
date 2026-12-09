@@ -13,6 +13,7 @@
 // MeasureSample, CancelMeasurement (the ones the maker's own program was seen to send). Nothing that writes to
 // the device (validation records, users, libraries).
 #include <QByteArray>
+#include <QElapsedTimer>
 #include <QSsl>
 #include <QString>
 #include <QStringList>
@@ -42,10 +43,14 @@ struct NoAnswer : NetworkError {
 // Fixed settings Molly accepts here (the measurement takes about 2 s + 11 x integration x scans)
 constexpr double kMaxIntegrationS = 60.0;
 constexpr int kMaxScans = 1000;
+// OpenSSL cipher list for Molly's connection: strong authenticated suites (AES256-SHA among them for TLS 1.0)
+constexpr const char* kCipherString = "HIGH:!aNULL:!eNULL:!PSK:!SRP:@SECLEVEL=0";
 // Time limit for one MeasureSample answer (ms): the documented duration with a margin; 0/0 = automatic.
 int measureTimeoutMs(int integrationMs, int scans);
 
-// ---- connection file (INI): [molly] namespace, user, password, host, port, certificate_sha256
+// ---- connection file: a [molly] section of key=value lines (namespace, user, password, host, port,
+// certificate_sha256). Values are taken as written (no quoting or escapes; surrounding blanks are dropped);
+// lines starting with ; or # are comments.
 struct Connection {
     QString host = QStringLiteral("10.10.0.1");
     int port = 8443;
@@ -55,11 +60,18 @@ struct Connection {
     QString path;                 // file it was read from (empty: not from a file)
     bool complete() const { return !ns.isEmpty() && !user.isEmpty(); }
 };
+// An IPv4 address or a host name (letters, digits, hyphens, dots); nothing else (no scheme, port or path).
+bool isValidHost(const QString& host);
+// The text of a connection file; throws Error for a value that cannot be written (a line break) or a bad host/port.
+QByteArray connectionText(const Connection& c);
+// Parses that text (path: for messages and Connection::path); throws Error (no namespace/user, bad host or port).
+Connection parseConnectionText(const QByteArray& text, const QString& path = {});
 QString defaultConnectionPath();  // calib::configDir()/molly.conf
 Connection readConnectionFile(const QString& path);               // throws Error (missing file, no namespace/user)
 // Writes the file private to the owner from the start (a new file created owner-only, then moved into place);
-// throws Error if it cannot be written or made private. Windows: owner-only through the file's ACL as Qt sets it.
-// All writers below are serialised with each other (one lock for the process).
+// throws Error if it cannot be written or made private. Windows: Qt's owner permissions only set the read-only
+// attribute, so privacy there rests on the per-user settings folder. Readers and writers below are serialised
+// with each other (one lock for the process).
 void writeConnectionFile(const Connection& c, const QString& path);
 // Instrument > Molly connection file: reads src and stores it at dst. A file without a certificate keeps the one
 // already stored at dst (a new device only via forgetting the certificate); one with a certificate replaces it.
@@ -114,15 +126,24 @@ QStringList parseValues(const QByteArray& soap);        // <value> items (GetVal
 void throwIfFault(const QByteArray& soap);
 QByteArray dechunk(const QByteArray& body);             // HTTP chunked transfer coding; throws Error if damaged
 
+// Stop flags watched while waiting for the device: stopped when either is set.
+struct StopFlags {
+    StopFlags(const std::atomic<bool>* a = nullptr, const std::atomic<bool>* b = nullptr) : a_(a), b_(b) {}
+    bool operator()() const { return (a_ && a_->load()) || (b_ && b_->load()); }
+
+private:
+    const std::atomic<bool>* a_;
+    const std::atomic<bool>* b_;
+};
+
 // ---- transport: one call = one connection
 class Transport {
 public:
     virtual ~Transport() = default;
     // POST soap to /soap/<service>?; returns the response body (SOAP XML). Throws NetworkError (not reachable),
-    // NoAnswer (sent, but no complete answer), HardwareError (HTTP status, certificate), Stopped when *stop
+    // NoAnswer (sent, but no complete answer), HardwareError (HTTP status, certificate), Stopped when a stop flag
     // becomes true while waiting (also after the last byte arrived).
-    virtual QByteArray call(const QString& service, const QByteArray& soap, int timeoutMs,
-                            const std::atomic<bool>* stop = nullptr) = 0;
+    virtual QByteArray call(const QString& service, const QByteArray& soap, int timeoutMs, StopFlags stop = {}) = 0;
 };
 
 // HTTPS with the device's old TLS allowed for this connection only (OpenSSL backend; authenticated cipher
@@ -132,8 +153,7 @@ public:
 class HttpsTransport : public Transport {
 public:
     HttpsTransport(Connection c, std::function<void(const QByteArray& sha256)> onNewCertificate = {});
-    QByteArray call(const QString& service, const QByteArray& soap, int timeoutMs,
-                    const std::atomic<bool>* stop = nullptr) override;
+    QByteArray call(const QString& service, const QByteArray& soap, int timeoutMs, StopFlags stop = {}) override;
     QByteArray certificate() const;
     QSsl::SslProtocol lastProtocol() const;    // negotiated in the last handshake
 
@@ -148,8 +168,7 @@ private:
 class SimDevice : public Transport {
 public:
     explicit SimDevice(QString ns, double speed = 1.0, std::optional<uint64_t> seed = std::nullopt);
-    QByteArray call(const QString& service, const QByteArray& soap, int timeoutMs,
-                    const std::atomic<bool>* stop = nullptr) override;
+    QByteArray call(const QString& service, const QByteArray& soap, int timeoutMs, StopFlags stop = {}) override;
     static QStringList sampleNames();
     void setSample(const QString& name);    // throws Error for unknown names
     QString sample() const;
@@ -178,14 +197,14 @@ private:
 class Client {
 public:
     Client(QString ns, std::unique_ptr<Transport> t) : ns_(std::move(ns)), t_(std::move(t)) {}
-    DeviceStatus status(const std::atomic<bool>* stop = nullptr);
+    DeviceStatus status(StopFlags stop = {});
     // Long poll: returns when the device's status differs from `known`, or after the device's own wait (~40 s).
-    DeviceStatus statusUpdate(const DeviceStatus& known, const std::atomic<bool>* stop = nullptr);
+    DeviceStatus statusUpdate(const DeviceStatus& known, StopFlags stop = {});
     QStringList validationList();
     // One MeasureSample. Stopped / NoAnswer: the device may still measure; the caller cancels
     // (MollyInstrument::acquire does).
-    Result measure(const MeasureParams& p, const std::atomic<bool>* stop = nullptr);
-    void cancel(const std::atomic<bool>* stop = nullptr);  // CancelMeasurement
+    Result measure(const MeasureParams& p, StopFlags stop = {});
+    void cancel(StopFlags stop = {});  // CancelMeasurement (throws Error unless the device answered it)
     Transport* transport() const { return t_.get(); }
 
 private:
@@ -199,12 +218,14 @@ namespace lr {
 // The Instrument interface for Molly. No laser control, channels or dark frames of its own: a measurement is one
 // MeasureSample (exposure -> integration time, averages -> scans; exposure 0 = automatic); the device switches
 // its lasers. Spectra carry the device's results as metadata; lastResult() gives the per-laser spectra.
-// Stop: the measuring thread sees the stop flag and sends CancelMeasurement (laserOffNow() never blocks). When a
-// measurement's answer is lost, a cancel is sent; if that fails too the lasers' state is unknown (status() reports
-// them on) until a later cancel succeeds (keepalive, close()).
+// Stop: the measuring thread sees the stop flag (AcquireOptions::stop, or laserOffNow()) and sends
+// CancelMeasurement (laserOffNow() never blocks). When a measurement's answer is lost, a cancel is sent; if that
+// fails too the lasers' state is unknown (status() and laserOn() report them on) until a later cancel succeeds
+// (keepalive, also after the connection was lost; close()) or a new measurement is answered.
 // Connection health: keepalive() (the GUI's poll) starts a GetDeviceStatus in its own thread every 30 s while idle;
 // after it or a measurement fails for network reasons, status() throws (the controller then reports the
-// connection lost).
+// connection lost). Measurements and the keepalive's cancels are serialised: a cancel never hits a new measurement.
+// The log function may be called from the keepalive thread (calls are serialised).
 // SimControls: with the simulated device (makeMollySimulator) the sample choice goes to the SimDevice; ARM,
 // compartment and lid accessory do not exist on Molly (no-ops).
 class MollyInstrument : public Instrument, public SimControls {
@@ -225,14 +246,14 @@ public:
     void laserOffNow() override;
     Vec pixelNumbers(int ch) const override;
     void close(bool powerDown = false) override;
-    QString serial() override { return status_.serial; }
+    QString serial() override;
     bool simulated() const override { return simulated_; }
     double laserSettleS() const override { return 0.0; }
 
     molly::DeviceStatus deviceStatus() const;
     molly::Result lastResult() const;
     QString lastTip() const;                   // tip detected in the last measurement ("" before the first)
-    void setTip(const QString& tip) { tip_ = tip; }
+    void setTip(const QString& tip);
     molly::Client& client() { return client_; }
     void setKeepaliveInterval(int ms) { kaIntervalMs_ = ms; }   // (tests; default 30 s)
     bool stateUnknown() const { return unknown_; }
@@ -258,16 +279,22 @@ private:
     molly::DeviceStatus status_;
     molly::Result last_;
     QString tip_ = QStringLiteral("any");
-    void cancelBestEffort(const QString& why);   // CancelMeasurement; unknown_ if it fails
+    // CancelMeasurement; unknown_ if it fails; on success the lasers are off (unless a measurement runs)
+    void cancelBestEffort(const QString& why, molly::StopFlags stop = {});
     void stopKeepalive();
+    Spectrum measureOne(const AcquireOptions& o);   // acquire() without resetting abort_
+    void lost(const QString& why);                  // connection unhealthy
 
     std::atomic<bool> measuring_{false}, unknown_{false}, abort_{false};
     std::atomic<double> simSpeed_{1.0};
+    std::mutex opM_;                            // one measurement or keepalive cancel at a time
     // keepalive (status check in its own thread)
+    std::mutex kaM_;                            // guards ka_ (start, join) and closing_ changes
     std::thread ka_;
     std::atomic<bool> kaRunning_{false}, closing_{false}, healthy_{true};
     std::atomic<int> kaIntervalMs_{30000};
-    std::atomic<qint64> kaLast_{0};             // ms since epoch of the last check started
+    QElapsedTimer kaClock_;                     // monotonic (started in the constructor)
+    std::atomic<qint64> kaLast_{0};             // kaClock_ ms of the last check started
     QString healthError_;                       // (guarded by m_)
 };
 

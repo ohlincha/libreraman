@@ -310,8 +310,11 @@ void RepeatDialog::onBusy(bool busy) {
         return;
     }
     m_waiting = true;
-    m_promptText->setText(QStringLiteral("<b>Measurement %1 of %2 done.</b> Shake or rotate the vial, put it back, "
-                                         "close the lid, press ARM, then Continue.")
+    const bool molly = m_ctl && m_ctl->connectedToMolly();   // (no lid or ARM on Molly)
+    m_promptText->setText((molly ? QStringLiteral("<b>Measurement %1 of %2 done.</b> Shake or rotate the vial, put it "
+                                                  "back, then Continue.")
+                                 : QStringLiteral("<b>Measurement %1 of %2 done.</b> Shake or rotate the vial, put it "
+                                                  "back, close the lid, press ARM, then Continue."))
                               .arg(m_spectra.size())
                               .arg(m_total));
     m_prompt->setVisible(true);

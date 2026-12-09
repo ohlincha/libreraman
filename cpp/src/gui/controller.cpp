@@ -6,6 +6,7 @@
 #include <QSettings>
 #include <QStringList>
 #include <algorithm>
+#include <cmath>
 
 #include "core/calibration.h"
 #include "core/errors.h"
@@ -35,6 +36,10 @@ Controller::Controller(QObject* parent) : QObject(parent) {
 }
 
 void Controller::setKind(Kind k) {
+    if (m_busy && k != m_kind) {                       // (a connection attempt is a job too)
+        emit error(QStringLiteral("Busy: stop the current measurement first."));
+        return;
+    }
     QSettings().setValue(QLatin1String(kKindKey), k == Kind::Molly ? QStringLiteral("molly") : QStringLiteral("cora"));
     if (k == m_kind)
         return;
@@ -187,15 +192,15 @@ void Controller::connectInstrument(bool simulate) {
                 lr::molly::Connection c;
                 try {
                     c = lr::molly::readConnectionFile(path);
-                } catch (const lr::Error&) {
-                    throw lr::Error("The Molly connection file is incomplete: choose it again under Instrument > "
-                                    "Molly connection file…");
+                } catch (const lr::Error& e) {
+                    throw lr::Error(what(e).toStdString() +
+                                    " Choose it again under Instrument > Molly connection file…");
                 }
                 // first connection: remember the device's certificate, only in the file this handshake was made
                 // from (unchanged meanwhile); if it can't be stored the connection fails (throws)
                 *inst = lr::makeMolly(c, logFn, [this, path, c](const QByteArray& sha) {
                     lr::molly::rememberCertificate(path, c, sha);
-                    emit log(QStringLiteral("Molly's certificate remembered"));
+                    emit log(QStringLiteral("Molly's certificate remembered (SHA-256 %1)").arg(QString::fromLatin1(sha)));
                 });
             } else {
                 *inst = simulate ? lr::makeSimulator(lr::defaultCalibration(), logFn, speed)
@@ -272,7 +277,16 @@ void Controller::poll() {
     StatusView st;
     st.connection = connectionName(m_conn);
     st.simulated = m_simulated;
-    st.molly = m_kind == Kind::Molly;
+    st.molly = m_inst ? connectedToMolly() : m_kind == Kind::Molly;   // the instrument in use, if any
+    if (m_inst && m_conn == Connection::Lost && connectedToMolly()) {
+        // Molly's lasers may still be on after a lost answer whose cancel failed: keep showing that, and keep
+        // trying to cancel (keepalive) until it succeeds
+        st.laserOn = m_inst->laserOn();
+        if (++m_ka % 4 == 0)
+            m_inst->keepalive();
+        st.model = m_info.model;
+        st.serial = m_info.serial;
+    }
     if (m_inst && m_conn == Connection::Connected) {
         if (const auto* m = dynamic_cast<const lr::MollyInstrument*>(m_inst.get()))
             st.tip = m->lastTip();
@@ -407,8 +421,11 @@ QString Controller::mollyRefusal(const QString& background, double prebleach_s, 
         return QStringLiteral("Molly has no pre-bleach.");
     if (laserStaysOn)
         return QStringLiteral("Molly switches its lasers itself: \"laser stays on\" is not available.");
-    if (exposure_s > lr::molly::kMaxIntegrationS || (exposure_s > 0 && averages > lr::molly::kMaxScans))
-        return QStringLiteral("Molly: at most %1 s integration and %2 scans.")
+    const bool automatic = exposure_s == 0 && averages == 0;
+    const bool fixed = std::isfinite(exposure_s) && exposure_s >= 0.001 && exposure_s <= lr::molly::kMaxIntegrationS &&
+                       averages >= 1 && averages <= lr::molly::kMaxScans;
+    if (!automatic && !fixed)
+        return QStringLiteral("Molly: integration 0.001-%1 s and 1-%2 scans, or 0 and 0 (automatic).")
             .arg(lr::molly::kMaxIntegrationS)
             .arg(lr::molly::kMaxScans);
     return {};

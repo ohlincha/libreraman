@@ -229,6 +229,7 @@ private:
     QTabWidget* m_tabs;
     QWidget* m_header = nullptr;
     QLabel* m_mollyNote = nullptr;
+    QString m_lastConnection;                         // (updateMolly() when it changes)
     // wizard
     QListWidget* m_stdList;
     QLabel* m_stdInfo;
