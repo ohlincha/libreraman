@@ -20,8 +20,12 @@ $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\W
 Remove-Item env:QT_PLUGIN_PATH, env:QML2_IMPORT_PATH -ErrorAction SilentlyContinue
 $env:QT_QPA_PLATFORM = "offscreen"
 $env:LIBRERAMAN_REQUIRE_TLS_TEST = "1"
-& "$dir\$(Split-Path -Leaf $Test)" | Tee-Object -Variable out
+# (a log file, not the pipe: a crash would lose what was still buffered, and with it the failing test's name)
+$log = Join-Path $dir "test_molly.txt"
+& "$dir\$(Split-Path -Leaf $Test)" -o "$log,txt"
 $code = $LASTEXITCODE
+$out = if (Test-Path $log) { Get-Content $log } else { @() }
+$out
 if ($code -ne 0) { throw "test_molly failed in the deployed folder ($code)" }
 if (-not ($out | Select-String -SimpleMatch "PASS   : TestMolly::httpsAgainstOldTls")) { throw "TLS 1.0 test did not pass" }
 if (-not ($out | Select-String -Pattern 'TLS backend "openssl"')) { throw "not the OpenSSL backend" }
