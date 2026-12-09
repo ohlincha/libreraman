@@ -2,7 +2,9 @@
 // simulated device, and the HTTPS transport against a local TLS 1.0-only server (certificate from openssl; the
 // test is skipped without the openssl command unless LIBRERAMAN_REQUIRE_TLS_TEST is set, as CI does for the
 // deployed installers). Namespace and login here are made up.
+#include <QCoreApplication>
 #include <QDir>
+#include <QFileInfo>
 #include <QElapsedTimer>
 #include <QProcess>
 #include <QSslCertificate>
@@ -1082,14 +1084,18 @@ QT_WARNING_POP
         // LibreRamanCLI molly-probe: exactly the two requests; the password never in its output or report
         QProcess p;
         const QString out = d.filePath("probe.txt");
-        p.start(QStringLiteral(CLI_PATH), {"molly-probe", "--host", "127.0.0.1", "--port", QString::number(port),
+        // the command line program beside this test (a deployed folder: its own Qt and OpenSSL), else the build's
+        QString cli = QDir(QCoreApplication::applicationDirPath()).filePath(QFileInfo(QStringLiteral(CLI_PATH)).fileName());
+        if (!QFileInfo::exists(cli)) cli = QStringLiteral(CLI_PATH);
+        p.start(cli, {"molly-probe", "--host", "127.0.0.1", "--port", QString::number(port),
                                            "--user", "Operator", "--password-stdin", "--out", out});
         QVERIFY(p.waitForStarted());
         p.write("s3cret-pw\n");
         p.closeWriteChannel();
         QVERIFY(p.waitForFinished(60000));
         const QByteArray stdoutText = p.readAllStandardOutput(), stderrText = p.readAllStandardError();
-        QVERIFY2(p.exitCode() == 0, stderrText.constData());
+        QVERIFY2(p.exitStatus() == QProcess::NormalExit && p.exitCode() == 0,
+                 qPrintable(QStringLiteral("%1 exit %2: %3").arg(cli).arg(p.exitCode()).arg(QString::fromUtf8(stderrText))));
         QFile f(out);
         QVERIFY(f.open(QIODevice::ReadOnly));
         const QByteArray report = f.readAll();
