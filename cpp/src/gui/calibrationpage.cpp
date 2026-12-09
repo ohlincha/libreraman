@@ -176,8 +176,8 @@ bool enoughBands(const QString& standard, const std::vector<calib::Match>& m, co
 // ============================================================================================ construction
 CalibrationPage::CalibrationPage(const PageContext& ctx, QWidget* parent) : Page(parent), m_ctx(ctx) {
     auto* v = new QVBoxLayout(this);
-    v->setContentsMargins(8, 4, 8, 8);
-    v->setSpacing(6);
+    v->setContentsMargins(8, 4, 8, 6);
+    v->setSpacing(4);
     v->addWidget(m_header = buildHeader());
     m_tabs = new QTabWidget;
     m_tabs->setDocumentMode(true);
@@ -280,15 +280,14 @@ QWidget* CalibrationPage::buildWizard() {
     h->setContentsMargins(0, 6, 0, 0);
     h->setSpacing(14);
 
-    // ---- left: steps
-    auto* scroll = new QScrollArea;
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    auto* inner = new QWidget;
-    scroll->setWidget(inner);
-    auto* v = new QVBoxLayout(inner);
-    v->setContentsMargins(0, 0, 8, 0);
+    // ---- left: steps 1–3, one tab each (the column fits low screens without scrolling)
+    auto* steps = new QTabWidget;
+    steps->setObjectName(QStringLiteral("calSteps"));
+    const auto addStep = [steps](QGroupBox* b) {     // the step's title on its tab
+        steps->addTab(b, b->title());
+        b->setTitle(QString());
+        b->setStyleSheet(QStringLiteral("QGroupBox { border: none; margin-top: 0; }"));
+    };
 
     QGroupBox* b = box(QStringLiteral("1 · Standards"));
     auto* bl = new QVBoxLayout(b);
@@ -304,14 +303,14 @@ QWidget* CalibrationPage::buildWizard() {
         it->setCheckState(Qt::Unchecked);
         m_stdList->addItem(it);
     }
-    m_stdList->setFixedHeight(122);
+    m_stdList->setMinimumHeight(122);            // (grows on tall screens)
     connect(m_stdList, &QListWidget::currentRowChanged, this, &CalibrationPage::updateStandardInfo);
     connect(m_stdList, &QListWidget::itemChanged, this, &CalibrationPage::selectedStandardsChanged);
     bl->addWidget(m_stdList, 1);
     m_stdInfo = muted();
     m_stdInfo->setTextFormat(Qt::RichText);
     bl->addWidget(m_stdInfo);
-    v->addWidget(b);
+    addStep(b);
 
     b = box(QStringLiteral("2 · Spectra"));
     auto* g = new QGridLayout(b);
@@ -361,7 +360,7 @@ QWidget* CalibrationPage::buildWizard() {
     g->addWidget(m_samplesTable, 2, 0, 1, 4);
     m_btnMeasure = new QPushButton(QStringLiteral("▶  MEASURE"));
     m_btnMeasure->setStyleSheet(theme::bigButtonStyle(theme::Action::Measure));
-    m_btnMeasure->setMinimumHeight(38);
+    m_btnMeasure->setMinimumHeight(40);
     m_btnMeasure->setToolTip(QStringLiteral("<p>Measure the standard selected in the table (press ARM on the instrument "
                                             "first).</p>"));
     connect(m_btnMeasure, &QPushButton::clicked, this, [this] {
@@ -394,7 +393,7 @@ QWidget* CalibrationPage::buildWizard() {
     g->addLayout(row, 3, 0, 1, 4);
     g->setColumnStretch(1, 1);
     g->setColumnStretch(3, 1);
-    v->addWidget(b);
+    addStep(b);
 
     b = box(QStringLiteral("3 · Fit and accept"));
     g = new QGridLayout(b);
@@ -445,8 +444,7 @@ QWidget* CalibrationPage::buildWizard() {
     g->addWidget(offsetHelp, 3, 0, 1, 4);
     g->addWidget(m_btnFit, 4, 0, 1, 4);
     g->setColumnStretch(1, 1);
-    v->addWidget(b);
-    v->addStretch();
+    addStep(b);
 
     // ---- left, below the steps (always visible): result, acceptance checklist, Accept / Reject
     b = box(QStringLiteral("4 · Check and accept"));
@@ -472,25 +470,24 @@ QWidget* CalibrationPage::buildWizard() {
     auto* al = new QHBoxLayout;
     m_btnAccept = new QPushButton(QStringLiteral("✓  Accept"));
     m_btnAccept->setStyleSheet(theme::bigButtonStyle(theme::Action::Series));
-    m_btnAccept->setMinimumHeight(38);
+    m_btnAccept->setMinimumHeight(40);       // (the style's own minimum: not squashed)
     m_btnAccept->setToolTip(QStringLiteral("<p>Use the new calibration for new spectra; it is kept in the history.</p>"));
     connect(m_btnAccept, &QPushButton::clicked, this, &CalibrationPage::acceptCalibration);
     m_btnReject = new QPushButton(QStringLiteral("Reject"));
-    m_btnReject->setMinimumHeight(38);
+    m_btnReject->setMinimumHeight(40);
     connect(m_btnReject, &QPushButton::clicked, this, &CalibrationPage::rejectCalibration);
     al->addWidget(m_btnAccept, 2);
     al->addWidget(m_btnReject, 1);
     g->addLayout(al, 7, 0, 1, 4);
     auto* left = new QWidget;
     // wide enough for the steps in this style and font (macOS widgets are wider): no horizontal clipping
-    left->setFixedWidth(std::max(410, inner->minimumSizeHint().width() +
-                                          scroll->style()->pixelMetric(QStyle::PM_ScrollBarExtent) + 12));
+    left->setFixedWidth(std::max(410, steps->minimumSizeHint().width()));
     auto* lv = new QVBoxLayout(left);
     lv->setContentsMargins(0, 0, 0, 0);
     lv->setSpacing(6);
-    lv->addWidget(scroll, 1);
-    auto* footer = new QHBoxLayout;                    // aligned with the steps (their scroll bar margin)
-    footer->setContentsMargins(0, 0, 8, 0);
+    lv->addWidget(steps, 1);
+    auto* footer = new QHBoxLayout;
+    footer->setContentsMargins(0, 0, 0, 0);
     footer->addWidget(b);
     lv->addLayout(footer);
     h->addWidget(left);

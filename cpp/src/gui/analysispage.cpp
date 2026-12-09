@@ -137,6 +137,13 @@ QColor faded(QColor c, int alpha) {
     return c;
 }
 
+// The data set list asks for little height: the panel's wrapped info label makes its layout share the height by
+// preferred sizes, and the default (192 px) squeezed Preprocessing on low screens. It still takes the spare room.
+class CompactList : public QListWidget {
+public:
+    QSize sizeHint() const override { return {QListWidget::sizeHint().width(), 60}; }
+};
+
 }  // namespace
 
 // ============================================================================================ construction
@@ -148,15 +155,7 @@ AnalysisPage::AnalysisPage(QWidget* parent) : QWidget(parent) {
     connect(m_timer, &QTimer::timeout, this, &AnalysisPage::runVisible);
 
     auto* split = new QSplitter(Qt::Horizontal, this);
-    {   // the data panel scrolls instead of squashing its widgets on small screens
-        auto* scroll = new QScrollArea;
-        scroll->setWidget(buildDataPanel());
-        scroll->setWidgetResizable(true);
-        scroll->setFrameShape(QFrame::NoFrame);
-        scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-        scroll->setMinimumWidth(scroll->widget()->minimumSizeHint().width() + 16);
-        split->addWidget(scroll);
-    }
+    split->addWidget(buildDataPanel());           // fits 1536×864 at 125 % without scrolling
     m_tabs = new QTabWidget;
     m_tabs->addTab(buildPcaTab(), QStringLiteral("PCA"));
     m_tabs->addTab(buildEfaTab(), QStringLiteral("EFA"));
@@ -283,15 +282,17 @@ QToolButton* AnalysisPage::exportButton(Method m) {
 QWidget* AnalysisPage::buildDataPanel() {
     auto* panel = new QWidget;
     auto* v = new QVBoxLayout(panel);
-    v->setContentsMargins(6, 6, 6, 6);
+    v->setContentsMargins(6, 4, 6, 4);
+    v->setSpacing(4);
 
     auto* dataBox = new QGroupBox(QStringLiteral("Data set"));
     dataBox->setStyleSheet(theme::groupBoxStyle());
     auto* dv = new QVBoxLayout(dataBox);
-    m_list = new QListWidget;
+    dv->setSpacing(4);
+    m_list = new CompactList;
     m_list->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_list->setToolTip(QStringLiteral("Checked spectra are analysed (resampled onto their common range if needed)"));
-    m_list->setMinimumHeight(80);
+    m_list->setMinimumHeight(60);
     connect(m_list, &QListWidget::itemChanged, this, [this](QListWidgetItem* it) {
         if (m_updating) return;
         const int i = m_list->row(it);
@@ -334,11 +335,9 @@ QWidget* AnalysisPage::buildDataPanel() {
     });
     row->addWidget(open);
     row->addWidget(remove);
+    row->addWidget(clear);
+    row->addWidget(all);
     dv->addLayout(row);
-    auto* row2 = new QHBoxLayout;
-    row2->addWidget(clear);
-    row2->addWidget(all);
-    dv->addLayout(row2);
     m_dataInfo = new QLabel;
     m_dataInfo->setWordWrap(true);
     dv->addWidget(m_dataInfo);
@@ -347,6 +346,7 @@ QWidget* AnalysisPage::buildDataPanel() {
     auto* ppBox = new QGroupBox(QStringLiteral("Preprocessing"));
     ppBox->setStyleSheet(theme::groupBoxStyle());
     auto* form = new QFormLayout(ppBox);
+    form->setVerticalSpacing(4);
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     auto changed = [this] { preprocessChanged(); };
     // region
@@ -453,10 +453,9 @@ QWidget* AnalysisPage::buildDataPanel() {
     pv->addWidget(m_previewMode);
     v->addLayout(pv);
     m_preview = newPlot(kShift, QStringLiteral("Intensity"));
-    m_preview->setMinimumHeight(180);
+    m_preview->setMinimumHeight(80);
     m_plots.push_back({QStringLiteral("preview"), QStringLiteral("Preview"), m_preview});
     v->addWidget(m_preview, 3);
-    panel->setMinimumWidth(300);
     return panel;
 }
 
@@ -606,10 +605,12 @@ QWidget* AnalysisPage::buildPureTab() {
 QWidget* AnalysisPage::buildMcrTab() {
     auto* w = new QWidget;
     auto* h = new QHBoxLayout(w);
+    h->setContentsMargins(6, 4, 6, 4);
     auto* side = new QWidget;
-    side->setMaximumWidth(290);
+    side->setMaximumWidth(330);
     auto* sv = new QVBoxLayout(side);
     sv->setContentsMargins(0, 0, 0, 0);
+    sv->setSpacing(4);
 
     auto* setup = new QGroupBox(QStringLiteral("Model"));
     setup->setStyleSheet(theme::groupBoxStyle());
@@ -690,9 +691,17 @@ QWidget* AnalysisPage::buildMcrTab() {
     m_tol->setValue(0.1);
     m_tol->setSuffix(QStringLiteral(" %"));
     m_tol->setToolTip(QStringLiteral("Stop when the residual standard deviation changes by less than this"));
-    cf->addRow(QStringLiteral("Maximum"), m_maxIter);
-    cf->addRow(QStringLiteral("Convergence"), m_tol);
+    auto* it = new QHBoxLayout;                    // both in one row (fits low screens)
+    it->addWidget(m_maxIter, 1);
+    it->addSpacing(6);
+    it->addWidget(new QLabel(QStringLiteral("Convergence")));
+    it->addWidget(m_tol, 1);
+    cf->addRow(QStringLiteral("Maximum"), it);
     sv->addWidget(conv);
+    for (QGroupBox* gb : {setup, cons, conv}) {
+        gb->layout()->setContentsMargins(8, 4, 8, 6);
+        gb->layout()->setSpacing(3);
+    }
 
     auto* runRow = new QHBoxLayout;
     m_runMcr = new QPushButton(QStringLiteral("▶ Run"));
@@ -702,6 +711,7 @@ QWidget* AnalysisPage::buildMcrTab() {
     connect(m_stopMcr, &QPushButton::clicked, this, &AnalysisPage::stopMcr);
     runRow->addWidget(m_runMcr, 1);
     runRow->addWidget(m_stopMcr, 1);
+    runRow->addWidget(exportButton(Method::Mcr));
     sv->addLayout(runRow);
     m_bandsButton = new QPushButton(QStringLiteral("Rotational ambiguity"));
     m_bandsButton->setToolTip(QStringLiteral(
@@ -710,20 +720,18 @@ QWidget* AnalysisPage::buildMcrTab() {
         "are not unique."));
     m_bandsButton->setEnabled(false);
     connect(m_bandsButton, &QPushButton::clicked, this, [this] { computeAmbiguity(false); });
-    sv->addWidget(m_bandsButton);
+    auto* bandsRow = new QHBoxLayout;
+    bandsRow->addWidget(m_bandsButton);
     m_showBands = new QCheckBox(QStringLiteral("Show band extremes"));
     m_showBands->setChecked(true);
     connect(m_showBands, &QCheckBox::toggled, this, &AnalysisPage::drawMcr);
-    sv->addWidget(m_showBands);
+    bandsRow->addWidget(m_showBands);
+    sv->addLayout(bandsRow);
     m_mcrInfo = new QLabel;
     m_mcrInfo->setWordWrap(true);
     m_mcrInfo->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_mcrInfo->setAlignment(Qt::AlignTop | Qt::AlignLeft);
     sv->addWidget(m_mcrInfo, 1);
-    auto* ex = new QHBoxLayout;
-    ex->addStretch();
-    ex->addWidget(exportButton(Method::Mcr));
-    sv->addLayout(ex);
     h->addWidget(side);
 
     m_mcrSpectra = newPlot(kShift, QStringLiteral("Intensity (scaled)"));
@@ -1975,6 +1983,8 @@ QWidget* AnalysisPage::buildTrendsTab() {
     m_trendNorm->addItem(QStringLiteral("None"));
     m_trendNorm->addItem(QStringLiteral("Ratio to band"));
     m_trendNorm->addItem(QStringLiteral("First spectrum = 1"));
+    m_trendNorm->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_trendNorm->setMinimumContentsLength(10);
     m_trendNorm->setToolTip(QStringLiteral("Heights and areas divided by those of a reference band, or by their first "
                                            "value (positions and widths are not normalised)"));
     m_trendRef = new QComboBox;
@@ -1987,6 +1997,8 @@ QWidget* AnalysisPage::buildTrendsTab() {
     m_trendKinetic->addItem(QStringLiteral("Exponential  A + B·e^(−t/τ)"));
     m_trendKinetic->addItem(QStringLiteral("Linear  a + b·t"));
     m_trendKinetic->setToolTip(QStringLiteral("Fitted to every trend (fitted quantities weighted by their errors)"));
+    m_trendKinetic->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);   // long entries: popup
+    m_trendKinetic->setMinimumContentsLength(10);
     connect(m_trendNorm, &QComboBox::currentIndexChanged, this, [this] {
         m_trendRef->setEnabled(m_trendNorm->currentIndex() == int(TrendNormalisation::Ratio));
         if (!m_updating) drawTrends();
@@ -1997,11 +2009,11 @@ QWidget* AnalysisPage::buildTrendsTab() {
         });
     bar->addWidget(m_addBand);
     bar->addWidget(remove);
-    bar->addSpacing(12);
+    bar->addSpacing(6);
     bar->addWidget(new QLabel(QStringLiteral("Normalise")));
     bar->addWidget(m_trendNorm);
     bar->addWidget(m_trendRef);
-    bar->addSpacing(12);
+    bar->addSpacing(6);
     bar->addWidget(new QLabel(QStringLiteral("Kinetic fit")));
     bar->addWidget(m_trendKinetic);
     bar->addStretch();

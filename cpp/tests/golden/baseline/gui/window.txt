@@ -109,29 +109,32 @@ tabs [Calibrate | Quick check | History | Intensity | Instrument log]
   group "Result"
     label "—"
   button ""
-  group "1 · Standards"
-    label "<b>carbon tetrachloride</b> bands (cm⁻¹; s/m/w = strong/medium/weak): 218.0 s · 314.0 s · 459.0 s · 762.0 m · 790.0 m"
-  group "2 · Spectra"
-    label "No instrument connected: load saved spectra (one row per pixel), or connect the instrument to measure."
-    label "Exposure"
-    spin QDoubleSpinBox 0.01..600  s
-    label "Scans"
-    spin QSpinBox 1..1000 
-    label "Match against"
-    combo [calibration in use | factory calibration]
-    button "retry with factory" checkable
-    button ""
-    button "▶  MEASURE"
-    button "Load file…"
-    button "■  Stop"
-  group "3 · Fit and accept"
-    button "Polynomial correction" checkable
-    label "degree"
-    combo [auto | 1 | 2 | 3]
-    label "Smooth correction of the factory calibration through all bands; needs bands spread over the spectrum."
-    button "One-point offset / laser wavelength" checkable
-    label "Corrects a drifted laser wavelength; one band suffices (e.g. silicon 520.5 cm⁻¹)."
-    button "Fit calibration (measure a standard first)"
+  tabs [1 · Standards | 2 · Spectra | 3 · Fit and accept] #calSteps
+    group ""
+      button "Polynomial correction" checkable
+      label "degree"
+      combo [auto | 1 | 2 | 3]
+      label "Smooth correction of the factory calibration through all bands; needs bands spread over the spectrum."
+      button "One-point offset / laser wavelength" checkable
+      label "Corrects a drifted laser wavelength; one band suffices (e.g. silicon 520.5 cm⁻¹)."
+      button "Fit calibration (measure a standard first)"
+    group ""
+      label "No instrument connected: load saved spectra (one row per pixel), or connect the instrument to measure."
+      label "Exposure"
+      spin QDoubleSpinBox 0.01..600  s
+      label "Scans"
+      spin QSpinBox 1..1000 
+      label "Match against"
+      combo [calibration in use | factory calibration]
+      button "retry with factory" checkable
+      button ""
+      button "▶  MEASURE"
+      button "Load file…"
+      button "■  Stop"
+    group ""
+      label "<b>carbon tetrachloride</b> bands (cm⁻¹; s/m/w = strong/medium/weak): 218.0 s · 314.0 s · 459.0 s · 762.0 m · 790.0 m"
+    button "" #ScrollLeftButton
+    button "" #ScrollRightButton
   group "4 · Check and accept"
     label "—"
     button "Match against the factory calibration"
@@ -233,9 +236,9 @@ tabs [Chemometrics | Computed spectra]
       spin QDoubleSpinBox 0..10  %
     button "▶ Run"
     button "■ Stop"
+    button "Export ▾"
     button "Rotational ambiguity"
     button "Show band extremes" checkable
-    button "Export ▾"
     label "Lack of fit"
     label "Concentration profiles"
     label "Resolved spectra"
@@ -441,9 +444,7 @@ group "Time series"
   label "minimum ≈ 10.2 s per spectrum"
   label "Stop after"
   combo [number of spectra | duration (h)]
-  label "Spectra"
   spin QSpinBox 1..100000 
-  label "Duration"
   spin QDoubleSpinBox 0..1000  h
   label "Start"
   combo [now | in 1 min | in 10 min | in 1 h | at]
@@ -536,9 +537,7 @@ group "Time series"
   label "minimum ≈ 10.2 s per spectrum"
   label "Stop after"
   combo [number of spectra | duration (h)]
-  label "Spectra"
   spin QSpinBox 1..100000 
-  label "Duration"
   spin QDoubleSpinBox 0..1000  h
   label "Start"
   combo [now | in 1 min | in 10 min | in 1 h | at]
@@ -715,9 +714,9 @@ tabs [Chemometrics | Computed spectra]
       spin QDoubleSpinBox 0..10  %
     button "▶ Run"
     button "■ Stop"
+    button "Export ▾"
     button "Rotational ambiguity"
     button "Show band extremes" checkable
-    button "Export ▾"
     label "Lack of fit"
     label "Concentration profiles"
     label "Resolved spectra"
@@ -831,29 +830,32 @@ tabs [Calibrate | Quick check | History | Intensity | Instrument log]
   group "Result"
     label "—"
   button ""
-  group "1 · Standards"
-    label "<b>carbon tetrachloride</b> bands (cm⁻¹; s/m/w = strong/medium/weak): 218.0 s · 314.0 s · 459.0 s · 762.0 m · 790.0 m"
-  group "2 · Spectra"
-    label "<b>Standard 1 of 2</b> (0 measured). Put in <b>carbon tetrachloride</b>, close the compartment, press ARM on the instrument, then MEASURE.<br>Measure all ticked standards, then Fit."
-    label "Exposure"
-    spin QDoubleSpinBox 0.01..600  s
-    label "Scans"
-    spin QSpinBox 1..1000 
-    label "Match against"
-    combo [calibration in use | factory calibration]
-    button "retry with factory" checkable
-    button ""
-    button "▶  MEASURE"
-    button "Load file…"
-    button "■  Stop"
-  group "3 · Fit and accept"
-    button "Polynomial correction" checkable
-    label "degree"
-    combo [auto | 1 | 2 | 3]
-    label "Smooth correction of the factory calibration through all bands; needs bands spread over the spectrum."
-    button "One-point offset / laser wavelength" checkable
-    label "Corrects a drifted laser wavelength; one band suffices (e.g. silicon 520.5 cm⁻¹)."
-    button "Fit calibration (measure a standard first)"
+  tabs [1 · Standards | 2 · Spectra | 3 · Fit and accept] #calSteps
+    group ""
+      button "Polynomial correction" checkable
+      label "degree"
+      combo [auto | 1 | 2 | 3]
+      label "Smooth correction of the factory calibration through all bands; needs bands spread over the spectrum."
+      button "One-point offset / laser wavelength" checkable
+      label "Corrects a drifted laser wavelength; one band suffices (e.g. silicon 520.5 cm⁻¹)."
+      button "Fit calibration (measure a standard first)"
+    group ""
+      label "<b>Standard 1 of 2</b> (0 measured). Put in <b>carbon tetrachloride</b>, close the compartment, press ARM on the instrument, then MEASURE.<br>Measure all ticked standards, then Fit."
+      label "Exposure"
+      spin QDoubleSpinBox 0.01..600  s
+      label "Scans"
+      spin QSpinBox 1..1000 
+      label "Match against"
+      combo [calibration in use | factory calibration]
+      button "retry with factory" checkable
+      button ""
+      button "▶  MEASURE"
+      button "Load file…"
+      button "■  Stop"
+    group ""
+      label "<b>carbon tetrachloride</b> bands (cm⁻¹; s/m/w = strong/medium/weak): 218.0 s · 314.0 s · 459.0 s · 762.0 m · 790.0 m"
+    button "" #ScrollLeftButton
+    button "" #ScrollRightButton
   group "4 · Check and accept"
     label "—"
     button "Match against the factory calibration"
@@ -942,29 +944,32 @@ tabs [Calibrate | Quick check | History | Intensity | Instrument log]
   group "Result"
     label "—"
   button ""
-  group "1 · Standards"
-    label "<b>carbon tetrachloride</b> bands (cm⁻¹; s/m/w = strong/medium/weak): 218.0 s · 314.0 s · 459.0 s · 762.0 m · 790.0 m"
-  group "2 · Spectra"
-    label "<b>Standard 1 of 2</b> (0 measured). Put in <b>carbon tetrachloride</b>, close the compartment, press ARM on the instrument, then MEASURE.<br>Measure all ticked standards, then Fit."
-    label "Exposure"
-    spin QDoubleSpinBox 0.01..600  s
-    label "Scans"
-    spin QSpinBox 1..1000 
-    label "Match against"
-    combo [calibration in use | factory calibration]
-    button "retry with factory" checkable
-    button ""
-    button "▶  MEASURE"
-    button "Load file…"
-    button "■  Stop"
-  group "3 · Fit and accept"
-    button "Polynomial correction" checkable
-    label "degree"
-    combo [auto | 1 | 2 | 3]
-    label "Smooth correction of the factory calibration through all bands; needs bands spread over the spectrum."
-    button "One-point offset / laser wavelength" checkable
-    label "Corrects a drifted laser wavelength; one band suffices (e.g. silicon 520.5 cm⁻¹)."
-    button "Fit calibration (measure a standard first)"
+  tabs [1 · Standards | 2 · Spectra | 3 · Fit and accept] #calSteps
+    group ""
+      button "Polynomial correction" checkable
+      label "degree"
+      combo [auto | 1 | 2 | 3]
+      label "Smooth correction of the factory calibration through all bands; needs bands spread over the spectrum."
+      button "One-point offset / laser wavelength" checkable
+      label "Corrects a drifted laser wavelength; one band suffices (e.g. silicon 520.5 cm⁻¹)."
+      button "Fit calibration (measure a standard first)"
+    group ""
+      label "<b>Standard 1 of 2</b> (0 measured). Put in <b>carbon tetrachloride</b>, close the compartment, press ARM on the instrument, then MEASURE.<br>Measure all ticked standards, then Fit."
+      label "Exposure"
+      spin QDoubleSpinBox 0.01..600  s
+      label "Scans"
+      spin QSpinBox 1..1000 
+      label "Match against"
+      combo [calibration in use | factory calibration]
+      button "retry with factory" checkable
+      button ""
+      button "▶  MEASURE"
+      button "Load file…"
+      button "■  Stop"
+    group ""
+      label "<b>carbon tetrachloride</b> bands (cm⁻¹; s/m/w = strong/medium/weak): 218.0 s · 314.0 s · 459.0 s · 762.0 m · 790.0 m"
+    button "" #ScrollLeftButton
+    button "" #ScrollRightButton
   group "4 · Check and accept"
     label "—"
     button "Match against the factory calibration"
@@ -1066,9 +1071,9 @@ tabs [Chemometrics | Computed spectra]
       spin QDoubleSpinBox 0..10  %
     button "▶ Run"
     button "■ Stop"
+    button "Export ▾"
     button "Rotational ambiguity"
     button "Show band extremes" checkable
-    button "Export ▾"
     label "Lack of fit"
     label "Concentration profiles"
     label "Resolved spectra"
@@ -1275,9 +1280,7 @@ group "Time series"
   label "minimum ≈ 10.2 s per spectrum"
   label "Stop after"
   combo [number of spectra | duration (h)]
-  label "Spectra"
   spin QSpinBox 1..100000 
-  label "Duration"
   spin QDoubleSpinBox 0..1000  h
   label "Start"
   combo [now | in 1 min | in 10 min | in 1 h | at]

@@ -38,6 +38,8 @@
 #include <QTextBlock>
 #include <QTextDocument>
 
+#include "fit_util.h"
+
 using namespace lr::gui;
 
 class GuiTestMolly : public QObject {
@@ -57,6 +59,7 @@ private slots:
     void connectionFileEntries();
     void networkHelp();
     void backToCora();
+    void coraFitsWithoutScrolling();
     void startsWithMolly();
 
 private:
@@ -283,19 +286,33 @@ void GuiTestMolly::lostWhileMeasuring() {
     QVERIFY(connected.wait(10000));
 }
 
-void GuiTestMolly::fitsWithoutScrolling() {
-    // 1536×864 at 125 %: the settings column does not scroll with the real instrument (no simulator bar)
-    MeasurePage* m = m_win->measurePage();
-    const QSize old = m_win->size();
-    m_win->resize(1229, 691);
+// Every page fits 1536×864 at 125 % (1229×691 logical) and a large screen, with and without the simulator bar,
+// without scrolling or clipped controls (for one instrument).
+static void checkFit(MainWindow* win, const char* kind) {
+    const QSize old = win->size();
+    QWidget* bar = win->simulatorBar();
+    QVERIFY(bar->isVisible());                      // (connected to the simulator)
+    QStringList problems;
+    for (const QSize sz : {QSize(1229, 691), QSize(1920, 1050)})
+        for (const bool withBar : {true, false}) {
+            bar->setMaximumHeight(withBar ? QWIDGETSIZE_MAX : 0);   // (the status poll keeps it shown)
+            for (const QString& p : fit::check(win, sz))
+                problems << QStringLiteral("%1 %2x%3%4: %5")
+                                .arg(QLatin1String(kind))
+                                .arg(sz.width())
+                                .arg(sz.height())
+                                .arg(withBar ? QStringLiteral(" +sim") : QString(), p);
+        }
+    bar->setMaximumHeight(QWIDGETSIZE_MAX);
+    QVERIFY(bar->isVisible());
+    win->resize(old);
     QApplication::processEvents();
-    QTest::qWait(50);
-    const int over = m->settingsScrollArea()->verticalScrollBar()->maximum();
-    qDebug() << "Molly settings overflow at 1229x691 with the simulator bar:" << over << "px; simulator bar"
-             << m_win->simulatorBar()->height() << "px";
-    QVERIFY(over <= m_win->simulatorBar()->height());
-    m_win->resize(old);
+    QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QLatin1Char('\n'))));
 }
+
+void GuiTestMolly::fitsWithoutScrolling() { checkFit(m_win, "Molly"); }
+
+void GuiTestMolly::coraFitsWithoutScrolling() { checkFit(m_win, "Cora"); }
 
 void GuiTestMolly::connectionFileEntries() {
     const QString dst = lr::molly::defaultConnectionPath();
