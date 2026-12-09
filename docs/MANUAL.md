@@ -292,6 +292,35 @@ again keeps it. Make the first connection through the dock's cable rather than a
 Forget Molly's certificate** is for a repaired or replaced instrument. **Instrument → Use simulator** gives a
 simulated Molly.
 
+**The connection file.** A plain UTF-8 text file (any name; LibreRaman keeps its copy as `molly.conf` in
+`~/.config/libreraman/` on every system, or `$XDG_CONFIG_HOME/libreraman/`). It can be written by hand:
+
+```
+[molly]
+# lines starting with # or ; are comments; keys are not case-sensitive
+host=10.10.0.1
+port=8443
+namespace=<the service namespace>
+user=<user name>
+password=<password>
+certificate_sha256=<64 hexadecimal digits>
+```
+
+| Key | Required | Meaning |
+|---|---|---|
+| `host` | no (10.10.0.1) | Molly's address: 10.10.0.1 in the dock, or its Wi-Fi address (IPv4 or host name) |
+| `port` | no (8443) | Molly's HTTPS port |
+| `namespace` | yes | the XML namespace of Molly's services: the `xmlns="…"` of the element inside `<soap:Body>` in any message the maker's software sends (e.g. `GetDeviceStatus`) |
+| `user`, `password` | user: yes | the login the maker's software sends with every request (its HTTP `Authorization: Basic` header is base64 of `user:password`) |
+| `certificate_sha256` | no | SHA-256 of Molly's certificate (DER), in hex; when missing, the first connection stores it |
+
+Each value is the rest of the line after `=`, without leading or trailing blanks (a password cannot start or end
+with a blank or contain a line break); only the `[molly]` section is read. The namespace and login can be read
+from a recording of the maker's software (LibreTap/Tick records the decrypted messages). The fingerprint can be
+checked independently with OpenSSL 3 (cable connected):
+`openssl s_client -connect 10.10.0.1:8443 -tls1 -cipher 'DEFAULT:@SECLEVEL=0' </dev/null | openssl x509 -noout -fingerprint -sha256`
+(write it in lower case without colons).
+
 **TLS 1.0.** Molly only speaks the old TLS 1.0, which LibreRaman makes through OpenSSL 3. The Windows and macOS
 installers include it; on Linux it comes with the system (install the `openssl` or `libssl3` package if connecting
 reports that OpenSSL is missing).
