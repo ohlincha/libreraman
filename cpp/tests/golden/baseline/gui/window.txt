@@ -1,0 +1,1284 @@
+== menus
+File
+  Put an icon on the desktop
+  ----
+  Quit
+Measure
+  Acquire until S/N…
+  Repeated measurements…
+Instrument
+  Use simulator
+  Reconnect
+  Load factory calibration…
+  Shut down instrument…
+  ----
+  When closing LibreRaman
+    Ask checkable
+    Shut the instrument down checkable
+    Leave the instrument on checkable
+  ----
+  Local API (command line, scripts, AI agents) checkable
+  Allow remote measurements checkable
+Tools
+  Carbon D/G analysis…
+Help
+  Quick start  [F1]
+  Manual
+  ----
+  About LibreRaman
+== window before connecting
+label "INSTRUMENT"
+label "○ SEARCHING…"
+label "LASER"
+label "—"
+label "COMPARTMENT"
+label "—"
+label "CHANNEL"
+label "—"
+label "REMOTE"
+label "READ-ONLY"
+label "127.0.0.1:<port>"
+button "■  STOP"
+label "<b>Simulator:</b> sample"
+combo [ethanol | chloroform | carbon tetrachloride | water | zinc sulfide | demo: sample changing under the laser (ethanol) | reaction: ethanol evaporating from water | reaction: A → B → C (ethanol → chloroform → CCl4, demo)]
+button "Press ARM"
+button "Open compartment"
+button "Close compartment"
+button "Lid-open accessory" checkable
+button "Measure" checkable
+button "Data" checkable
+button "Library" checkable
+button "Analysis" checkable
+button "Calibration" checkable
+label "No instrument connected · offline (S/N 99002169, 532 nm)"
+label "In use: Factory calibration (built-in)"
+button "↺  Revert to factory calibration"
+label "ⓘ  The 532 nm channel has no LibreRaman calibration."
+label "Remind after"
+spin QSpinBox 0..3650  days
+tabs [Calibrate | Quick check | History | Intensity | Instrument log]
+  label "Instrument log of S/N 99002169: one row per calibration and quick check. File: <config>/libreraman/instrument-log_99002169.csv"
+  button ""
+  group "Intensity response"
+    label "Measure a reference with a known emission curve. To apply the correction, tick <i>intensity correction</i> in Measure or Data; raw data are not changed."
+    label "Reference"
+    combo [NIST SRM 2242 (glass, 532 nm) | Tungsten-halogen lamp (blackbody) | Table from a file (shift, intensity)]
+    label "Temperature"
+    spin QDoubleSpinBox 1000..4000  K
+    label "Table"
+    button "Choose table…"
+    label "no table"
+    label "Exposure"
+    spin QDoubleSpinBox 0.01..600  s
+    label "Scans"
+    spin QSpinBox 1..1000 
+  button "▶  MEASURE REFERENCE"
+  button "Use a saved spectrum…"
+  group "Result"
+    label "—"
+    button "Accept"
+    button "Discard"
+  group "In use"
+    label "No intensity correction for 99002169, 532 nm."
+    button "Remove correction"
+  label "Calibrations of this instrument and channel, newest first; the active one is used. Files: <config>/libreraman"
+  button ""
+  button "Make active"
+  button "Revert to factory calibration"
+  button "Open folder"
+  group "Quick check"
+    label "Measure one standard and compare its bands with the reference values. The calibration is not changed."
+    label "Standard"
+    combo [acetone | acetonitrile | anatase | barium sulfate | benzene | benzonitrile | calcite | carbon tetrachloride | chloroform | cyclohexane | cyclohexane (lit) | diamond | dichloromethane | dmso | ethanol | ethylene glycol | indene | isopropanol | methanol | naphthalene | paracetamol | polystyrene | ptfe | rutile | silicon | sulfur | toluene | toluene/acetonitrile 50:50]
+    label "Bands (cm⁻¹): 261.5 m · 364.0 s · 667.0 s · 760.0 m · 1216.0 m · 3019.0 s"
+    label "Exposure"
+    spin QDoubleSpinBox 0.01..600  s
+    label "Scans"
+    spin QSpinBox 1..1000 
+    label "Tolerance (RMS)"
+    spin QDoubleSpinBox 0.1..50  cm⁻¹
+  button "▶  CHECK"
+  button "Check a saved spectrum…"
+  group "Result"
+    label "—"
+  button ""
+  group "1 · Standards"
+    label "<b>carbon tetrachloride</b> bands (cm⁻¹; s/m/w = strong/medium/weak): 218.0 s · 314.0 s · 459.0 s · 762.0 m · 790.0 m"
+  group "2 · Spectra"
+    label "No instrument connected: load saved spectra (one row per pixel), or connect the instrument to measure."
+    label "Exposure"
+    spin QDoubleSpinBox 0.01..600  s
+    label "Scans"
+    spin QSpinBox 1..1000 
+    label "Match against"
+    combo [calibration in use | factory calibration]
+    button "retry with factory" checkable
+    button ""
+    button "▶  MEASURE"
+    button "Load file…"
+    button "■  Stop"
+  group "3 · Fit and accept"
+    button "Polynomial correction" checkable
+    label "degree"
+    combo [auto | 1 | 2 | 3]
+    label "Smooth correction of the factory calibration through all bands; needs bands spread over the spectrum."
+    button "One-point offset / laser wavelength" checkable
+    label "Corrects a drifted laser wavelength; one band suffices (e.g. silicon 520.5 cm⁻¹)."
+    button "Fit calibration (measure a standard first)"
+  group "4 · Check and accept"
+    label "—"
+    button "Match against the factory calibration"
+    button "✓  Accept"
+    button "Reject"
+  button ""
+  label "Dashed lines: reference bands · ◆ matched peaks. x axis: calibration in use."
+  button "show with the new calibration" checkable
+  button "" #ScrollLeftButton
+  button "" #ScrollRightButton
+tabs [Chemometrics | Computed spectra]
+  label "<b>Computed and experimental spectra</b> (normalised)"
+  button "Export ▾"
+  label "<b>Band assignment</b> (current structure)"
+  label "no experimental spectrum"
+  button ""
+  label "<b>Structures</b> (tick to show)"
+  button "Open…"
+  button "Folder…"
+  button "Remove"
+  label "<i>Open the output of a frequency calculation with Raman activities.</i>"
+  group "Intensities"
+    label "Show"
+    combo [cross-section (laser, T) | Raman activity]
+    label "Laser"
+    spin QDoubleSpinBox 200..2000  nm
+    label "Temperature"
+    spin QDoubleSpinBox 1..2000  K
+  group "Frequency scaling (current structure)"
+    label "Factor"
+    spin QDoubleSpinBox 0.5..1.5 
+    button "two regions" checkable
+    label "Split at"
+    spin QDoubleSpinBox 100..5000  cm⁻¹
+    label "Factor above"
+    spin QDoubleSpinBox 0.5..1.5 
+    label "Matching"
+    combo [Hungarian (optimal) | nearest]
+    label "Tolerance"
+    spin QDoubleSpinBox 1..200  cm⁻¹
+    button "Fit to experimental"
+    button "Compare all"
+  group "Broadening and plot"
+    label "Profile"
+    combo [Lorentzian | Gaussian | pseudo-Voigt]
+    label "FWHM"
+    spin QDoubleSpinBox 0.5..200  cm⁻¹
+    label "η"
+    spin QDoubleSpinBox 0..1 
+    label "Layout"
+    combo [stacked | overlay | mirror]
+    button "sticks" checkable
+    button "baseline-correct experimental" checkable
+  tabs [PCA | EFA | Pure variables | MCR-ALS | NNLS fit | Peak trends]
+    button "Add band"
+    button "Remove band"
+    label "Normalise"
+    combo [None | Ratio to band | First spectrum = 1]
+    combo []
+    label "Kinetic fit"
+    combo [None | Exponential  A + B·e^(−t/τ) | Linear  a + b·t]
+    button "Export ▾"
+    label "Values"
+    button ""
+    label "Trends"
+    label "Bands"
+    button ""
+    label "Spectra and bands"
+    label "Add a band: from the peaks of the mean spectrum (Add band) or by right-clicking in the spectra."
+    label "Fit"
+    combo []
+    label "with"
+    combo [MCR-ALS spectra | Reference spectra | Pure-variable estimates]
+    button "Reference spectra…"
+    label "Background"
+    spin QSpinBox -1..6 
+    button "Export ▾"
+    label "No reference spectra loaded"
+    label "Residual"
+    label "Fit"
+    group "Model"
+      label "Components"
+      spin QSpinBox 1..12 
+      label "Start from"
+      combo [SIMPLISMA spectra | OPA spectra | EFA concentrations]
+    group "Constraints"
+      button "Non-negative concentrations" checkable
+      button "Non-negative spectra" checkable
+      button "Unimodal concentrations" checkable
+      button "Closure, total" checkable
+      spin QDoubleSpinBox 0..1e+09 
+      button "Known spectra…"
+      button "Clear"
+      label "No fixed spectra"
+    group "Iterations"
+      label "Maximum"
+      spin QSpinBox 1..10000 
+      label "Convergence"
+      spin QDoubleSpinBox 0..10  %
+    button "▶ Run"
+    button "■ Stop"
+    button "Rotational ambiguity"
+    button "Show band extremes" checkable
+    button "Export ▾"
+    label "Lack of fit"
+    label "Concentration profiles"
+    label "Resolved spectra"
+    combo [SIMPLISMA (pure variables) | OPA (purest spectra) | OPA (purest variables)]
+    label "Components"
+    spin QSpinBox 1..15 
+    label "Offset"
+    spin QDoubleSpinBox 0..100  %
+    button "Export ▾"
+    label "Pure-component estimates"
+    label "Purity / dissimilarity"
+    label "Singular values"
+    spin QSpinBox 1..15 
+    label "solid: forward (spectra 1…i), dashed: backward (spectra i…n)"
+    button "Export ▾"
+    label "Evolving factor analysis"
+    label "Components"
+    spin QSpinBox 1..20 
+    label "Scaling"
+    combo [None | Mean-centred | Autoscaled]
+    combo [Scores | Scores vs time | Q vs T²]
+    spin QSpinBox 1..20 
+    label "vs"
+    spin QSpinBox 1..20 
+    combo [No labels | Number | Name | Time]
+    button "Export ▾"
+    label "Loadings"
+    label "Scores"
+    label "Explained variance"
+    button "" #ScrollLeftButton
+    button "" #ScrollRightButton
+  group "Data set"
+    button "Add files…"
+    button "Remove"
+    button "Clear"
+    button "All/none"
+    label "No spectra. Add files or a time series."
+  group "Preprocessing"
+    label "Region"
+    button "" checkable
+    spin QDoubleSpinBox -2000..10000 
+    label "–"
+    spin QDoubleSpinBox -2000..10000 
+    label "Smoothing"
+    button "" checkable
+    spin QSpinBox 5..51  points
+    label "Baseline"
+    combo [No baseline correction | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
+    label "Strength"
+    label "Normalise"
+    combo [None | Maximum | Area | Band]
+    spin QDoubleSpinBox -2000..10000  cm⁻¹
+    label "Derivative"
+    combo [None | 1st | 2nd]
+    spin QSpinBox 5..51  points
+  label "Preview"
+  combo [Preprocessed | Raw, with region]
+  button "" #ScrollLeftButton
+  button "" #ScrollRightButton
+label "No library open"
+label "<span style='color:#666666'>Create or open a library file (Library ▸ New / Open).</span>"
+button "Library"
+button "Import"
+button "Export"
+label "<span style='color:#666666'>Select an entry to see its spectrum</span>"
+tabs [Details | Match]
+  button "Load query…"
+  combo [Full spectrum | Peaks | Mixture]
+  combo [no baseline | ALS | ARPLS | ROLLING_BALL | SNIP | SNIP4 | AIRPLS]
+  combo [no derivative | 1st derivative | 2nd derivative]
+  spin QDoubleSpinBox 1..50  cm⁻¹
+  spin QSpinBox 1..200 
+  button "Filters" checkable
+  button "Match"
+  button ""
+  label "<p style='color:#666666'>No entry selected.</p>"
+  button "" #ScrollLeftButton
+  button "" #ScrollRightButton
+edit placeholder "Search name, formula, CAS, tags, notes…"
+  button ""
+combo [All classes]
+combo [All sources | Own | RRUFF | Literature | Computed | Manufacturer]
+combo [Any laser | 532 nm | 785 nm | 1064 nm]
+button ""
+button "Add…"
+button "From file…"
+button "Edit…"
+button "Delete"
+label "Show"
+combo [Overlay | Stacked | Heat map]
+label "Normalise"
+combo [none | max | area]
+label "Baseline"
+combo [as Measure page | none | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
+spin QDoubleSpinBox 0..10 
+spin QSpinBox 0..1000  cm⁻¹
+button "difference A − B" checkable
+label "Stacked:  offset"
+label "angle"
+button "one colour" checkable
+label "Band help:"
+button "organic" checkable
+button "inorganic" checkable
+button "intensity correction" checkable
+button "Calculator…"
+button "Add to library…"
+button "Match"
+button "Export ▾"
+label "<b>Peaks</b>"
+label "S/N ≥"
+spin QDoubleSpinBox 1..10000 
+label "on"
+combo [processed | raw]
+label "labels"
+combo [off | current | all ticked]
+label "fit"
+combo [pvoigt | voigt | lorentz | gauss]
+label "max."
+spin QSpinBox 1..40 
+button "Fit peaks in view"
+button "Clear fit"
+button ""
+label "<b>Spectra</b> (tick to show; drop files here)"
+button "Open…"
+button "Remove"
+button "Clear"
+button "All"
+button "None"
+label "<b>Baseline</b>"
+combo [No baseline correction | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
+label "strength"
+label "show"
+button "raw" checkable
+button "corrected" checkable
+button "both" checkable
+button "baseline" checkable
+button "earlier spectra" checkable
+group "Series"
+  label "Spectrum"
+  label "—"
+  label "Next in"
+  label "—"
+  label "Elapsed"
+  label "—"
+  label "Ends"
+  label "—"
+group "Trend"
+  label "band at"
+  spin QSpinBox 100..4000  cm⁻¹
+  button "peaks ▾"
+  combo [trend | waterfall]
+group "Detector"
+  label "Signal"
+  label "—"
+  label "Dark level"
+  label "—"
+  label "Saturation"
+  label "—"
+  label "Fluorescence"
+  label "—"
+  label "Laser"
+group "Last spectrum"
+  label "Time"
+  label "—"
+  button "Add to library…"
+  button "⋯"
+  label "Settings"
+  label "—"
+  label "Peaks (cm⁻¹)"
+  label "—"
+button "▶  MEASURE"
+button "⟳  START SERIES"
+button "Clear"
+button "■  Stop"
+button "❚❚  Pause" checkable
+button "◎  Focus…" #focus
+group "Sample"
+  label "Name"
+  edit placeholder "sample name (used in file names)"
+  label "Saved in"
+  label "<tmp>/data"
+  button "Change…"
+group "Spectrum"
+  label "Exposure"
+  spin QDoubleSpinBox 0.01..600  s
+  label "Scans"
+  spin QSpinBox 1..10000 
+  label "Acquisition"
+  spin QDoubleSpinBox 0..36000  s
+  label "Pre-bleach"
+  spin QDoubleSpinBox 0..3600  s
+  label "Background"
+  combo [each spectrum | once (series) | none]
+  label "Laser"
+  combo [532 nm | 1064 nm]
+group "Time series"
+  button "measure repeatedly" checkable
+  button "as fast as possible (laser stays on)" checkable
+  label "Every"
+  spin QDoubleSpinBox 0.1..100000 
+  combo [s | min | h]
+  label "minimum ≈ 10.2 s per spectrum"
+  label "Stop after"
+  combo [number of spectra | duration (h)]
+  label "Spectra"
+  spin QSpinBox 1..100000 
+  label "Duration"
+  spin QDoubleSpinBox 0..1000  h
+  label "Start"
+  combo [now | in 1 min | in 10 min | in 1 h | at]
+  spin QTimeEdit
+button "Processing" checkable
+group ""
+  button "remove cosmic rays" checkable
+  button "smooth (Savitzky–Golay)" checkable
+  button "intensity correction" checkable
+  label "Normalise"
+  combo [none | max | area]
+  label "Derivative"
+  combo [none | 1st | 2nd]
+button ""
+== page Measure
+label "<b>Baseline</b>"
+combo [No baseline correction | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
+label "strength"
+label "show"
+button "raw" checkable
+button "corrected" checkable
+button "both" checkable
+button "baseline" checkable
+button "earlier spectra" checkable
+group "Series"
+  label "Spectrum"
+  label "—"
+  label "Next in"
+  label "—"
+  label "Elapsed"
+  label "—"
+  label "Ends"
+  label "—"
+group "Trend"
+  label "band at"
+  spin QSpinBox 100..4000  cm⁻¹
+  button "peaks ▾"
+  combo [trend | waterfall]
+group "Detector"
+  label "Signal"
+  label "—"
+  label "Dark level"
+  label "—"
+  label "Saturation"
+  label "—"
+  label "Fluorescence"
+  label "—"
+  label "Laser"
+group "Last spectrum"
+  label "Time"
+  label "—"
+  button "Add to library…"
+  button "⋯"
+  label "Settings"
+  label "—"
+  label "Peaks (cm⁻¹)"
+  label "—"
+button "▶  MEASURE"
+button "⟳  START SERIES"
+button "Clear"
+button "■  Stop"
+button "❚❚  Pause" checkable
+button "◎  Focus…" #focus
+group "Sample"
+  label "Name"
+  edit placeholder "sample name (used in file names)"
+  label "Saved in"
+  label "<tmp>/data"
+  button "Change…"
+group "Spectrum"
+  label "Exposure"
+  spin QDoubleSpinBox 0.01..600  s
+  label "Scans"
+  spin QSpinBox 1..10000 
+  label "Acquisition"
+  spin QDoubleSpinBox 0..36000  s
+  label "Pre-bleach"
+  spin QDoubleSpinBox 0..3600  s
+  label "Background"
+  combo [each spectrum | once (series) | none]
+  label "Laser"
+  combo [532 nm | 1064 nm]
+group "Time series"
+  button "measure repeatedly" checkable
+  button "as fast as possible (laser stays on)" checkable
+  label "Every"
+  spin QDoubleSpinBox 0.1..100000 
+  combo [s | min | h]
+  label "minimum ≈ 10.2 s per spectrum"
+  label "Stop after"
+  combo [number of spectra | duration (h)]
+  label "Spectra"
+  spin QSpinBox 1..100000 
+  label "Duration"
+  spin QDoubleSpinBox 0..1000  h
+  label "Start"
+  combo [now | in 1 min | in 10 min | in 1 h | at]
+  spin QTimeEdit
+button "Processing" checkable
+group ""
+  button "remove cosmic rays" checkable
+  button "smooth (Savitzky–Golay)" checkable
+  button "intensity correction" checkable
+  label "Normalise"
+  combo [none | max | area]
+  label "Derivative"
+  combo [none | 1st | 2nd]
+== page Data
+label "Show"
+combo [Overlay | Stacked | Heat map]
+label "Normalise"
+combo [none | max | area]
+label "Baseline"
+combo [as Measure page | none | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
+spin QDoubleSpinBox 0..10 
+spin QSpinBox 0..1000  cm⁻¹
+button "difference A − B" checkable
+label "Stacked:  offset"
+label "angle"
+button "one colour" checkable
+label "Band help:"
+button "organic" checkable
+button "inorganic" checkable
+button "intensity correction" checkable
+button "Calculator…"
+button "Add to library…"
+button "Match"
+button "Export ▾"
+label "<b>Peaks</b>"
+label "S/N ≥"
+spin QDoubleSpinBox 1..10000 
+label "on"
+combo [processed | raw]
+label "labels"
+combo [off | current | all ticked]
+label "fit"
+combo [pvoigt | voigt | lorentz | gauss]
+label "max."
+spin QSpinBox 1..40 
+button "Fit peaks in view"
+button "Clear fit"
+button ""
+label "<b>Spectra</b> (tick to show; drop files here)"
+button "Open…"
+button "Remove"
+button "Clear"
+button "All"
+button "None"
+== page Library
+label "No library open"
+label "<span style='color:#666666'>Create or open a library file (Library ▸ New / Open).</span>"
+button "Library"
+button "Import"
+button "Export"
+label "<span style='color:#666666'>Select an entry to see its spectrum</span>"
+tabs [Details | Match]
+  button "Load query…"
+  combo [Full spectrum | Peaks | Mixture]
+  combo [no baseline | ALS | ARPLS | ROLLING_BALL | SNIP | SNIP4 | AIRPLS]
+  combo [no derivative | 1st derivative | 2nd derivative]
+  spin QDoubleSpinBox 1..50  cm⁻¹
+  spin QSpinBox 1..200 
+  button "Filters" checkable
+  button "Match"
+  button ""
+  label "<p style='color:#666666'>No entry selected.</p>"
+  button "" #ScrollLeftButton
+  button "" #ScrollRightButton
+edit placeholder "Search name, formula, CAS, tags, notes…"
+  button ""
+combo [All classes]
+combo [All sources | Own | RRUFF | Literature | Computed | Manufacturer]
+combo [Any laser | 532 nm | 785 nm | 1064 nm]
+button ""
+button "Add…"
+button "From file…"
+button "Edit…"
+button "Delete"
+== page Analysis
+tabs [Chemometrics | Computed spectra]
+  label "<b>Computed and experimental spectra</b> (normalised)"
+  button "Export ▾"
+  label "<b>Band assignment</b> (current structure)"
+  label "no experimental spectrum"
+  button ""
+  label "<b>Structures</b> (tick to show)"
+  button "Open…"
+  button "Folder…"
+  button "Remove"
+  label "<i>Open the output of a frequency calculation with Raman activities.</i>"
+  group "Intensities"
+    label "Show"
+    combo [cross-section (laser, T) | Raman activity]
+    label "Laser"
+    spin QDoubleSpinBox 200..2000  nm
+    label "Temperature"
+    spin QDoubleSpinBox 1..2000  K
+  group "Frequency scaling (current structure)"
+    label "Factor"
+    spin QDoubleSpinBox 0.5..1.5 
+    button "two regions" checkable
+    label "Split at"
+    spin QDoubleSpinBox 100..5000  cm⁻¹
+    label "Factor above"
+    spin QDoubleSpinBox 0.5..1.5 
+    label "Matching"
+    combo [Hungarian (optimal) | nearest]
+    label "Tolerance"
+    spin QDoubleSpinBox 1..200  cm⁻¹
+    button "Fit to experimental"
+    button "Compare all"
+  group "Broadening and plot"
+    label "Profile"
+    combo [Lorentzian | Gaussian | pseudo-Voigt]
+    label "FWHM"
+    spin QDoubleSpinBox 0.5..200  cm⁻¹
+    label "η"
+    spin QDoubleSpinBox 0..1 
+    label "Layout"
+    combo [stacked | overlay | mirror]
+    button "sticks" checkable
+    button "baseline-correct experimental" checkable
+  tabs [PCA | EFA | Pure variables | MCR-ALS | NNLS fit | Peak trends]
+    button "Add band"
+    button "Remove band"
+    label "Normalise"
+    combo [None | Ratio to band | First spectrum = 1]
+    combo []
+    label "Kinetic fit"
+    combo [None | Exponential  A + B·e^(−t/τ) | Linear  a + b·t]
+    button "Export ▾"
+    label "Values"
+    button ""
+    label "Trends"
+    label "Bands"
+    button ""
+    label "Spectra and bands"
+    label "Add a band: from the peaks of the mean spectrum (Add band) or by right-clicking in the spectra."
+    label "Fit"
+    combo []
+    label "with"
+    combo [MCR-ALS spectra | Reference spectra | Pure-variable estimates]
+    button "Reference spectra…"
+    label "Background"
+    spin QSpinBox -1..6 
+    button "Export ▾"
+    label "No reference spectra loaded"
+    label "Residual"
+    label "Fit"
+    group "Model"
+      label "Components"
+      spin QSpinBox 1..12 
+      label "Start from"
+      combo [SIMPLISMA spectra | OPA spectra | EFA concentrations]
+    group "Constraints"
+      button "Non-negative concentrations" checkable
+      button "Non-negative spectra" checkable
+      button "Unimodal concentrations" checkable
+      button "Closure, total" checkable
+      spin QDoubleSpinBox 0..1e+09 
+      button "Known spectra…"
+      button "Clear"
+      label "No fixed spectra"
+    group "Iterations"
+      label "Maximum"
+      spin QSpinBox 1..10000 
+      label "Convergence"
+      spin QDoubleSpinBox 0..10  %
+    button "▶ Run"
+    button "■ Stop"
+    button "Rotational ambiguity"
+    button "Show band extremes" checkable
+    button "Export ▾"
+    label "Lack of fit"
+    label "Concentration profiles"
+    label "Resolved spectra"
+    combo [SIMPLISMA (pure variables) | OPA (purest spectra) | OPA (purest variables)]
+    label "Components"
+    spin QSpinBox 1..15 
+    label "Offset"
+    spin QDoubleSpinBox 0..100  %
+    button "Export ▾"
+    label "Pure-component estimates"
+    label "Purity / dissimilarity"
+    label "Singular values"
+    spin QSpinBox 1..15 
+    label "solid: forward (spectra 1…i), dashed: backward (spectra i…n)"
+    button "Export ▾"
+    label "Evolving factor analysis"
+    label "Components"
+    spin QSpinBox 1..20 
+    label "Scaling"
+    combo [None | Mean-centred | Autoscaled]
+    combo [Scores | Scores vs time | Q vs T²]
+    spin QSpinBox 1..20 
+    label "vs"
+    spin QSpinBox 1..20 
+    combo [No labels | Number | Name | Time]
+    button "Export ▾"
+    label "Loadings"
+    label "Scores"
+    label "Explained variance"
+    label "PCA needs at least two spectra."
+    button "" #ScrollLeftButton
+    button "" #ScrollRightButton
+  group "Data set"
+    button "Add files…"
+    button "Remove"
+    button "Clear"
+    button "All/none"
+    label "No spectra. Add files or a time series."
+  group "Preprocessing"
+    label "Region"
+    button "" checkable
+    spin QDoubleSpinBox -2000..10000 
+    label "–"
+    spin QDoubleSpinBox -2000..10000 
+    label "Smoothing"
+    button "" checkable
+    spin QSpinBox 5..51  points
+    label "Baseline"
+    combo [No baseline correction | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
+    label "Strength"
+    label "Normalise"
+    combo [None | Maximum | Area | Band]
+    spin QDoubleSpinBox -2000..10000  cm⁻¹
+    label "Derivative"
+    combo [None | 1st | 2nd]
+    spin QSpinBox 5..51  points
+  label "Preview"
+  combo [Preprocessed | Raw, with region]
+  button "" #ScrollLeftButton
+  button "" #ScrollRightButton
+== page Calibration
+label "Cora 5000 S/N SIMULATOR · 532 nm · simulator"
+label "In use: Factory calibration (built-in)"
+button "↺  Revert to factory calibration"
+label "ⓘ  The 532 nm channel has no LibreRaman calibration."
+label "Remind after"
+spin QSpinBox 0..3650  days
+tabs [Calibrate | Quick check | History | Intensity | Instrument log]
+  label "Instrument log of S/N SIMULATOR: one row per calibration and quick check. File: <config>/libreraman/instrument-log_SIMULATOR.csv"
+  button ""
+  group "Intensity response"
+    label "Measure a reference with a known emission curve. To apply the correction, tick <i>intensity correction</i> in Measure or Data; raw data are not changed."
+    label "Reference"
+    combo [NIST SRM 2242 (glass, 532 nm) | Tungsten-halogen lamp (blackbody) | Table from a file (shift, intensity)]
+    label "Temperature"
+    spin QDoubleSpinBox 1000..4000  K
+    label "Table"
+    button "Choose table…"
+    label "no table"
+    label "Exposure"
+    spin QDoubleSpinBox 0.01..600  s
+    label "Scans"
+    spin QSpinBox 1..1000 
+  button "▶  MEASURE REFERENCE"
+  button "Use a saved spectrum…"
+  group "Result"
+    label "—"
+    button "Accept"
+    button "Discard"
+  group "In use"
+    label "No intensity correction for SIMULATOR, 532 nm."
+    button "Remove correction"
+  label "Calibrations of this instrument and channel, newest first; the active one is used. Files: <config>/libreraman"
+  button ""
+  button "Make active"
+  button "Revert to factory calibration"
+  button "Open folder"
+  group "Quick check"
+    label "Measure one standard and compare its bands with the reference values. The calibration is not changed."
+    label "Standard"
+    combo [acetone | acetonitrile | anatase | barium sulfate | benzene | benzonitrile | calcite | carbon tetrachloride | chloroform | cyclohexane | cyclohexane (lit) | diamond | dichloromethane | dmso | ethanol | ethylene glycol | indene | isopropanol | methanol | naphthalene | paracetamol | polystyrene | ptfe | rutile | silicon | sulfur | toluene | toluene/acetonitrile 50:50]
+    label "Bands (cm⁻¹): 261.5 m · 364.0 s · 667.0 s · 760.0 m · 1216.0 m · 3019.0 s"
+    label "Exposure"
+    spin QDoubleSpinBox 0.01..600  s
+    label "Scans"
+    spin QSpinBox 1..1000 
+    label "Tolerance (RMS)"
+    spin QDoubleSpinBox 0.1..50  cm⁻¹
+  button "▶  CHECK"
+  button "Check a saved spectrum…"
+  group "Result"
+    label "—"
+  button ""
+  group "1 · Standards"
+    label "<b>carbon tetrachloride</b> bands (cm⁻¹; s/m/w = strong/medium/weak): 218.0 s · 314.0 s · 459.0 s · 762.0 m · 790.0 m"
+  group "2 · Spectra"
+    label "<b>Standard 1 of 2</b> (0 measured). Put in <b>carbon tetrachloride</b>, close the compartment, press ARM on the instrument, then MEASURE.<br>Measure all ticked standards, then Fit."
+    label "Exposure"
+    spin QDoubleSpinBox 0.01..600  s
+    label "Scans"
+    spin QSpinBox 1..1000 
+    label "Match against"
+    combo [calibration in use | factory calibration]
+    button "retry with factory" checkable
+    button ""
+    button "▶  MEASURE"
+    button "Load file…"
+    button "■  Stop"
+  group "3 · Fit and accept"
+    button "Polynomial correction" checkable
+    label "degree"
+    combo [auto | 1 | 2 | 3]
+    label "Smooth correction of the factory calibration through all bands; needs bands spread over the spectrum."
+    button "One-point offset / laser wavelength" checkable
+    label "Corrects a drifted laser wavelength; one band suffices (e.g. silicon 520.5 cm⁻¹)."
+    button "Fit calibration (measure a standard first)"
+  group "4 · Check and accept"
+    label "—"
+    button "Match against the factory calibration"
+    button "✓  Accept"
+    button "Reject"
+  button ""
+  label "Dashed lines: reference bands · ◆ matched peaks. x axis: calibration in use."
+  button "show with the new calibration" checkable
+  button "" #ScrollLeftButton
+  button "" #ScrollRightButton
+== window connected (simulator)
+label "INSTRUMENT"
+label "● SIMULATOR"
+label "example spectra, no instrument"
+label "LASER"
+label "○ NOT ARMED"
+label "press ARM on the instrument"
+label "COMPARTMENT"
+label "■ CLOSED"
+label "CHANNEL"
+label "532 nm"
+label "REMOTE"
+label "READ-ONLY"
+label "127.0.0.1:<port>"
+button "■  STOP"
+label "<b>Simulator:</b> sample"
+combo [ethanol | chloroform | carbon tetrachloride | water | zinc sulfide | demo: sample changing under the laser (ethanol) | reaction: ethanol evaporating from water | reaction: A → B → C (ethanol → chloroform → CCl4, demo)]
+button "Press ARM"
+button "Open compartment"
+button "Close compartment"
+button "Lid-open accessory" checkable
+button "Measure" checkable
+button "Data" checkable
+button "Library" checkable
+button "Analysis" checkable
+button "Calibration" checkable
+label "Cora 5000 S/N SIMULATOR · 532 nm · simulator"
+label "In use: Factory calibration (built-in)"
+button "↺  Revert to factory calibration"
+label "ⓘ  The 532 nm channel has no LibreRaman calibration."
+label "Remind after"
+spin QSpinBox 0..3650  days
+tabs [Calibrate | Quick check | History | Intensity | Instrument log]
+  label "Instrument log of S/N SIMULATOR: one row per calibration and quick check. File: <config>/libreraman/instrument-log_SIMULATOR.csv"
+  button ""
+  group "Intensity response"
+    label "Measure a reference with a known emission curve. To apply the correction, tick <i>intensity correction</i> in Measure or Data; raw data are not changed."
+    label "Reference"
+    combo [NIST SRM 2242 (glass, 532 nm) | Tungsten-halogen lamp (blackbody) | Table from a file (shift, intensity)]
+    label "Temperature"
+    spin QDoubleSpinBox 1000..4000  K
+    label "Table"
+    button "Choose table…"
+    label "no table"
+    label "Exposure"
+    spin QDoubleSpinBox 0.01..600  s
+    label "Scans"
+    spin QSpinBox 1..1000 
+  button "▶  MEASURE REFERENCE"
+  button "Use a saved spectrum…"
+  group "Result"
+    label "—"
+    button "Accept"
+    button "Discard"
+  group "In use"
+    label "No intensity correction for SIMULATOR, 532 nm."
+    button "Remove correction"
+  label "Calibrations of this instrument and channel, newest first; the active one is used. Files: <config>/libreraman"
+  button ""
+  button "Make active"
+  button "Revert to factory calibration"
+  button "Open folder"
+  group "Quick check"
+    label "Measure one standard and compare its bands with the reference values. The calibration is not changed."
+    label "Standard"
+    combo [acetone | acetonitrile | anatase | barium sulfate | benzene | benzonitrile | calcite | carbon tetrachloride | chloroform | cyclohexane | cyclohexane (lit) | diamond | dichloromethane | dmso | ethanol | ethylene glycol | indene | isopropanol | methanol | naphthalene | paracetamol | polystyrene | ptfe | rutile | silicon | sulfur | toluene | toluene/acetonitrile 50:50]
+    label "Bands (cm⁻¹): 261.5 m · 364.0 s · 667.0 s · 760.0 m · 1216.0 m · 3019.0 s"
+    label "Exposure"
+    spin QDoubleSpinBox 0.01..600  s
+    label "Scans"
+    spin QSpinBox 1..1000 
+    label "Tolerance (RMS)"
+    spin QDoubleSpinBox 0.1..50  cm⁻¹
+  button "▶  CHECK"
+  button "Check a saved spectrum…"
+  group "Result"
+    label "—"
+  button ""
+  group "1 · Standards"
+    label "<b>carbon tetrachloride</b> bands (cm⁻¹; s/m/w = strong/medium/weak): 218.0 s · 314.0 s · 459.0 s · 762.0 m · 790.0 m"
+  group "2 · Spectra"
+    label "<b>Standard 1 of 2</b> (0 measured). Put in <b>carbon tetrachloride</b>, close the compartment, press ARM on the instrument, then MEASURE.<br>Measure all ticked standards, then Fit."
+    label "Exposure"
+    spin QDoubleSpinBox 0.01..600  s
+    label "Scans"
+    spin QSpinBox 1..1000 
+    label "Match against"
+    combo [calibration in use | factory calibration]
+    button "retry with factory" checkable
+    button ""
+    button "▶  MEASURE"
+    button "Load file…"
+    button "■  Stop"
+  group "3 · Fit and accept"
+    button "Polynomial correction" checkable
+    label "degree"
+    combo [auto | 1 | 2 | 3]
+    label "Smooth correction of the factory calibration through all bands; needs bands spread over the spectrum."
+    button "One-point offset / laser wavelength" checkable
+    label "Corrects a drifted laser wavelength; one band suffices (e.g. silicon 520.5 cm⁻¹)."
+    button "Fit calibration (measure a standard first)"
+  group "4 · Check and accept"
+    label "—"
+    button "Match against the factory calibration"
+    button "✓  Accept"
+    button "Reject"
+  button ""
+  label "Dashed lines: reference bands · ◆ matched peaks. x axis: calibration in use."
+  button "show with the new calibration" checkable
+  button "" #ScrollLeftButton
+  button "" #ScrollRightButton
+tabs [Chemometrics | Computed spectra]
+  label "<b>Computed and experimental spectra</b> (normalised)"
+  button "Export ▾"
+  label "<b>Band assignment</b> (current structure)"
+  label "no experimental spectrum"
+  button ""
+  label "<b>Structures</b> (tick to show)"
+  button "Open…"
+  button "Folder…"
+  button "Remove"
+  label "<i>Open the output of a frequency calculation with Raman activities.</i>"
+  group "Intensities"
+    label "Show"
+    combo [cross-section (laser, T) | Raman activity]
+    label "Laser"
+    spin QDoubleSpinBox 200..2000  nm
+    label "Temperature"
+    spin QDoubleSpinBox 1..2000  K
+  group "Frequency scaling (current structure)"
+    label "Factor"
+    spin QDoubleSpinBox 0.5..1.5 
+    button "two regions" checkable
+    label "Split at"
+    spin QDoubleSpinBox 100..5000  cm⁻¹
+    label "Factor above"
+    spin QDoubleSpinBox 0.5..1.5 
+    label "Matching"
+    combo [Hungarian (optimal) | nearest]
+    label "Tolerance"
+    spin QDoubleSpinBox 1..200  cm⁻¹
+    button "Fit to experimental"
+    button "Compare all"
+  group "Broadening and plot"
+    label "Profile"
+    combo [Lorentzian | Gaussian | pseudo-Voigt]
+    label "FWHM"
+    spin QDoubleSpinBox 0.5..200  cm⁻¹
+    label "η"
+    spin QDoubleSpinBox 0..1 
+    label "Layout"
+    combo [stacked | overlay | mirror]
+    button "sticks" checkable
+    button "baseline-correct experimental" checkable
+  tabs [PCA | EFA | Pure variables | MCR-ALS | NNLS fit | Peak trends]
+    button "Add band"
+    button "Remove band"
+    label "Normalise"
+    combo [None | Ratio to band | First spectrum = 1]
+    combo []
+    label "Kinetic fit"
+    combo [None | Exponential  A + B·e^(−t/τ) | Linear  a + b·t]
+    button "Export ▾"
+    label "Values"
+    button ""
+    label "Trends"
+    label "Bands"
+    button ""
+    label "Spectra and bands"
+    label "Add a band: from the peaks of the mean spectrum (Add band) or by right-clicking in the spectra."
+    label "Fit"
+    combo []
+    label "with"
+    combo [MCR-ALS spectra | Reference spectra | Pure-variable estimates]
+    button "Reference spectra…"
+    label "Background"
+    spin QSpinBox -1..6 
+    button "Export ▾"
+    label "No reference spectra loaded"
+    label "Residual"
+    label "Fit"
+    group "Model"
+      label "Components"
+      spin QSpinBox 1..12 
+      label "Start from"
+      combo [SIMPLISMA spectra | OPA spectra | EFA concentrations]
+    group "Constraints"
+      button "Non-negative concentrations" checkable
+      button "Non-negative spectra" checkable
+      button "Unimodal concentrations" checkable
+      button "Closure, total" checkable
+      spin QDoubleSpinBox 0..1e+09 
+      button "Known spectra…"
+      button "Clear"
+      label "No fixed spectra"
+    group "Iterations"
+      label "Maximum"
+      spin QSpinBox 1..10000 
+      label "Convergence"
+      spin QDoubleSpinBox 0..10  %
+    button "▶ Run"
+    button "■ Stop"
+    button "Rotational ambiguity"
+    button "Show band extremes" checkable
+    button "Export ▾"
+    label "Lack of fit"
+    label "Concentration profiles"
+    label "Resolved spectra"
+    combo [SIMPLISMA (pure variables) | OPA (purest spectra) | OPA (purest variables)]
+    label "Components"
+    spin QSpinBox 1..15 
+    label "Offset"
+    spin QDoubleSpinBox 0..100  %
+    button "Export ▾"
+    label "Pure-component estimates"
+    label "Purity / dissimilarity"
+    label "Singular values"
+    spin QSpinBox 1..15 
+    label "solid: forward (spectra 1…i), dashed: backward (spectra i…n)"
+    button "Export ▾"
+    label "Evolving factor analysis"
+    label "Components"
+    spin QSpinBox 1..20 
+    label "Scaling"
+    combo [None | Mean-centred | Autoscaled]
+    combo [Scores | Scores vs time | Q vs T²]
+    spin QSpinBox 1..20 
+    label "vs"
+    spin QSpinBox 1..20 
+    combo [No labels | Number | Name | Time]
+    button "Export ▾"
+    label "Loadings"
+    label "Scores"
+    label "Explained variance"
+    label "PCA needs at least two spectra."
+    button "" #ScrollLeftButton
+    button "" #ScrollRightButton
+  group "Data set"
+    button "Add files…"
+    button "Remove"
+    button "Clear"
+    button "All/none"
+    label "No spectra. Add files or a time series."
+  group "Preprocessing"
+    label "Region"
+    button "" checkable
+    spin QDoubleSpinBox -2000..10000 
+    label "–"
+    spin QDoubleSpinBox -2000..10000 
+    label "Smoothing"
+    button "" checkable
+    spin QSpinBox 5..51  points
+    label "Baseline"
+    combo [No baseline correction | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
+    label "Strength"
+    label "Normalise"
+    combo [None | Maximum | Area | Band]
+    spin QDoubleSpinBox -2000..10000  cm⁻¹
+    label "Derivative"
+    combo [None | 1st | 2nd]
+    spin QSpinBox 5..51  points
+  label "Preview"
+  combo [Preprocessed | Raw, with region]
+  button "" #ScrollLeftButton
+  button "" #ScrollRightButton
+label "No library open"
+label "<span style='color:#666666'>Create or open a library file (Library ▸ New / Open).</span>"
+button "Library"
+button "Import"
+button "Export"
+label "<span style='color:#666666'>Select an entry to see its spectrum</span>"
+tabs [Details | Match]
+  button "Load query…"
+  combo [Full spectrum | Peaks | Mixture]
+  combo [no baseline | ALS | ARPLS | ROLLING_BALL | SNIP | SNIP4 | AIRPLS]
+  combo [no derivative | 1st derivative | 2nd derivative]
+  spin QDoubleSpinBox 1..50  cm⁻¹
+  spin QSpinBox 1..200 
+  button "Filters" checkable
+  button "Match"
+  button ""
+  label "<p style='color:#666666'>No entry selected.</p>"
+  button "" #ScrollLeftButton
+  button "" #ScrollRightButton
+edit placeholder "Search name, formula, CAS, tags, notes…"
+  button ""
+combo [All classes]
+combo [All sources | Own | RRUFF | Literature | Computed | Manufacturer]
+combo [Any laser | 532 nm | 785 nm | 1064 nm]
+button ""
+button "Add…"
+button "From file…"
+button "Edit…"
+button "Delete"
+label "Show"
+combo [Overlay | Stacked | Heat map]
+label "Normalise"
+combo [none | max | area]
+label "Baseline"
+combo [as Measure page | none | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
+spin QDoubleSpinBox 0..10 
+spin QSpinBox 0..1000  cm⁻¹
+button "difference A − B" checkable
+label "Stacked:  offset"
+label "angle"
+button "one colour" checkable
+label "Band help:"
+button "organic" checkable
+button "inorganic" checkable
+button "intensity correction" checkable
+button "Calculator…"
+button "Add to library…"
+button "Match"
+button "Export ▾"
+label "<b>Peaks</b>"
+label "S/N ≥"
+spin QDoubleSpinBox 1..10000 
+label "on"
+combo [processed | raw]
+label "labels"
+combo [off | current | all ticked]
+label "fit"
+combo [pvoigt | voigt | lorentz | gauss]
+label "max."
+spin QSpinBox 1..40 
+button "Fit peaks in view"
+button "Clear fit"
+button ""
+label "<b>Spectra</b> (tick to show; drop files here)"
+button "Open…"
+button "Remove"
+button "Clear"
+button "All"
+button "None"
+label "<b>Baseline</b>"
+combo [No baseline correction | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
+label "strength"
+label "show"
+button "raw" checkable
+button "corrected" checkable
+button "both" checkable
+button "baseline" checkable
+button "earlier spectra" checkable
+group "Series"
+  label "Spectrum"
+  label "—"
+  label "Next in"
+  label "—"
+  label "Elapsed"
+  label "—"
+  label "Ends"
+  label "—"
+group "Trend"
+  label "band at"
+  spin QSpinBox 100..4000  cm⁻¹
+  button "peaks ▾"
+  combo [trend | waterfall]
+group "Detector"
+  label "Signal"
+  label "—"
+  label "Dark level"
+  label "—"
+  label "Saturation"
+  label "—"
+  label "Fluorescence"
+  label "—"
+  label "Laser"
+group "Last spectrum"
+  label "Time"
+  label "—"
+  button "Add to library…"
+  button "⋯"
+  label "Settings"
+  label "—"
+  label "Peaks (cm⁻¹)"
+  label "—"
+button "▶  MEASURE"
+button "⟳  START SERIES"
+button "Clear"
+button "■  Stop"
+button "❚❚  Pause" checkable
+button "◎  Focus…" #focus
+group "Sample"
+  label "Name"
+  edit placeholder "sample name (used in file names)"
+  label "Saved in"
+  label "<tmp>/data"
+  button "Change…"
+group "Spectrum"
+  label "Exposure"
+  spin QDoubleSpinBox 0.01..600  s
+  label "Scans"
+  spin QSpinBox 1..10000 
+  label "Acquisition"
+  spin QDoubleSpinBox 0..36000  s
+  label "Pre-bleach"
+  spin QDoubleSpinBox 0..3600  s
+  label "Background"
+  combo [each spectrum | once (series) | none]
+  label "Laser"
+  combo [532 nm | 1064 nm]
+group "Time series"
+  button "measure repeatedly" checkable
+  button "as fast as possible (laser stays on)" checkable
+  label "Every"
+  spin QDoubleSpinBox 0.1..100000 
+  combo [s | min | h]
+  label "minimum ≈ 10.2 s per spectrum"
+  label "Stop after"
+  combo [number of spectra | duration (h)]
+  label "Spectra"
+  spin QSpinBox 1..100000 
+  label "Duration"
+  spin QDoubleSpinBox 0..1000  h
+  label "Start"
+  combo [now | in 1 min | in 10 min | in 1 h | at]
+  spin QTimeEdit
+button "Processing" checkable
+group ""
+  button "remove cosmic rays" checkable
+  button "smooth (Savitzky–Golay)" checkable
+  button "intensity correction" checkable
+  label "Normalise"
+  combo [none | max | area]
+  label "Derivative"
+  combo [none | 1st | 2nd]
+button ""

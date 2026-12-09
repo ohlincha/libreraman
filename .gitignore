@@ -7,3 +7,4 @@ captures/
 *.csv
 __pycache__/
 .venv/
+cpp/tests/golden/baseline/**/*.actual

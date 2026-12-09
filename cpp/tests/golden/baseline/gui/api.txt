@@ -1,0 +1,78 @@
+endpoints:
+  GET /status
+  GET /info
+  GET /spectra
+  GET /spectra/{id}
+  POST /measure
+  POST /series
+  GET /series/progress
+  GET /jobs/{id}
+  POST /stop
+  POST /process
+  POST /peaks
+  GET /standards
+  GET /log
+  POST /match
+limits:
+{
+    "averages": [
+        1,
+        10000
+    ],
+    "count": [
+        1,
+        100000
+    ],
+    "duration_s": [
+        1,
+        3600000
+    ],
+    "exposure_s": [
+        0.01,
+        600
+    ],
+    "interval_s": [
+        0.1,
+        100000
+    ],
+    "prebleach_s": [
+        0,
+        3600
+    ],
+    "start_delay_s": [
+        0,
+        604800
+    ]
+}
+info shape:
+{
+    "api_version": "number",
+    "data_folder": "string",
+    "instrument": {
+        "calibration": "string",
+        "connection": "string",
+        "model": "string",
+        "serial": "string",
+        "simulated": "bool"
+    },
+    "name": "string",
+    "remote_control": "bool",
+    "version": "string"
+}
+status shape:
+{
+    "armed": "bool",
+    "busy": "bool",
+    "channel": "number",
+    "compartment_open": "bool",
+    "connection": "string",
+    "job": "null",
+    "laser_on": "bool",
+    "model": "string",
+    "paused": "bool",
+    "remote_control": "bool",
+    "serial": "string",
+    "series_running": "bool",
+    "simulated": "bool",
+    "time": "string"
+}
