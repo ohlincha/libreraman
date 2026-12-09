@@ -506,6 +506,31 @@ private slots:
         m->close();
     }
 
+    void connectionFileAsInTheManual() {        // docs/MANUAL.md "The connection file": written by hand
+        const QString path = m_cfg.filePath("hand.conf");
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("\xEF\xBB\xBF[other]\nuser=ignored\n\n[Molly]\n# comment\n; comment\nHost = 192.168.1.20\n"
+                "PORT=8443\nnamespace=urn:example:molly\nuser=Operator\npassword=a,b\\c@d\n"
+                "certificate_sha256=ABCDEF0123456789abcdef0123456789ABCDEF0123456789abcdef0123456789\n");
+        f.close();
+        const Connection c = readConnectionFile(path);
+        QCOMPARE(c.host, QStringLiteral("192.168.1.20"));
+        QCOMPARE(c.port, 8443);
+        QCOMPARE(c.ns, QStringLiteral("urn:example:molly"));
+        QCOMPARE(c.user, QStringLiteral("Operator"));
+        QCOMPARE(c.password, QStringLiteral("a,b\\c@d"));
+        QCOMPARE(c.certSha256, QByteArray("abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"));
+        QFile g(m_cfg.filePath("min.conf"));                 // only the required keys: defaults for the rest
+        QVERIFY(g.open(QIODevice::WriteOnly));
+        g.write("[molly]\nnamespace=urn:example:molly\nuser=u\n");
+        g.close();
+        const Connection d = readConnectionFile(g.fileName());
+        QCOMPARE(d.host, QStringLiteral("10.10.0.1"));
+        QCOMPARE(d.port, 8443);
+        QVERIFY(d.password.isEmpty() && d.certSha256.isEmpty());
+    }
+
     void connectionFileValues() {
         // passwords with , \ @ " and = are kept as written (no INI quoting)
         const QString path = m_cfg.filePath("values/molly.conf");
