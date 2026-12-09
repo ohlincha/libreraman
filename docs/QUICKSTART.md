@@ -76,7 +76,7 @@ distance knob while LibreRaman shows the signal live:
 ![Focus mode: live numbers, best so far and the live spectrum (simulator)](quickstart-focus.png)
 
 1. Sample in place, compartment closed, **ARM** pressed.
-2. On the Measure page press **◎ Focus…** (below *Stop*). The Focus window opens.
+2. On the Measure page press **◎ Focus…** (beside *Stop* and *Pause*). The Focus window opens.
 3. Press **◎ START FOCUS**. The laser stays **on**; short spectra (0.2 s) follow one another.
 4. Turn the **distance knob slowly**. Watch the two big numbers — the **strongest band** and the **total Raman
    signal** — and the bars showing how close you are to the **best so far**. The numbers rise to a maximum and

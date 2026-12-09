@@ -150,7 +150,7 @@ MeasurePage::MeasurePage(Controller* ctl, QWidget* parent) : Page(parent), m_ctl
     setController(ctl);
     auto* grid = new QGridLayout(this);
     grid->setContentsMargins(6, 2, 6, 4);
-    grid->setHorizontalSpacing(10);
+    grid->setHorizontalSpacing(8);
     grid->setVerticalSpacing(4);
 
     // live spectrum
@@ -352,10 +352,10 @@ void MeasurePage::setMolly(bool on) {
 
 QWidget* MeasurePage::buildSettingsPanel() {
     auto* outer = new QWidget;
-    outer->setFixedWidth(380);
+    outer->setFixedWidth(380);                      // 1536×864 at 125 % (1229 px wide) fits
     auto* ov = new QVBoxLayout(outer);
     ov->setContentsMargins(0, 0, 0, 0);
-    ov->setSpacing(4);
+    ov->setSpacing(3);
     m_btnOnce = new QPushButton(QStringLiteral("▶  MEASURE"));
     m_btnSeries = new QPushButton(QStringLiteral("⟳  START SERIES"));
     m_btnStop = new QPushButton(QStringLiteral("■  Stop"));
@@ -363,7 +363,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
     m_btnOnce->setStyleSheet(theme::bigButtonStyle(theme::Action::Measure));
     m_btnSeries->setStyleSheet(theme::bigButtonStyle(theme::Action::Series));
     for (QPushButton* b : {m_btnOnce, m_btnSeries})
-        b->setMinimumHeight(46);
+        b->setMinimumHeight(40);
     for (QPushButton* b : {m_btnStop, m_btnPause})
         b->setMinimumHeight(28);
     m_btnOnce->setToolTip(QStringLiteral("Take one spectrum with the settings below"));
@@ -372,7 +372,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
     m_btnPause->setToolTip(QStringLiteral("Pause the series before its next spectrum; press again to continue"));
     m_btnPause->setCheckable(true);
     m_btnClear = new QPushButton(QStringLiteral("Clear"));
-    m_btnClear->setMinimumHeight(46);
+    m_btnClear->setMinimumHeight(40);
     m_btnClear->setToolTip(QStringLiteral("Clear the plot, the trend and the panels below (saved files are kept)"));
     connect(m_btnClear, &QPushButton::clicked, this, &MeasurePage::clearAll);
     connect(m_btnOnce, &QPushButton::clicked, this, &MeasurePage::measureOnce);
@@ -391,15 +391,16 @@ QWidget* MeasurePage::buildSettingsPanel() {
     seriesRow->addWidget(m_btnSeries, 1);
     seriesRow->addWidget(m_btnClear, 1);
     ov->addLayout(seriesRow);
-    auto* stopRow = new QHBoxLayout;
-    stopRow->addWidget(m_btnStop, 2);
-    stopRow->addWidget(m_btnPause, 1);
-    ov->addLayout(stopRow);
     auto* focusBtn = m_focusBtn = new QPushButton(QStringLiteral("◎  Focus…"));
     focusBtn->setObjectName(QStringLiteral("focus"));
+    focusBtn->setMinimumHeight(28);
     focusBtn->setToolTip(QStringLiteral("Live spectra with the laser on, to set the sample distance"));
     connect(focusBtn, &QPushButton::clicked, this, &MeasurePage::openFocus);
-    ov->addWidget(focusBtn);
+    auto* stopRow = new QHBoxLayout;                // Stop, Pause and Focus in one row (Molly: no Focus)
+    stopRow->addWidget(m_btnStop, 2);
+    stopRow->addWidget(m_btnPause, 1);
+    stopRow->addWidget(focusBtn, 1);
+    ov->addLayout(stopRow);
 
     auto* scroll = m_settingsScroll = new QScrollArea;
     scroll->setWidgetResizable(true);
@@ -481,9 +482,9 @@ QWidget* MeasurePage::buildSettingsPanel() {
     g->addWidget(m_lblPrebleach = new QLabel(QStringLiteral("Pre-bleach")), 1, 2);
     g->addWidget(m_prebleach, 1, 3);
     g->addWidget(m_lblBackground = new QLabel(QStringLiteral("Background")), 2, 0);
-    g->addWidget(m_background, 2, 1, 1, 3);
-    g->addWidget(m_lblLaser = new QLabel(QStringLiteral("Laser")), 3, 0);
-    g->addWidget(m_channel, 3, 1, 1, 3);
+    g->addWidget(m_background, 2, 1);
+    g->addWidget(m_lblLaser = new QLabel(QStringLiteral("Laser")), 2, 2);
+    g->addWidget(m_channel, 2, 3);
     // Molly (in place of Pre-bleach): the device chooses integration time and scans unless unticked
     m_mollyAuto = new QCheckBox(QStringLiteral("automatic"));
     m_mollyAuto->setObjectName(QStringLiteral("mollyAutomatic"));
@@ -492,8 +493,8 @@ QWidget* MeasurePage::buildSettingsPanel() {
     g->addWidget(m_mollyAuto, 1, 2, 1, 2);
     m_mollyAuto->setVisible(false);
     connect(m_mollyAuto, &QCheckBox::toggled, this, &MeasurePage::updateMinInterval);
-    g->setColumnStretch(1, 1);
-    g->setColumnStretch(3, 1);
+    g->setColumnStretch(1, 3);                     // (Background's entries are the longest)
+    g->setColumnStretch(3, 2);
     v->addWidget(s);
 
     // ---- time series
@@ -529,9 +530,11 @@ QWidget* MeasurePage::buildSettingsPanel() {
     fl->addRow(m_fastest);
     fl->addRow(QStringLiteral("Every"), irow);
     fl->addRow(QString(), m_minLabel);
-    fl->addRow(QStringLiteral("Stop after"), m_stopBy);
-    fl->addRow(QStringLiteral("Spectra"), m_count);
-    fl->addRow(QStringLiteral("Duration"), m_duration);
+    auto* endRow = new QHBoxLayout;                 // what Stop after counts, beside it (the other one hidden)
+    endRow->addWidget(m_stopBy, 3);
+    endRow->addWidget(m_count, 2);
+    endRow->addWidget(m_duration, 2);
+    fl->addRow(QStringLiteral("Stop after"), endRow);
     fl->addRow(QStringLiteral("Start"), srow);
     connect(m_exposure, &QDoubleSpinBox::valueChanged, this, &MeasurePage::updateMinInterval);
     connect(m_averages, &QSpinBox::valueChanged, this, &MeasurePage::updateMinInterval);
@@ -583,11 +586,18 @@ QWidget* MeasurePage::buildSettingsPanel() {
     m_strength->setRange(0, 100);
     m_strength->setValue(60);
     m_strength->setToolTip(QStringLiteral("Baseline stiffness: larger = smoother baseline"));
-    m_strength->setMinimumWidth(70);       // laptop screens: the bar must not squeeze the slider away
+    m_strength->setMinimumWidth(60);       // laptop screens: the bar must not squeeze the slider away
     m_strength->setMaximumWidth(120);
     // the long method names (popup) must not widen the bar and push the right-hand panel off the window
     m_baseline->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    m_baseline->setMinimumContentsLength(16);
+    m_baseline->setMinimumContentsLength(12);
+    {   // wider screens: up to the longest name
+        int w = 0;
+        for (int i = 0; i < m_baseline->count(); ++i)
+            w = std::max(w, m_baseline->fontMetrics().horizontalAdvance(m_baseline->itemText(i)));
+        m_baseline->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        m_baseline->setMaximumWidth(w + 40);
+    }
     m_despike = new QCheckBox(QStringLiteral("remove cosmic rays"));
     m_despike->setChecked(true);
     m_smoothing = new QCheckBox(QStringLiteral("smooth (Savitzky–Golay)"));
@@ -617,7 +627,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
     connect(m_derivative, &QComboBox::currentIndexChanged, this, &MeasurePage::processingChanged);
     m_plotBar->addWidget(new QLabel(QStringLiteral("<b>Baseline</b>")));
     m_plotBar->addWidget(m_baseline);
-    m_plotBar->addSpacing(8);
+    m_plotBar->addSpacing(4);
     m_strengthLabel = new QLabel(QStringLiteral("strength"));
     m_plotBar->addWidget(m_strengthLabel);
     m_plotBar->addWidget(m_strength);
@@ -643,10 +653,10 @@ QWidget* MeasurePage::buildSettingsPanel() {
         processingChanged();                            // with the reset slider
     });
     connect(m_strength, &QSlider::valueChanged, this, [strengthMode] { strengthMode(false); });
-    m_plotBar->addSpacing(16);
+    m_plotBar->addSpacing(6);
     m_plotBar->addWidget(new QLabel(QStringLiteral("show")));
     m_plotBar->addLayout(shrow);
-    m_plotBar->addSpacing(16);
+    m_plotBar->addSpacing(6);
     {   // which curves besides the newest spectrum (remembered)
         const QSettings st;
         m_showBaseline = new QCheckBox(QStringLiteral("baseline"));
@@ -675,7 +685,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
     for (QGroupBox* gb : w->findChildren<QGroupBox*>()) {   // compact boxes
         if (QLayout* l = gb->layout()) {
             l->setContentsMargins(8, 4, 8, 6);
-            l->setSpacing(4);
+            l->setSpacing(3);
         }
     }
     v->addStretch();
@@ -686,6 +696,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
     for (QLineEdit* le : w->findChildren<QLineEdit*>())
         le->setMinimumWidth(60);
     m_intervalUnit->setMinimumContentsLength(3);
+    m_channel->setMinimumContentsLength(6);         // "532 nm": room for Background in the same row
     m_start->setMinimumContentsLength(6);
     updateEnabled();
     return outer;
@@ -877,8 +888,10 @@ void MeasurePage::updateEnabled() {
     m_intervalUnit->setEnabled(on && !fast);
     m_minLabel->setEnabled(on);
     m_stopBy->setEnabled(on);
-    m_count->setEnabled(on && m_stopBy->currentIndex() == 0);
-    m_duration->setEnabled(on && m_stopBy->currentIndex() == 1);
+    m_count->setEnabled(on);
+    m_duration->setEnabled(on);
+    m_count->setVisible(m_stopBy->currentIndex() == 0);
+    m_duration->setVisible(m_stopBy->currentIndex() == 1);
     m_start->setEnabled(on);
     m_startAt->setVisible(m_start->currentIndex() == 4);
     m_startAt->setEnabled(on);

@@ -98,7 +98,7 @@ has *Clear*.
 
 ### Focus mode
 
-**◎ Focus…** (below Stop on the Measure page) opens a window for setting the sample distance with the instrument's
+**◎ Focus…** (beside Stop and Pause on the Measure page) opens a window for setting the sample distance with the instrument's
 distance knob. **START FOCUS** takes a dark background, switches the laser on and keeps it on, and measures short
 spectra one after another (*Exposure*, 0.2 s by default). For each spectrum it shows
 
@@ -214,7 +214,7 @@ calibration…**; it is stored per serial number and used whenever that instrume
 using one or more reference standards. The header shows which calibration is in use; **Revert to factory
 calibration** returns to the factory one at any time.
 
-### Steps
+### Steps (one tab each; Check and accept stays below them)
 
 1. **Standards.** Tick the standard(s) you have. Below the list are the reference bands of the selected one.
 2. **Spectra.** Put the standard in, close the compartment, arm, press **MEASURE** (or *Load file…*). The
