@@ -204,6 +204,8 @@ void GuiTestBaseline::windowControls() {
                              QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation), m_cfg.path()})
         out.replace(QDir::toNativeSeparators(p).toUtf8(), "<config>");
     out.replace(QDir::toNativeSeparators(m_tmp.path()).toUtf8(), "<tmp>");
+    if (const QString home = QDir::homePath(); m_tmp.path().startsWith(home + '/'))   // (shown as ~\...)
+        out.replace(QDir::toNativeSeparators("~" + m_tmp.path().mid(home.size())).toUtf8(), "<tmp>");
     {   // and the rest of such a path with '/'
         QString t = QString::fromUtf8(out);
         static const QRegularExpression path(QStringLiteral("<(config|tmp)>[^\\s\"]*"));
