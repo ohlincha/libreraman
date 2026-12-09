@@ -82,7 +82,17 @@ public slots:
     void shutDownInstrument();
     void raiseWindow();                               // brought to the front (a second instance was started)
     void showHelp(lr::gui::HelpWindow::Doc d);         // Help > Quick start / Manual (one help window)
+    void showNetworkHelp();                            // Help > Molly network set-up (section of the manual)
 
+    // ---- Molly (Instrument menu). Instrument > Cora 5000 / Molly: stores the choice (Controller::setKind) and
+    // reconnects (simulator stays simulator). Refused while a measurement runs.
+    void chooseInstrument(lr::gui::Controller::Kind k);
+    // Instrument > Molly connection file…: checks the file (molly::readConnectionFile) and copies it to
+    // molly::defaultConnectionPath() (owner-only); errors are shown and logged. Then reconnects to Molly.
+    bool importMollyConnection(const QString& path);
+    // Instrument > Molly address… (stored in the connection file; Ethernet dock: 10.10.0.1)
+    bool setMollyAddress(const QString& host);
+    void forgetMollyCertificate();                     // Instrument > Forget Molly's certificate
 private slots:
     void onStatus(const lr::gui::StatusView& st);
     void onError(const QString& msg);
@@ -97,6 +107,10 @@ protected:
 private:
     void buildMenus();
     QWidget* buildSimulatorBar();
+    void updateForKind();                             // menus, simulator bar, title of the instrument choice
+    QString mollyFileRefusal() const;                 // why the connection file can't change now ("": it can)
+    void reconnectMolly();                            // after a change of the connection file (real Molly)
+    void mollyMessage(const QString& text, bool warning = false);
     void updateTitle(bool laserOn);
     void updateRemoteTile();
 
@@ -106,6 +120,14 @@ private:
     StatusStrip* m_strip;
     QWidget* m_simBar;
     QComboBox* m_simSample = nullptr;
+    QStringList m_coraSamples;                        // simulator samples of each instrument
+    std::vector<QWidget*> m_simCoraOnly;              // ARM, compartment, lid accessory
+    std::vector<QAction*> m_coraOnly, m_mollyOnly;    // Instrument menu entries of one instrument
+    QAction* m_kindCora = nullptr;
+    QAction* m_kindMolly = nullptr;
+    QAction* m_snrAction = nullptr;
+    QAction* m_mollyAddress = nullptr;
+    QAction* m_mollyForget = nullptr;
     QStackedWidget* m_stack;
     MeasurePage* m_measure;
     std::vector<Page*> m_pages;                       // in pageAreas() order (m_pages[0] == m_measure)

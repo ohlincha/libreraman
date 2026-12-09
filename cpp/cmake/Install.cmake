@@ -4,7 +4,8 @@
 #   Linux:   <prefix>/bin/LibreRaman, LibreRamanCLI; desktop entry, hicolor icons, AppStream metainfo,
 #            udev rule (<prefix>/lib/udev/rules.d, i.e. /usr/lib/udev/rules.d for the .deb). `cpack` -> .deb
 #   macOS:   <prefix>/LibreRaman.app (CLI in Contents/MacOS next to the GUI; then macdeployqt)
-#   Windows: <prefix>/LibreRaman.exe, LibreRamanCLI.exe, libusb/hidapi DLLs, MSVC runtime (then windeployqt)
+#   Windows: <prefix>/LibreRaman.exe, LibreRamanCLI.exe, libusb/hidapi/OpenSSL 3 DLLs, MSVC runtime (then
+#            windeployqt)
 
 include(GNUInstallDirs)
 
@@ -14,6 +15,7 @@ set(LR_PKG ${CMAKE_CURRENT_SOURCE_DIR}/packaging)
 set(LR_ICON_PNG ${CMAKE_CURRENT_SOURCE_DIR}/resources/icon.png)
 set(LR_LICENSE ${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE)
 set(LR_NOTICES ${LR_PKG}/THIRD-PARTY-NOTICES.txt)
+set(LR_OPENSSL_LICENSE ${LR_PKG}/OPENSSL-LICENSE.txt)   # (Windows/macOS: OpenSSL is shipped)
 
 # mkicon: makes .ico / .icns / hicolor PNGs from resources/icon.png at build time (needs Qt Gui, so only
 # with the GUI; on Windows the Qt DLLs must be on PATH while building, as for running the tests).
@@ -55,12 +57,13 @@ if(WIN32)
     install(TARGETS libreraman RUNTIME DESTINATION .)
   endif()
   install(FILES ${LR_LICENSE} DESTINATION . RENAME LICENSE.txt)
-  install(FILES ${LR_NOTICES} DESTINATION .)
+  install(FILES ${LR_NOTICES} ${LR_OPENSSL_LICENSE} DESTINATION .)
   # MSVC runtime next to the programs (app-local; no vc_redist needed). The UCRT is part of Windows 10+.
   set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION .)
   set(CMAKE_INSTALL_UCRT_LIBRARIES FALSE)
   include(InstallRequiredSystemLibraries)
-  # libusb / hidapi DLLs (vcpkg: <installed>/<triplet>/bin; or LIBUSB_ROOT/HIDAPI_ROOT/bin)
+  # libusb / hidapi DLLs (vcpkg: <installed>/<triplet>/bin; or LIBUSB_ROOT/HIDAPI_ROOT/bin), and OpenSSL 3 (vcpkg
+  # openssl) for Qt's OpenSSL TLS backend, which loads them from the program's folder (Molly's TLS 1.0)
   set(lr_dll_hints ${LIBUSB_ROOT}/bin ${HIDAPI_ROOT}/bin ${LIBUSB_PREFIX}/bin ${HIDAPI_PREFIX}/bin)
   if(DEFINED _VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
     list(APPEND lr_dll_hints ${_VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin)
@@ -68,7 +71,7 @@ if(WIN32)
   foreach(p ${CMAKE_PREFIX_PATH})
     list(APPEND lr_dll_hints ${p}/bin)
   endforeach()
-  foreach(dll libusb-1.0.dll hidapi.dll)
+  foreach(dll libusb-1.0.dll hidapi.dll libssl-3-x64.dll libcrypto-3-x64.dll)
     unset(lr_dll)
     find_file(lr_dll NAMES ${dll} HINTS ${lr_dll_hints} NO_DEFAULT_PATH NO_CACHE)
     if(lr_dll)
@@ -99,7 +102,7 @@ elseif(APPLE)
     install(TARGETS libreraman BUNDLE DESTINATION .)
     # the CLI lives inside the bundle, next to the GUI, so that both share the deployed Qt frameworks
     install(TARGETS libreraman-cli libreraman-mcp RUNTIME DESTINATION LibreRaman.app/Contents/MacOS)
-    install(FILES ${LR_LICENSE} ${LR_NOTICES} DESTINATION LibreRaman.app/Contents/Resources)
+    install(FILES ${LR_LICENSE} ${LR_NOTICES} ${LR_OPENSSL_LICENSE} DESTINATION LibreRaman.app/Contents/Resources)
   else()
     install(TARGETS libreraman-cli libreraman-mcp RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
   endif()

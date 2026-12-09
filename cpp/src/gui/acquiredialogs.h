@@ -76,6 +76,7 @@ public:
     QTableWidget* spectraTable() const { return m_table; }  // column kUse: check box (included)
     QTableWidget* bandsTable() const { return m_bands; }
     QLabel* statusLabel() const { return m_status; }
+    QLabel* promptLabel() const { return m_promptText; }   // between two measurements
     const std::vector<lr::Spectrum>& spectra() const { return m_spectra; }
     const lr::repeats::Result& result() const { return m_result; }
     QString meanPath() const { return m_meanPath; }         // saved files (empty before the end)

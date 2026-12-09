@@ -3,11 +3,14 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QSettings>
 #include <QStringList>
 #include <algorithm>
+#include <cmath>
 
 #include "core/calibration.h"
 #include "core/errors.h"
+#include "core/molly.h"
 #include "core/simulator.h"
 #include "core/watchdog.h"
 
@@ -15,6 +18,7 @@ namespace lr::gui {
 
 namespace {
 QString what(const std::exception& e) { return QString::fromUtf8(e.what()); }
+const char* const kKindKey = "instrument/kind";
 }  // namespace
 
 Controller::Controller(QObject* parent) : QObject(parent) {
@@ -27,7 +31,26 @@ Controller::Controller(QObject* parent) : QObject(parent) {
     qRegisterMetaType<lr::gui::StatusView>();
     connect(&m_timer, &QTimer::timeout, this, &Controller::poll);
     m_timer.start(500);
+    if (QSettings().value(QLatin1String(kKindKey)).toString() == QLatin1String("molly"))
+        m_kind = Kind::Molly;
 }
+
+void Controller::setKind(Kind k) {
+    if (m_busy && k != m_kind) {                       // (a connection attempt is a job too)
+        emit error(QStringLiteral("Busy: stop the current measurement first."));
+        return;
+    }
+    QSettings().setValue(QLatin1String(kKindKey), k == Kind::Molly ? QStringLiteral("molly") : QStringLiteral("cora"));
+    if (k == m_kind)
+        return;
+    m_kind = k;
+    emit kindChanged();
+    poll();
+}
+
+QString Controller::kindName(Kind k) { return k == Kind::Molly ? QStringLiteral("Molly") : QStringLiteral("Cora 5000"); }
+
+bool Controller::connectedToMolly() const { return dynamic_cast<lr::MollyInstrument*>(m_inst.get()) != nullptr; }
 
 Controller::~Controller() { shutdown(false); }
 
@@ -112,7 +135,7 @@ void Controller::jobFinished() {
 }
 
 void Controller::selectChannel(int ch) {
-    if (ch && m_inst && ch != m_inst->channel()) {
+    if (ch && m_inst && ch != m_inst->channel() && !connectedToMolly()) {   // Molly: both lasers, no choice
         emit log(QStringLiteral("Switching to %1 nm").arg(ch));
         m_inst->selectChannel(ch);
     }
@@ -123,6 +146,11 @@ InstrumentInfo Controller::makeInfo(const QString& serial) const {
     InstrumentInfo i;
     i.simulated = m_simulated;
     i.serial = serial;
+    if (connectedToMolly()) {
+        i.model = kindName(Kind::Molly);
+        i.calibration = QStringLiteral("device");      // the device calibrates itself
+        return i;
+    }
     QStringList cal;
     for (const auto& kv : m_inst->userCalibration())
         cal << QStringLiteral("%1 nm: %2").arg(kv.first).arg(kv.second.date);
@@ -141,7 +169,8 @@ void Controller::connectInstrument(bool simulate) {
     m_info = {};
     m_conn = Connection::Searching;
     const double speed = m_simSpeed;
-    run([this, simulate, speed, old] {
+    const Kind kind = m_kind;
+    run([this, simulate, speed, old, kind] {
         if (*old) {                                    // reconnect: release the old instrument (laser off)
             try {
                 (*old)->close();
@@ -154,8 +183,29 @@ void Controller::connectInstrument(bool simulate) {
         const lr::LogFn logFn = [this](const QString& m) { emit log(m); };
         auto inst = std::make_shared<std::unique_ptr<lr::Instrument>>();
         try {
-            *inst = simulate ? lr::makeSimulator(lr::defaultCalibration(), logFn, speed)
-                             : lr::makeCora(lr::defaultCalibration(), logFn);
+            if (kind == Kind::Molly && simulate) {
+                *inst = lr::makeMollySimulator(logFn, speed);
+            } else if (kind == Kind::Molly) {
+                const QString path = lr::molly::defaultConnectionPath();
+                if (!QFileInfo::exists(path))
+                    throw lr::Error("No connection file for Molly: choose it under Instrument > Molly connection file…");
+                lr::molly::Connection c;
+                try {
+                    c = lr::molly::readConnectionFile(path);
+                } catch (const lr::Error& e) {
+                    throw lr::Error(what(e).toStdString() +
+                                    " Choose it again under Instrument > Molly connection file…");
+                }
+                // first connection: remember the device's certificate, only in the file this handshake was made
+                // from (unchanged meanwhile); if it can't be stored the connection fails (throws)
+                *inst = lr::makeMolly(c, logFn, [this, path, c](const QByteArray& sha) {
+                    lr::molly::rememberCertificate(path, c, sha);
+                    emit log(QStringLiteral("Molly's certificate remembered (SHA-256 %1)").arg(QString::fromLatin1(sha)));
+                });
+            } else {
+                *inst = simulate ? lr::makeSimulator(lr::defaultCalibration(), logFn, speed)
+                                 : lr::makeCora(lr::defaultCalibration(), logFn);
+            }
             (*inst)->connect();
         } catch (const std::exception& e) {
             m_conn = Connection::NotFound;
@@ -227,7 +277,19 @@ void Controller::poll() {
     StatusView st;
     st.connection = connectionName(m_conn);
     st.simulated = m_simulated;
+    st.molly = m_inst ? connectedToMolly() : m_kind == Kind::Molly;   // the instrument in use, if any
+    if (m_inst && m_conn == Connection::Lost && connectedToMolly()) {
+        // Molly's lasers may still be on after a lost answer whose cancel failed: keep showing that, and keep
+        // trying to cancel (keepalive) until it succeeds
+        st.laserOn = m_inst->laserOn();
+        if (++m_ka % 4 == 0)
+            m_inst->keepalive();
+        st.model = m_info.model;
+        st.serial = m_info.serial;
+    }
     if (m_inst && m_conn == Connection::Connected) {
+        if (const auto* m = dynamic_cast<const lr::MollyInstrument*>(m_inst.get()))
+            st.tip = m->lastTip();
         try {
             const lr::Status s = m_inst->status();
             st.armed = s.armed;
@@ -299,10 +361,20 @@ bool Controller::measureOnce(const MeasureSettings& s, const QString& origin) {
         emit error(QStringLiteral("Busy: stop the current measurement first."));
         return false;
     }
-    emit log(QStringLiteral("%1: measure \"%2\": %3 s × %4, background %5%6")
-                 .arg(origin, s.sample, num(s.exposure_s))
-                 .arg(s.averages)
-                 .arg(s.background, s.prebleach_s > 0 ? QStringLiteral(", pre-bleach %1 s").arg(num(s.prebleach_s)) : QString()));
+    if (connectedToMolly()) {
+        if (const QString why = mollyRefusal(s.background, s.prebleach_s, false, s.exposure_s, s.averages); !why.isEmpty()) {
+            emit error(why);
+            return false;
+        }
+    }
+    if (connectedToMolly())
+        emit log(s.exposure_s > 0 ? QStringLiteral("%1: measure \"%2\": %3 s × %4").arg(origin, s.sample, num(s.exposure_s)).arg(s.averages)
+                                  : QStringLiteral("%1: measure \"%2\": automatic").arg(origin, s.sample));
+    else
+        emit log(QStringLiteral("%1: measure \"%2\": %3 s × %4, background %5%6")
+                     .arg(origin, s.sample, num(s.exposure_s))
+                     .arg(s.averages)
+                     .arg(s.background, s.prebleach_s > 0 ? QStringLiteral(", pre-bleach %1 s").arg(num(s.prebleach_s)) : QString()));
     return run([this, s] {
         selectChannel(s.channel);
         lr::AcquireOptions o;
@@ -341,9 +413,31 @@ void Controller::saveAndDeliver(lr::Spectrum& sp, const MeasureSettings& s) {
     emit spectrum(sp);
 }
 
+QString Controller::mollyRefusal(const QString& background, double prebleach_s, bool laserStaysOn,
+                                 double exposure_s, int averages) {
+    if (background != QLatin1String("each"))
+        return QStringLiteral("Molly removes the background itself: background must be \"each\".");
+    if (prebleach_s > 0)
+        return QStringLiteral("Molly has no pre-bleach.");
+    if (laserStaysOn)
+        return QStringLiteral("Molly switches its lasers itself: \"laser stays on\" is not available.");
+    const bool automatic = exposure_s == 0 && averages == 0;
+    const bool fixed = std::isfinite(exposure_s) && exposure_s >= 0.001 && exposure_s <= lr::molly::kMaxIntegrationS &&
+                       averages >= 1 && averages <= lr::molly::kMaxScans;
+    if (!automatic && !fixed)
+        return QStringLiteral("Molly: integration 0.001-%1 s and 1-%2 scans, or 0 and 0 (automatic).")
+            .arg(lr::molly::kMaxIntegrationS)
+            .arg(lr::molly::kMaxScans);
+    return {};
+}
+
 bool Controller::measureUntilSnr(const MeasureSettings& s, const lr::acq::SnrTarget& target, const QString& origin) {
     if (!m_inst || m_conn != Connection::Connected) {
         emit error(QStringLiteral("No instrument connected."));
+        return false;
+    }
+    if (connectedToMolly()) {
+        emit error(QStringLiteral("Not available on Molly."));
         return false;
     }
     if (m_busy) {
@@ -452,6 +546,10 @@ bool Controller::startFocus(double exposure_s, int channel, double maxSeconds, c
         emit error(QStringLiteral("Busy: stop the current measurement first."));
         return false;
     }
+    if (connectedToMolly()) {
+        emit error(QStringLiteral("Not available on Molly."));
+        return false;
+    }
     emit log(QStringLiteral("%1: focus mode, %2 s spectra, laser on continuously (at most %3 min)")
                  .arg(origin, num(exposure_s), num(maxSeconds / 60)));
     return run([this, exposure_s, channel, maxSeconds] {
@@ -483,9 +581,17 @@ bool Controller::startSeries(const lr::SeriesSettings& s, int channel, const QSt
         emit error(QStringLiteral("Busy: stop the current measurement first."));
         return false;
     }
-    emit log(QStringLiteral("%1: series \"%2\": %3 s × %4 every %5 s, %6%7")
-                 .arg(origin, s.sample, num(s.exposure_s))
-                 .arg(s.averages)
+    if (connectedToMolly()) {
+        if (const QString why = mollyRefusal(s.background, s.prebleach_s, s.laserStaysOn, s.exposure_s, s.averages);
+            !why.isEmpty()) {
+            emit error(why);
+            return false;
+        }
+    }
+    emit log(QStringLiteral("%1: series \"%2\": %3 every %4 s, %5%6")
+                 .arg(origin, s.sample,
+                      connectedToMolly() && s.exposure_s <= 0 ? QStringLiteral("automatic")
+                                                              : QStringLiteral("%1 s × %2").arg(num(s.exposure_s)).arg(s.averages))
                  .arg(num(s.interval_s),
                       s.stopByCount ? QStringLiteral("%1 spectra").arg(s.count)
                                     : QStringLiteral("for %1 h").arg(num(s.duration_s / 3600)),

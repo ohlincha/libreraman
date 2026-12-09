@@ -50,6 +50,8 @@
 #include <cmath>
 #include <random>
 
+#include "fit_util.h"
+
 using namespace lr::gui;
 
 namespace {
@@ -675,6 +677,15 @@ void GuiTestMainWindow::settingsFitWithoutScrolling() {
     QTRY_COMPARE(m_win->size(), QSize(1920, 1050));
     QApplication::processEvents();
     QVERIFY(!m->settingsScrollArea()->verticalScrollBar()->isVisible());
+    // 1536×864 at 125 % (1229×691 logical), with and without the simulator bar: no page scrolls or clips
+    // (all real pages, both instruments: gui_test_molly)
+    QVERIFY(m_win->simulatorBar()->isVisible());
+    for (const bool withBar : {true, false}) {
+        m_win->simulatorBar()->setMaximumHeight(withBar ? QWIDGETSIZE_MAX : 0);   // (the status poll shows it)
+        const QStringList problems = fit::check(m_win, QSize(1229, 691));
+        QVERIFY2(problems.isEmpty(), qPrintable(problems.join(QLatin1Char('\n'))));
+    }
+    m_win->simulatorBar()->setMaximumHeight(QWIDGETSIZE_MAX);
     m_win->resize(old);
 }
 

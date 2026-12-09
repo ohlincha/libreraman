@@ -64,6 +64,10 @@ class Controller : public QObject {
     Q_OBJECT
 public:
     enum class Connection { Searching, Initialising, Connected, Lost, NotFound };
+    // Which instrument connectInstrument() looks for (QSettings "instrument/kind": cora | molly; default Cora).
+    // Molly: the connection file at molly::defaultConnectionPath() (namespace, login, address, remembered
+    // certificate); the device's certificate is remembered there on the first connection.
+    enum class Kind { Cora, Molly };
 
     explicit Controller(QObject* parent = nullptr);
     ~Controller() override;                   // stop(), waits for the worker, closes the instrument
@@ -78,6 +82,15 @@ public:
     bool isSeriesRunning() const { return m_busy && m_series; }
     bool isPaused() const { return m_pause.load(); }
     const InstrumentInfo& info() const { return m_info; }
+    Kind kind() const { return m_kind; }
+    void setKind(Kind k);                     // stored; used from the next connectInstrument(); kindChanged()
+    static QString kindName(Kind k);          // "Cora 5000", "Molly"
+    bool connectedToMolly() const;            // the connected instrument is Molly (real or simulated)
+    // Why Molly can't take these settings ("" = it can): background other than "each", pre-bleach, laser stays
+    // on, integration above molly::kMaxIntegrationS s or more than molly::kMaxScans scans. measureOnce() and
+    // startSeries() refuse them (error signal); the remote API answers 400.
+    static QString mollyRefusal(const QString& background, double prebleach_s, bool laserStaysOn, double exposure_s,
+                                int averages);
     StatusView lastStatus() const { return m_last; }
     double laserSettleS() const;              // of the connected instrument (3.6 s if none)
     bool watchdogRunning() const;
@@ -137,6 +150,7 @@ signals:
     void status(const lr::gui::StatusView& st);
     void log(const QString& msg);
     void connected(const lr::gui::InstrumentInfo& info);
+    void kindChanged();
     void connectFailed(const QString& msg);
     void initProgress(double fraction);
     void spectrum(const lr::Spectrum& sp);
@@ -167,6 +181,7 @@ private:
     std::unique_ptr<lr::Instrument> m_inst;
     bool m_closed = false;                    // shutdown() closed m_inst
     std::atomic<Connection> m_conn{Connection::Searching};
+    Kind m_kind = Kind::Cora;
     bool m_simulated = false;
     InstrumentInfo m_info;
     StatusView m_last;

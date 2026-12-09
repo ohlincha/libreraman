@@ -6,17 +6,20 @@ and 1064 nm lasers), whose vendor software needs an old, never-updated Windows. 
 to the instrument directly over USB from Linux, Windows 10/11 and macOS and adds what the
 vendor software lacks: scheduled scans, time series and calibration against common standards.
 
-**Latest release: [0.4.4](https://github.com/ohlincha/libreraman/releases/latest)** (7 December 2026): installers for Windows, macOS and Linux.
+**Latest release: [0.5.0](https://github.com/ohlincha/libreraman/releases/latest)** (9 December 2026): second instrument (Molly), window fits 1536x864 at 125 %; installers for Windows (also Windows 7), macOS and Linux.
 
 *LibreRaman is an independent project, not affiliated with or endorsed by Anton Paar or BaySpec.
 Product names are used only to describe compatibility.*
 
-**Status: 0.4.4.** (Called LibreRamen up to 0.3.9.) The C++/Qt 6 application (`cpp/`) is the main program: measurement (single spectra and
+**Status: 0.5.0.** (Called LibreRamen up to 0.3.9.) The C++/Qt 6 application (`cpp/`) is the main program: measurement (single spectra and
 time series with a laser watchdog), Data (overlay, waterfall, heat map, peak fitting, export to CSV, JCAMP-DX,
 SPC), Library (SQLite, matching), Analysis (PCA, EFA, MCR-ALS, peak trends with kinetics, computed spectra
 from Gaussian/ORCA/xtb/...), Calibration (standards wizard), a local API and an MCP server. Verified on the
 real instrument at 532 nm (Windows 11, macOS 12 and Linux); 1064 nm is untested (faulty channel on the development
 unit). See [PROTOCOL.md](PROTOCOL.md).
+Molly, a handheld 785 + 852 nm Raman spectrometer driven over the network, is supported since 0.5.0 (with a
+simulator); untested on the instrument so far. Its TLS 1.0 goes through OpenSSL 3, which the Windows
+and macOS installers include and Linux provides.
 
 ![LibreRaman measuring a time series (simulator)](docs/screenshot-measure.png)
 
@@ -50,6 +53,7 @@ Installers are attached to each
 | System | File | Notes |
 |---|---|---|
 | Windows 10 (1809+)/11, x64 | `LibreRaman-<version>-Windows-x64-Setup.exe` | also installs the USB drivers, see below |
+| Windows 7 SP1, x64 | `LibreRaman-<version>-Windows7-x64-Setup.exe` | community-patched Qt; untested on real Windows 7 |
 | macOS 12+ (Apple Silicon and Intel) | `LibreRaman-<version>-macOS-universal.dmg` | drag LibreRaman to Applications |
 | Ubuntu 24.04+, Debian 13+ | `libreraman_<version>_amd64.deb` | `sudo apt install ./libreraman_<version>_amd64.deb` |
 | other Linux (Debian 12, Ubuntu 22.04, Fedora, …) | `LibreRaman-<version>-Linux-x86_64.AppImage` | `chmod +x` and run; udev rule see below |
