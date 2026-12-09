@@ -33,7 +33,8 @@ echo "OpenSSL loaded:"; grep -E 'libssl|libcrypto' "$log" | sort -u || true
 grep -q 'PASS   : TestMolly::httpsAgainstOldTls' "$log" || { echo "ERROR: the TLS 1.0 test did not pass"; exit 1; }
 grep -q 'TLS backend "openssl"' "$log" || { echo "ERROR: not the OpenSSL backend"; exit 1; }
 grep -q "$b/Frameworks/libssl.3.dylib" "$log" || { echo "ERROR: libssl not loaded from the bundle"; exit 1; }
-if grep -E 'libssl|libcrypto' "$log" | grep '^dyld' | grep -v "$b/Frameworks/"; then
+# (macOS's own LibreSSL, /usr/lib/libssl.48.dylib etc., may be loaded by system libraries: another library)
+if grep -E 'lib(ssl|crypto)\.3\.dylib' "$log" | grep '^dyld' | grep -v "$b/Frameworks/"; then
     echo "ERROR: an OpenSSL library from outside the bundle was loaded"; exit 1
 fi
 echo "TLS 1.0 through the bundle's OpenSSL${arch:+ ($arch)}: OK"

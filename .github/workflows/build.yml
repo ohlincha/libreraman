@@ -64,6 +64,8 @@ jobs:
           }
           # offscreen platform plugin: selftest and headless use
           Copy-Item "$env:QT_ROOT_DIR\plugins\platforms\qoffscreen.dll" "$d\platforms\"
+          # Qt's OpenSSL TLS backend (windeployqt leaves it out): uses the OpenSSL DLLs next to the programs
+          Copy-Item "$env:QT_ROOT_DIR\plugins\tls\qopensslbackend.dll" "$d\tls\"
           Copy-Item build\libreraman.ico dist-cpp\
           $need = "LibreRaman.exe", "LibreRamanCLI.exe", "Qt6Core.dll", "Qt6Gui.dll", "Qt6Widgets.dll", "Qt6Svg.dll",
                   "Qt6Sql.dll", "Qt6SerialPort.dll", "Qt6Network.dll", "platforms\qwindows.dll",
@@ -172,6 +174,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "windeployqt $exe failed" }
           }
           Copy-Item "$env:QT_ROOT_DIR\plugins\platforms\qoffscreen.dll" "$d\platforms\"
+          Copy-Item "$env:QT_ROOT_DIR\plugins\tls\qopensslbackend.dll" "$d\tls\"   # (windeployqt leaves it out)
           Copy-Item build\libreraman.ico dist-cpp\
           Invoke-WebRequest $env:QT7_URL -OutFile qt7.7z
           $h = (Get-FileHash qt7.7z -Algorithm SHA256).Hash
