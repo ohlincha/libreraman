@@ -1,6 +1,6 @@
 #pragma once
 // Help > Molly connection test… : the connection test of `LibreRamanCLI molly-probe` (molly::runProbe) in a
-// dialog, for computers without a command prompt at hand. TEMPORARY: removed in 0.5.2. To remove it, delete
+// dialog, for computers without a command prompt at hand. TEMPORARY: removed in a later release. To remove it, delete
 // mollytest.h/.cpp, the Help menu entry in MainWindow::buildMenus (search "mollytest"), its test in
 // tests/gui_test_molly.cpp (mollyConnectionTest) and the manual's paragraph "Connection test".
 #include <QDialog>

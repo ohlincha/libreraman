@@ -331,6 +331,14 @@ void throwIfFault(const QByteArray& soap) {
     }
 }
 
+QString faultMessage(const QString& faultText, double seconds) {
+    const QString t = faultText.trimmed();
+    if (t.compare(QLatin1String("measurement failed"), Qt::CaseInsensitive) == 0 && seconds >= 0 &&
+        seconds < kRefusedWithinS)
+        return QStringLiteral("The laser of Molly is switched off. Switch it on at the instrument, then measure again.");
+    return QStringLiteral("Molly: %1").arg(t.isEmpty() ? QStringLiteral("error") : t);
+}
+
 DeviceStatus parseStatus(const QByteArray& soap) {
     throwIfFault(soap);
     const Node root = parseXml(soap);
@@ -732,7 +740,7 @@ QByteArray SimDevice::call(const QString& service, const QByteArray& soap, int t
     const Node* p = body->kids.front().child("params");
     int integ = p ? p->value("integrationTime").toInt() : 0, scans = p ? p->value("scans").toInt() : 0;
     QString tipReq = p ? p->value("tip") : QString();
-    if (failNext_.exchange(false)) {
+    if (failNext_.exchange(false) || !laserSwitch_) {
         sleep(0.7);
         return fault("measurement failed");
     }
@@ -1244,8 +1252,22 @@ Spectrum MollyInstrument::measureOne(const AcquireOptions& o) {
     measuring_ = true;
     laserOn_ = true;
     Result r;
+    QElapsedTimer took;
+    took.start();
     try {
-        r = client_.measure(p, stop);
+        try {
+            r = client_.measure(p, stop);
+        } catch (const NetworkError&) {
+            throw;
+        } catch (const HardwareError& e) {        // a fault: the device's text, made specific where it can be
+            QString text = QString::fromUtf8(e.what());
+            if (!text.startsWith(QLatin1String("Molly: "))) throw;   // not a fault (login, HTTP status, …)
+            text = text.mid(7);
+            const QString msg = faultMessage(text, double(took.elapsed()) / 1000.0);
+            if (msg != QString::fromUtf8(e.what()))
+                log(QStringLiteral("Molly: \"%1\" after %2 s").arg(text).arg(double(took.elapsed()) / 1000.0, 0, 'f', 1));
+            throw HardwareError(msg.toStdString());
+        }
     } catch (const Stopped&) {                    // Stop: this thread cancels (the only path that does)
         measuring_ = false;
         cancelBestEffort(QStringLiteral("stopped"));
@@ -1341,6 +1363,14 @@ DeviceStatus MollyInstrument::deviceStatus() const {
 Result MollyInstrument::lastResult() const {
     std::lock_guard<std::mutex> lk(m_);
     return last_;
+}
+
+void MollyInstrument::simSetLaserSwitch(bool on) {
+    if (auto* d = dynamic_cast<SimDevice*>(client_.transport())) d->setLaserSwitchedOn(on);
+}
+
+void MollyInstrument::simSetTip(const QString& tip) {
+    if (auto* d = dynamic_cast<SimDevice*>(client_.transport())) d->setTip(tip);
 }
 
 QString MollyInstrument::lastTip() const {

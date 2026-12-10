@@ -438,10 +438,35 @@ private slots:
             m->acquire(automatic);
             QFAIL("no exception");
         } catch (const HardwareError& e) {
-            QCOMPARE(QString::fromStdString(e.what()), QStringLiteral("Molly: measurement failed"));
+            // refused at once: the laser switch (2026-12-10: the device's only answer to a switched-off laser)
+            QCOMPARE(QString::fromStdString(e.what()), faultMessage("measurement failed", 0.7));
         }
         QVERIFY_THROWS_EXCEPTION(Error, m->dark(1.0));
         QVERIFY(!m->status().laser_on);
+        // the simulated laser switch: refused until switched on again
+        m->simSetLaserSwitch(false);
+        for (int k = 0; k < 2; ++k) {
+            try {
+                m->acquire(automatic);
+                QFAIL("no exception");
+            } catch (const HardwareError& e) {
+                QVERIFY(QString::fromStdString(e.what()).contains("laser of Molly is switched off"));
+            }
+        }
+        m->simSetLaserSwitch(true);
+        m->simSetTip("bag");
+        QCOMPARE(m->acquire(automatic).metaValue("tip"), QStringLiteral("bag"));
+    }
+
+    void faultMessages() {
+        const QString off = faultMessage("measurement failed", 0.7);
+        QVERIFY(off.contains("switched off"));
+        QVERIFY(off.contains("Switch it on at the instrument"));
+        QVERIFY(!off.contains("Molly: measurement failed"));
+        // a failure after the measurement ran is not the switch: the device's text
+        QCOMPARE(faultMessage("measurement failed", 12.0), QStringLiteral("Molly: measurement failed"));
+        QCOMPARE(faultMessage("wrong tip", 0.3), QStringLiteral("Molly: wrong tip"));
+        QCOMPARE(faultMessage("", 0.3), QStringLiteral("Molly: error"));
     }
 
     void stopCancelsTheMeasurement() {

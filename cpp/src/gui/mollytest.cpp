@@ -1,4 +1,4 @@
-// Molly connection test (mollytest.h). TEMPORARY: removed in 0.5.2.
+// Molly connection test (mollytest.h). TEMPORARY: removed in a later release.
 #include "mollytest.h"
 
 #include <QDialogButtonBox>

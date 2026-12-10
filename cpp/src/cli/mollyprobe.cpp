@@ -1,4 +1,4 @@
-// Molly's connection test on the command line (mollyprobe.h). Temporary: removed in 0.5.2.
+// Molly's connection test on the command line (mollyprobe.h). Temporary: removed in a later release.
 #include "mollyprobe.h"
 
 #include <QFile>

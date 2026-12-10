@@ -4,6 +4,7 @@
 #include "focuswindow.h"
 
 #include "plotwidget.h"
+#include "spectrumbrowser.h"
 #include "statusstrip.h"
 #include "theme.h"
 
@@ -15,11 +16,14 @@
 #include "core/response.h"
 
 #include <QButtonGroup>
+#include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QFrame>
 #include <QGridLayout>
@@ -37,6 +41,7 @@
 #include <QSettings>
 #include <QSlider>
 #include <QSpinBox>
+#include <QTabWidget>
 #include <QTimeEdit>
 #include <QTimer>
 #include <QToolButton>
@@ -186,7 +191,32 @@ MeasurePage::MeasurePage(Controller* ctl, QWidget* parent) : Page(parent), m_ctl
         m_plotBar = new QHBoxLayout;
         pv->addLayout(m_plotBar);
         pv->addWidget(m_plot, 1);
-        grid->addWidget(plotBox, 0, 0, 1, 3);
+        m_allPlot = new PlotWidget;
+        m_allPlot->setObjectName(QStringLiteral("allLoadedPlot"));
+        m_allPlot->setToolTip(PlotWidget::navigationHelp());
+        m_allPlot->setLabel(Axis::Bottom, QStringLiteral("Raman shift (cm⁻¹)"));
+        m_allPlot->setLabel(Axis::Left, QStringLiteral("Intensity"));
+        m_allPlot->setGrid(true, true);
+        m_allPlot->setHomeXRange(150, 3500);
+        m_allPlot->setXRange(150, 3500);
+        m_allPlot->setHeadroom(0.08);
+        m_allPlot->setLegendVisible(true);
+        connect(m_allPlot, &PlotWidget::rightClicked, this, &MeasurePage::allMenu);
+        m_tabs = new QTabWidget;
+        m_tabs->setObjectName(QStringLiteral("plotTabs"));
+        m_tabs->setDocumentMode(true);
+        m_tabs->addTab(plotBox, QStringLiteral("Latest"));
+        m_tabs->addTab(m_allPlot, QStringLiteral("All loaded"));
+        m_tabs->setTabToolTip(0, QStringLiteral("The newest spectrum"));
+        m_tabs->setTabToolTip(1, QStringLiteral("Every spectrum shown in the Spectra list"));
+        m_allTimer = new QTimer(this);
+        m_allTimer->setSingleShot(true);
+        m_allTimer->setInterval(kMinRedrawMs);
+        connect(m_allTimer, &QTimer::timeout, this, &MeasurePage::redrawAll);
+        connect(m_tabs, &QTabWidget::currentChanged, this, [this](int i) {
+            if (i == 1) redrawAll();
+        });
+        grid->addWidget(m_tabs, 0, 0, 1, 3);
     }
 
     // series box
@@ -419,7 +449,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
     g->setHorizontalSpacing(6);
     g->setVerticalSpacing(4);
     m_sample = new QLineEdit(QSettings().value(QLatin1String(kSampleKey)).toString());
-    m_sample->setPlaceholderText(QStringLiteral("sample name (used in file names)"));
+    m_sample->setToolTip(QStringLiteral("Sample name (used in the file names)"));
     connect(m_sample, &QLineEdit::editingFinished, this, [this] {
         const QString n = m_sample->text().trimmed();
         if (!n.isEmpty()) QSettings().setValue(QLatin1String(kSampleKey), n);
@@ -430,8 +460,18 @@ QWidget* MeasurePage::buildSettingsPanel() {
     change->setText(QStringLiteral("Change…"));
     change->setToolTip(QStringLiteral("Folder for the spectra (default: a new folder for each day)"));
     connect(change, &QToolButton::clicked, this, &MeasurePage::browse);
+    m_comment = new QLineEdit;
+    m_comment->setObjectName(QStringLiteral("comment"));
+        m_comment->setToolTip(QStringLiteral("Free text saved in the file of each spectrum measured"));
+    m_comment->setClearButtonEnabled(true);
+    m_comment->setPlaceholderText(QStringLiteral("comment"));
+    m_sample->setPlaceholderText(QStringLiteral("sample name"));
+    auto* nameRow = new QHBoxLayout;                 // name and comment in one row (the column must not scroll)
+    nameRow->setSpacing(4);
+    nameRow->addWidget(m_sample, 4);
+    nameRow->addWidget(m_comment, 5);
     g->addWidget(new QLabel(QStringLiteral("Name")), 0, 0);
-    g->addWidget(m_sample, 0, 1, 1, 2);
+    g->addLayout(nameRow, 0, 1, 1, 2);
     g->addWidget(new QLabel(QStringLiteral("Saved in")), 1, 0);
     g->addWidget(m_folderLabel, 1, 1);
     g->addWidget(change, 1, 2);
@@ -604,20 +644,13 @@ QWidget* MeasurePage::buildSettingsPanel() {
     m_intensity = new QCheckBox(QStringLiteral("intensity correction"));
     m_intensity->setToolTip(QStringLiteral("<p>Correct for the instrument's spectral sensitivity (Calibration page, tab "
                                            "<i>Intensity</i>)</p>"));
-    m_showRaw = new QRadioButton(QStringLiteral("raw"));
-    m_showCor = new QRadioButton(QStringLiteral("corrected"));
-    m_showBoth = new QRadioButton(QStringLiteral("both"));
-    m_showBoth->setChecked(true);
-    auto* grp = new QButtonGroup(this);
-    auto* shrow = new QHBoxLayout;
-    for (QRadioButton* r : {m_showRaw, m_showCor, m_showBoth}) {
-        grp->addButton(r);
-        shrow->addWidget(r);
-        connect(r, &QRadioButton::toggled, this, [this](bool on) {
-            if (on)
-                redraw();
-        });
-    }
+    m_show = new QComboBox;                            // what is drawn: the data as measured, corrected, or both
+    m_show->setObjectName(QStringLiteral("showMode"));
+    m_show->addItems({QStringLiteral("raw"), QStringLiteral("corrected"), QStringLiteral("both")});
+    m_show->setCurrentIndex(2);
+    m_show->setToolTip(QStringLiteral("raw: as measured; corrected: after the processing; both: the data with the "
+                                      "baseline"));
+    connect(m_show, &QComboBox::currentIndexChanged, this, &MeasurePage::redraw);
     connect(m_baseline, &QComboBox::currentIndexChanged, this, &MeasurePage::processingChanged);
     connect(m_strength, &QSlider::valueChanged, this, &MeasurePage::processingChanged);
     connect(m_despike, &QCheckBox::toggled, this, &MeasurePage::processingChanged);
@@ -655,7 +688,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
     connect(m_strength, &QSlider::valueChanged, this, [strengthMode] { strengthMode(false); });
     m_plotBar->addSpacing(6);
     m_plotBar->addWidget(new QLabel(QStringLiteral("show")));
-    m_plotBar->addLayout(shrow);
+    m_plotBar->addWidget(m_show);
     m_plotBar->addSpacing(6);
     {   // which curves besides the newest spectrum (remembered)
         const QSettings st;
@@ -786,6 +819,8 @@ MeasureSettings MeasurePage::measureSettings() const {
     s.background = m_background->currentIndex() == 2 ? QStringLiteral("none") : QStringLiteral("each");
     s.prebleach_s = m_prebleach->value();
     s.channel = channel();
+    if (const QString c = m_comment->text().simplified(); !c.isEmpty())
+        s.meta.emplace_back(QStringLiteral("comment"), c);
     if (m_molly) {
         const bool automatic = m_mollyAuto->isChecked();
         s.exposure_s = automatic ? 0.0 : m_exposure->value();   // 0: the instrument chooses
@@ -828,6 +863,7 @@ lr::SeriesSettings MeasurePage::seriesSettings() const {
     s.duration_s = m_duration->value() * 3600;
     s.start_delay_s = startDelay();
     s.laserStaysOn = m_fastest->isChecked() && !m_molly;
+    s.meta = m.meta;                                   // the comment
     return s;
 }
 
@@ -982,6 +1018,8 @@ double MeasurePage::trendTime(const lr::Spectrum& sp) const {
 }
 
 void MeasurePage::addSpectrum(const lr::Spectrum& sp) {
+    if (m_browser)
+        m_browser->addRecorded(sp);
     const bool first = m_history.empty();
     m_history.push_back(sp);
     m_addLibBtn->setEnabled(true);
@@ -1160,6 +1198,7 @@ void MeasurePage::spectrumMenu(const QPointF& data, const QPoint& globalPos) {
     m.addAction(QStringLiteral("Use %1 for the trend").arg(cm1(x)), this, [this, x] { setBand(x); });
     m.addSeparator();
     m.addAction(QStringLiteral("Full view"), m_plot, &PlotWidget::autoRange);
+    addPlotActions(&m, m_plot);
     m.addSeparator();
     fillMoreMenu(&m);
     m.exec(globalPos);
@@ -1229,7 +1268,7 @@ void MeasurePage::redraw() {
     const bool fresh = m_processed.back().stamp == m_procStamp;   // peaks of the newest are known
     const Processed& pr = processedAt(m_history.size() - 1);
     const Vec& y = pr.y;
-    enum { Raw, Cor, Both } mode = m_showRaw->isChecked() ? Raw : (m_showCor->isChecked() ? Cor : Both);
+    enum { Raw, Cor, Both } mode = m_show->currentIndex() == 0 ? Raw : (m_show->currentIndex() == 1 ? Cor : Both);
     Vec shown;
     if (mode == Raw) {
         shown = raw;
@@ -1407,6 +1446,88 @@ void MeasurePage::setBusy(bool busy) {
 void MeasurePage::setReady(bool ready) {
     m_ready = ready;
     updateEnabled();
+}
+
+// ============================================================================================ all loaded
+void MeasurePage::setBrowser(SpectrumBrowser* b) {
+    m_browser = b;
+    if (!b)
+        return;
+    b->setBaselineSource([this] {
+        const QString key = m_baseline->currentData().toString();
+        const double strength = key == QLatin1String("polynomial") ? std::min(m_strength->value(), 9)
+                                                                   : m_strength->value() / 10.0;
+        return lr::loaded::baselineOp(key, strength, m_baseline->currentText());
+    });
+    b->setFolderSource([this] { return m_folder; });
+    connect(b, &SpectrumBrowser::changed, this, [this] {
+        if (m_tabs->currentIndex() == 1 && !m_allTimer->isActive())
+            m_allTimer->start();
+    });
+}
+
+void MeasurePage::redrawAll() {
+    m_allTimer->stop();
+    m_allPlot->clear();
+    if (!m_browser)
+        return;
+    const lr::loaded::Set& set = m_browser->set();
+    std::vector<int> rows;
+    for (int i = 0; i < set.count(); ++i)
+        if (set.at(i).shown)
+            rows.push_back(i);
+    constexpr std::size_t kMaxCurves = 40;            // the newest (a long series would only be a blur)
+    if (rows.size() > kMaxCurves)
+        rows.erase(rows.begin(), rows.end() - std::ptrdiff_t(kMaxCurves));
+    const int cur = m_browser->currentRow();
+    const bool names = rows.size() <= 12;
+    for (int i : rows) {
+        const lr::loaded::Item& it = set.at(i);
+        Curve* c = m_allPlot->addCurve(it.data.x, it.data.y, QPen(m_browser->colorOf(i), it.width),
+                                       names ? it.name : QString());
+        c->setZValue(i == cur ? 2 : 1);                // the selected spectrum on top
+    }
+    m_allPlot->rescaleY();
+    m_allPlot->update();
+}
+
+void MeasurePage::allMenu(const QPointF&, const QPoint& globalPos) {
+    QMenu m(this);
+    m.addAction(QStringLiteral("Full view"), m_allPlot, &PlotWidget::autoRange);
+    addPlotActions(&m, m_allPlot);
+    if (m_browser && m_browser->currentRow() >= 0) {
+        m.addSeparator();
+        QMenu* sel = m.addMenu(QStringLiteral("Selected spectrum"));
+        m_browser->fillMenu(*sel, m_browser->currentRow());
+    }
+    m.exec(globalPos);
+}
+
+void MeasurePage::addPlotActions(QMenu* m, PlotWidget* w) {
+    m->addSeparator();
+    m->addAction(QStringLiteral("Copy plot"), this, [w] { copyPlot(w); });
+    m->addAction(QStringLiteral("Save plot…"), this, [this, w] {
+        const QString p = QFileDialog::getSaveFileName(this, QStringLiteral("Save plot"),
+                                                       QDir(m_folder).filePath(QStringLiteral("spectrum.png")),
+                                                       QStringLiteral("PNG image (*.png);;SVG drawing (*.svg)"));
+        if (!p.isEmpty() && !savePlot(w, p))
+            QMessageBox::warning(this, QStringLiteral("Save plot"), QStringLiteral("Could not write %1.").arg(p));
+    });
+}
+
+void MeasurePage::copyPlot(PlotWidget* w) {
+    const QSize size = w->width() > 200 ? w->size() : QSize(1000, 620);
+    QApplication::clipboard()->setImage(w->renderImage(size, 2000.0 / size.width()));
+}
+
+bool MeasurePage::savePlot(PlotWidget* w, const QString& path) {
+    const QSize size = w->width() > 200 ? w->size() : QSize(1000, 620);
+    if (path.endsWith(QStringLiteral(".svg"), Qt::CaseInsensitive))
+        return w->exportSvg(path, size);
+    QString p = path;
+    if (QFileInfo(p).suffix().isEmpty())
+        p += QStringLiteral(".png");
+    return w->exportPng(p, size, 2000.0 / size.width());   // 2000 px wide (article figures)
 }
 
 }  // namespace lr::gui

@@ -57,7 +57,15 @@ Result: `spectrum` (`data`, `xAxis`: 300-3200 cm⁻¹, 2 cm⁻¹ steps, ~1451 po
 `neonCorrection`, `ccdOverload`, `validated`, `ovpStatus`, versions, serial, `operatorName`, `scans`,
 `totalAcquisitionTime` (ms), `flags`, `error`.
 
-Errors are SOAP faults (`soap:Receiver`, e.g. "measurement failed" when nothing is in front of the tip).
+Errors are SOAP faults (`soap:Receiver` with a text and no detail). A refused measurement is always "measurement
+failed", answered within about 0.7 s. On 2026-12-10 that was the laser switched off at the instrument; LibreRaman
+shows a fault "measurement failed" answered within 1.8 s (before any light could have been collected) as "laser
+switched off" (`molly::faultMessage`). Whether other refusals (e.g. nothing in front of the tip) give the same fast
+fault is not known.
+
+The status (`GetDeviceStatus`, `GetDeviceStatusUpdate`) holds only serial, versions, model and qualification: no
+laser, battery or tip. The tip is known only from a measurement's result. The Maintenance service lists
+`ReadTip()` (the tip's memory, binary, format unknown); it has not been recorded and is not used.
 
 ## Not used
 

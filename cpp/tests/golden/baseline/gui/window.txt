@@ -51,11 +51,18 @@ button "Press ARM"
 button "Open compartment"
 button "Close compartment"
 button "Lid-open accessory" checkable
+label "tip"
+combo [vial | bag] #simMollyTip
+button "Laser switched on" checkable #simMollyLaser
 button "Measure" checkable
 button "Data" checkable
 button "Library" checkable
 button "Analysis" checkable
 button "Calibration" checkable
+label "<b>Spectra</b>"
+button "Open…"
+label "Measure, or open a file."
+label "<b>Details</b>"
 label "No instrument connected · offline (S/N 99002169, 532 nm)"
 label "In use: Factory calibration (built-in)"
 button "↺  Revert to factory calibration"
@@ -366,15 +373,16 @@ button "Remove"
 button "Clear"
 button "All"
 button "None"
-label "<b>Baseline</b>"
-combo [No baseline correction | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
-label "strength"
-label "show"
-button "raw" checkable
-button "corrected" checkable
-button "both" checkable
-button "baseline" checkable
-button "earlier spectra" checkable
+tabs [Latest | All loaded] #plotTabs
+  label "<b>Baseline</b>"
+  combo [No baseline correction | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
+  label "strength"
+  label "show"
+  combo [raw | corrected | both] #showMode
+  button "baseline" checkable
+  button "earlier spectra" checkable
+  button "" #ScrollLeftButton
+  button "" #ScrollRightButton
 group "Series"
   label "Spectrum"
   label "—"
@@ -416,7 +424,9 @@ button "❚❚  Pause" checkable
 button "◎  Focus…" #focus
 group "Sample"
   label "Name"
-  edit placeholder "sample name (used in file names)"
+  edit placeholder "sample name"
+  edit placeholder "comment" #comment
+    button ""
   label "Saved in"
   label "<tmp>/data"
   button "Change…"
@@ -459,15 +469,16 @@ group ""
   combo [none | 1st | 2nd]
 button ""
 == page Measure
-label "<b>Baseline</b>"
-combo [No baseline correction | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
-label "strength"
-label "show"
-button "raw" checkable
-button "corrected" checkable
-button "both" checkable
-button "baseline" checkable
-button "earlier spectra" checkable
+tabs [Latest | All loaded] #plotTabs
+  label "<b>Baseline</b>"
+  combo [No baseline correction | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
+  label "strength"
+  label "show"
+  combo [raw | corrected | both] #showMode
+  button "baseline" checkable
+  button "earlier spectra" checkable
+  button "" #ScrollLeftButton
+  button "" #ScrollRightButton
 group "Series"
   label "Spectrum"
   label "—"
@@ -509,7 +520,9 @@ button "❚❚  Pause" checkable
 button "◎  Focus…" #focus
 group "Sample"
   label "Name"
-  edit placeholder "sample name (used in file names)"
+  edit placeholder "sample name"
+  edit placeholder "comment" #comment
+    button ""
   label "Saved in"
   label "<tmp>/data"
   button "Change…"
@@ -886,11 +899,18 @@ button "Press ARM"
 button "Open compartment"
 button "Close compartment"
 button "Lid-open accessory" checkable
+label "tip"
+combo [vial | bag] #simMollyTip
+button "Laser switched on" checkable #simMollyLaser
 button "Measure" checkable
 button "Data" checkable
 button "Library" checkable
 button "Analysis" checkable
 button "Calibration" checkable
+label "<b>Spectra</b>"
+button "Open…"
+label "Measure, or open a file."
+label "<b>Details</b>"
 label "Cora 5000 S/N SIMULATOR · 532 nm · simulator"
 label "In use: Factory calibration (built-in)"
 button "↺  Revert to factory calibration"
@@ -1202,15 +1222,16 @@ button "Remove"
 button "Clear"
 button "All"
 button "None"
-label "<b>Baseline</b>"
-combo [No baseline correction | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
-label "strength"
-label "show"
-button "raw" checkable
-button "corrected" checkable
-button "both" checkable
-button "baseline" checkable
-button "earlier spectra" checkable
+tabs [Latest | All loaded] #plotTabs
+  label "<b>Baseline</b>"
+  combo [No baseline correction | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
+  label "strength"
+  label "show"
+  combo [raw | corrected | both] #showMode
+  button "baseline" checkable
+  button "earlier spectra" checkable
+  button "" #ScrollLeftButton
+  button "" #ScrollRightButton
 group "Series"
   label "Spectrum"
   label "—"
@@ -1252,7 +1273,9 @@ button "❚❚  Pause" checkable
 button "◎  Focus…" #focus
 group "Sample"
   label "Name"
-  edit placeholder "sample name (used in file names)"
+  edit placeholder "sample name"
+  edit placeholder "comment" #comment
+    button ""
   label "Saved in"
   label "<tmp>/data"
   button "Change…"

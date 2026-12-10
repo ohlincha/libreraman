@@ -9,6 +9,7 @@
 #include "helpwindow.h"
 
 #include "measurepage.h"
+#include "spectrumbrowser.h"
 #include "page.h"
 #include "statusstrip.h"
 #include "theme.h"
@@ -17,7 +18,7 @@
 #include "core/errors.h"
 #include "core/molly.h"
 #include "mollyconnect.h"
-#include "mollytest.h"   // (temporary, 0.5.2 removes it)
+#include "mollytest.h"   // (temporary, a later release removes it)
 #include "core/simulator.h"
 #include "core/windrivers.h"
 
@@ -49,6 +50,20 @@
 namespace lr::gui {
 
 namespace {
+// The areas: the window needs room for the area shown, not for the widest of all (the Measure area has the spectrum
+// browser beside it in the side column, the other areas do not).
+class AreaStack : public QStackedWidget {
+public:
+    AreaStack() {
+        connect(this, &QStackedWidget::currentChanged, this, [this] { updateGeometry(); });
+    }
+    QSize minimumSizeHint() const override {
+        return currentWidget() ? currentWidget()->minimumSizeHint().expandedTo(currentWidget()->minimumSize())
+                               : QStackedWidget::minimumSizeHint();
+    }
+    QSize sizeHint() const override { return currentWidget() ? currentWidget()->sizeHint() : QStackedWidget::sizeHint(); }
+};
+
 const char* const kOnCloseKey = "instrument/onClose";
 const char* const kApiEnabledKey = "api/enabled";
 const char* const kApiPortKey = "api/port";
@@ -78,7 +93,7 @@ MainWindow::MainWindow(Controller* ctl, QWidget* parent) : QMainWindow(parent), 
     body->setContentsMargins(0, 0, 0, 0);
     auto* side = new QVBoxLayout;
     side->setContentsMargins(6, 8, 0, 8);
-    m_stack = new QStackedWidget;
+    m_stack = new AreaStack;
     m_measure = new MeasurePage(ctl);
     PageContext ctx;
     ctx.controller = ctl;
@@ -93,14 +108,23 @@ MainWindow::MainWindow(Controller* ctl, QWidget* parent) : QMainWindow(parent), 
         b->setText(areas[i]);
         b->setCheckable(true);
         b->setToolButtonStyle(Qt::ToolButtonTextOnly);
-        b->setFixedSize(104, 44);
+        b->setFixedSize(104, 36);
         b->setStyleSheet(theme::sideBarButtonStyle());
         connect(b, &QToolButton::clicked, this, [this, i] { showArea(i); });
         side->addWidget(b);
         m_sideButtons.push_back(b);
         m_stack->addWidget(p);
     }
-    side->addStretch();
+    // the loaded spectra and the selected one's details, under the area buttons (Measure area only)
+    m_browser = new SpectrumBrowser;
+    m_browser->setFixedWidth(200);
+    m_measure->setBrowser(m_browser);
+    connect(m_browser, &SpectrumBrowser::message, this, &MainWindow::addLog);
+    side->addSpacing(4);
+    side->addWidget(m_browser, 1);
+    m_sideStretch = new QWidget;                      // other areas: the buttons at the top
+    m_sideStretch->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+    side->addWidget(m_sideStretch, 1);
     body->addLayout(side);
     body->addWidget(m_stack, 1);
     outer->addLayout(body, 1);
@@ -283,6 +307,20 @@ QWidget* MainWindow::buildSimulatorBar() {
     connect(acc, &QCheckBox::toggled, m_ctl, &Controller::simSetLidAccessory);
     sl->addWidget(acc);
     m_simCoraOnly.push_back(acc);
+    // Molly: the laser switch and the tip on the device (the window learns the tip from the next spectrum)
+    auto* laser = new QCheckBox(QStringLiteral("Laser switched on"));
+    laser->setObjectName(QStringLiteral("simMollyLaser"));
+    laser->setChecked(true);
+    connect(laser, &QCheckBox::toggled, m_ctl, &Controller::simSetMollyLaserSwitch);
+    auto* tipLabel = new QLabel(QStringLiteral("tip"));
+    auto* tip = new QComboBox;
+    tip->setObjectName(QStringLiteral("simMollyTip"));
+    tip->addItems({QStringLiteral("vial"), QStringLiteral("bag")});
+    connect(tip, &QComboBox::currentTextChanged, m_ctl, &Controller::simSetMollyTip);
+    for (QWidget* w : std::initializer_list<QWidget*>{tipLabel, tip, laser}) {
+        sl->addWidget(w);
+        m_simMollyOnly.push_back(w);
+    }
     sl->addStretch();
     return bar;
 }
@@ -439,7 +477,7 @@ void MainWindow::buildMenus() {
     m->addAction(QStringLiteral("Manual"), this, [this] { showHelp(HelpWindow::Doc::Manual); });
     m->addAction(QStringLiteral("Molly network set-up"), this, &MainWindow::showNetworkHelp)
         ->setObjectName(QStringLiteral("networkHelp"));
-    // mollytest: temporary (removed in 0.5.2 with gui/mollytest.*)
+    // mollytest: temporary (removed in a later release with gui/mollytest.*)
     m->addAction(QStringLiteral("Molly connection test…"), this, [this] {
          auto* d = new MollyTestDialog(this);
          d->setAttribute(Qt::WA_DeleteOnClose);
@@ -482,6 +520,7 @@ void MainWindow::updateForKind() {
     for (QAction* a : m_mollyOnly) a->setVisible(molly);
     if (m_snrAction) m_snrAction->setVisible(!molly);   // needs a laser-off background
     for (QWidget* w : m_simCoraOnly) w->setVisible(!molly);
+    for (QWidget* w : m_simMollyOnly) w->setVisible(molly);
     if (m_simSample) {
         const QStringList names = molly ? lr::molly::SimDevice::sampleNames() : m_coraSamples;
         QStringList have;
@@ -649,6 +688,8 @@ int MainWindow::currentArea() const { return m_stack->currentIndex(); }
 
 void MainWindow::showArea(int k) {
     m_stack->setCurrentIndex(k);
+    m_browser->setVisible(k == 0);
+    m_sideStretch->setVisible(k != 0);
     for (std::size_t i = 0; i < m_sideButtons.size(); ++i)
         m_sideButtons[i]->setChecked(int(i) == k);
     if (k >= 0 && k < int(m_pages.size()))
@@ -865,6 +906,10 @@ void MainWindow::setOnClosePolicy(OnClose p) {
 void MainWindow::closeEvent(QCloseEvent* e) {
     if (m_shutDown) {
         e->accept();
+        return;
+    }
+    if (!m_browser->confirmClose()) {                // processed spectra not saved
+        e->ignore();
         return;
     }
     if (m_ctl->isBusy() && dialogsEnabled() &&

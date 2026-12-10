@@ -7,6 +7,7 @@
 #include "gui/controller.h"
 #include "gui/helpwindow.h"
 #include "gui/mainwindow.h"
+#include "gui/spectrumbrowser.h"
 #include "gui/measurepage.h"
 #include "gui/mollyconnect.h"
 #include "gui/mollytest.h"
@@ -56,6 +57,7 @@ private slots:
     void simulator();
     void measureAutomatic();
     void measureFixed();
+    void laserSwitchAndTip();
     void noSwitchDuringRepeats();
     void lostWhileMeasuring();
     void fitsWithoutScrolling();
@@ -207,6 +209,38 @@ void GuiTestMolly::measureAutomatic() {
     QVERIFY(note->text().contains(QStringLiteral("calibrates itself")));
     QVERIFY(!cal->findChild<QTabWidget*>()->isVisible());
     m_win->showArea(0);
+}
+
+// The laser switched off on the device: the measurement is refused at once with the device's generic fault, shown as
+// "switched off"; the tip shown is the one of the last spectrum (Molly does not report it otherwise), and the browser
+// lists the spectrum with its tip.
+void GuiTestMolly::laserSwitchAndTip() {
+    MeasurePage* m = m_win->measurePage();
+    auto* laser = m_win->simulatorBar()->findChild<QCheckBox*>(QStringLiteral("simMollyLaser"));
+    auto* tip = m_win->simulatorBar()->findChild<QComboBox*>(QStringLiteral("simMollyTip"));
+    QVERIFY(laser && laser->isVisible() && laser->isChecked());
+    QVERIFY(tip && tip->isVisible());
+    laser->setChecked(false);
+    QSignalSpy errors(m_ctl, &Controller::error);
+    QTest::mouseClick(m->measureButton(), Qt::LeftButton);
+    QVERIFY(errors.wait(10000));
+    QCOMPARE(errors.at(0).at(0).toString(), lr::molly::faultMessage(QStringLiteral("measurement failed"), 0.1));
+    QVERIFY(errors.at(0).at(0).toString().contains(QStringLiteral("Switch it on at the instrument")));
+    QTRY_VERIFY(!m_ctl->isBusy());
+    laser->setChecked(true);
+    StatusStrip* st = m_win->statusStrip();
+    QCOMPARE(st->compartmentTile()->mainText(), QStringLiteral("vial"));
+    QCOMPARE(st->compartmentTile()->subText(), QStringLiteral("at the last spectrum"));
+    tip->setCurrentText(QStringLiteral("bag"));
+    QSignalSpy spectra(m_ctl, &Controller::spectrum);
+    QTest::mouseClick(m->measureButton(), Qt::LeftButton);
+    QVERIFY(spectra.wait(15000));
+    QTRY_COMPARE(st->compartmentTile()->mainText(), QStringLiteral("bag"));
+    SpectrumBrowser* b = m_win->spectrumBrowser();
+    QVERIFY(b->count() >= 2);
+    QCOMPARE(b->set().at(b->count() - 1).data.metaValue(QStringLiteral("tip")), QStringLiteral("bag"));
+    tip->setCurrentText(QStringLiteral("vial"));
+    QTRY_VERIFY(!m_ctl->isBusy());
 }
 
 void GuiTestMolly::measureFixed() {

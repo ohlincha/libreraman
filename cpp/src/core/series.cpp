@@ -330,12 +330,14 @@ struct Run {
                                                            : "as fast as possible, laser on, background once");
         else meta.emplace_back("interval_s", py::str(s.interval_s));
         meta.emplace_back("background", s.laserStaysOn && !noBg ? QString("once") : s.background);
+        for (const auto& kv : s.meta) meta.push_back(kv);
         meta.emplace_back("software", "LibreRaman " LIBRERAMAN_VERSION);
         writer = std::make_unique<SeriesFileWriter>(folder, s.files, header, s.sample + " time series", meta);
     }
     // Saves the spectrum, hands it to the series files, emits it.
     void record(Spectrum& sp, int k, const QString& mode = {}) {
         sp.setMeta("sample", s.sample);
+        for (const auto& kv : s.meta) sp.setMeta(kv.first, kv.second);
         sp.setMeta("series_index", QString::number(k + 1));
         sp.setMeta("series_elapsed_s", py::str(std::round((epoch(sp.t) - start) * 10.0) / 10.0));
         if (!mode.isEmpty()) sp.setMeta("mode", mode);
