@@ -23,6 +23,7 @@
 #include "mainwindow.h"
 #include "measurepage.h"
 #include "page.h"
+#include "spectrumbrowser.h"
 #include "splash.h"
 #include "theme.h"
 
@@ -38,6 +39,7 @@
 #include <QLocalSocket>
 #include <QSettings>
 #include <QSpinBox>
+#include <QTabWidget>
 #include <QRegularExpression>
 #include <QTimer>
 
@@ -244,6 +246,39 @@ int main(int argc, char** argv) {
                         m->openFocus();
                         if (auto* f = m->findChild<FocusWindow*>())
                             QTimer::singleShot(300, f, [f] { f->startButton()->click(); });
+                    } else if (demo == QLatin1String("browser")) {   // three samples, one processed, "All loaded"
+                        static int taken = 0;
+                        const QStringList samples = win.simulatorSample()->count() > 0 && ctl.kind() == Controller::Kind::Cora
+                                                        ? QStringList{QStringLiteral("carbon tetrachloride"),
+                                                                      QStringLiteral("chloroform"), QStringLiteral("ethanol")}
+                                                        : QStringList{win.simulatorSample()->itemText(0),
+                                                                      win.simulatorSample()->itemText(1),
+                                                                      win.simulatorSample()->itemText(2)};
+                        QObject::connect(&ctl, &Controller::spectrum, &win, [&win, &ctl, m, samples](const lr::Spectrum&) {
+                            if (++taken < samples.size()) {
+                                QTimer::singleShot(300, &win, [&win, &ctl, m, samples] {
+                                    if (taken == 1) ctl.simPressArm();
+                                    win.simulatorSample()->setCurrentText(samples[taken]);
+                                    m->sampleEdit()->setText(samples[taken]);
+                                    m->measureOnce();
+                                });
+                                return;
+                            }
+                            QTimer::singleShot(300, &win, [&win, m] {
+                                SpectrumBrowser* b = win.spectrumBrowser();
+                                b->apply(1, b->set().count() > 1 ? lr::loaded::baselineOp(
+                                                                       QStringLiteral("arpls"), 6.0, QStringLiteral("arPLS"))
+                                                                 : lr::loaded::normaliseOp(QStringLiteral("max")));
+                                b->setWidth(1, 2.5);
+                                b->setCurrentRow(1);
+                                m->plotTabs()->setCurrentIndex(1);
+                            });
+                        });
+                        win.simulatorSample()->setCurrentText(samples[0]);
+                        m->sampleEdit()->setText(samples[0]);
+                        m->commentEdit()->setText(QStringLiteral("reference solvents"));
+                        m->commentEdit()->setCursorPosition(0);
+                        m->measureOnce();
                     } else if (demo == QLatin1String("series")) {
                         m->intervalUnitBox()->setCurrentText(QStringLiteral("s"));
                         m->intervalBox()->setValue(std::max(2.5, std::ceil(m->minInterval() * 10) / 10));

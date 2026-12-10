@@ -542,7 +542,7 @@ int main(int argc, char** argv) {
         rest.removeAll("--remote");
         return lr::cli::runRemote(rest);
     }
-    if (args.value(0) == "molly-probe") return lr::cli::runMollyProbe(args.mid(1));   // (temporary: 0.5.2 removes it)
+    if (args.value(0) == "molly-probe") return lr::cli::runMollyProbe(args.mid(1));   // (temporary: a later release removes it)
     const Args a = parse(args);
     if (a.cmd == "watchdog") {
         const int code = lr::watchdog::run(a.port, {}, a.parent);

@@ -31,6 +31,7 @@ class ApiServer;
 class MollyConnectDialog;
 class MeasurePage;
 class Page;
+class SpectrumBrowser;
 class StatusStrip;
 
 class MainWindow : public QMainWindow {
@@ -42,6 +43,7 @@ public:
 
     Controller* controller() const { return m_ctl; }
     MeasurePage* measurePage() const { return m_measure; }
+    SpectrumBrowser* spectrumBrowser() const { return m_browser; }   // left of the Measure area
     Page* page(const QString& area) const;            // nullptr for unknown areas
     StatusStrip* statusStrip() const { return m_strip; }
     QWidget* simulatorBar() const { return m_simBar; }
@@ -127,6 +129,7 @@ private:
     QComboBox* m_simSample = nullptr;
     QStringList m_coraSamples;                        // simulator samples of each instrument
     std::vector<QWidget*> m_simCoraOnly;              // ARM, compartment, lid accessory
+    std::vector<QWidget*> m_simMollyOnly;             // laser switch, tip
     std::vector<QAction*> m_coraOnly, m_mollyOnly;    // Instrument menu entries of one instrument
     QAction* m_kindCora = nullptr;
     QAction* m_kindMolly = nullptr;
@@ -135,6 +138,8 @@ private:
     QAction* m_mollyForget = nullptr;
     QStackedWidget* m_stack;
     MeasurePage* m_measure;
+    SpectrumBrowser* m_browser = nullptr;
+    QWidget* m_sideStretch = nullptr;
     std::vector<Page*> m_pages;                       // in pageAreas() order (m_pages[0] == m_measure)
     std::vector<QToolButton*> m_sideButtons;
     QPlainTextEdit* m_log;

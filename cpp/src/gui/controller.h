@@ -143,6 +143,8 @@ public slots:
     void simCloseCompartment();
     void simSetLidAccessory(bool attached);
     void simSetSample(const QString& name);
+    void simSetMollyLaserSwitch(bool on);              // Molly simulator: the laser switch on the device
+    void simSetMollyTip(const QString& tip);           // Molly simulator: the fitted tip (vial, bag)
 
     void poll();                              // status poll (timer; public for tests)
 

@@ -32,6 +32,7 @@ class QRadioButton;
 class QScrollArea;
 class QSlider;
 class QSpinBox;
+class QTabWidget;
 class QTimeEdit;
 class QTimer;
 class QToolButton;
@@ -45,6 +46,7 @@ class SnrDialog;
 class FocusWindow;
 class PeakLabels;
 class PlotWidget;
+class SpectrumBrowser;
 
 class MeasurePage : public Page {
     Q_OBJECT
@@ -86,6 +88,19 @@ public:
     QPushButton* stopButton() const { return m_btnStop; }
     QPushButton* pauseButton() const { return m_btnPause; }
     PlotWidget* spectrumPlot() const { return m_plot; }
+    // The plot in two tabs: "Latest" (the newest spectrum, processed for display as set above the plot) and
+    // "All loaded" (every spectrum of the browser that is shown, each as stored: its own processing, colour, width).
+    QTabWidget* plotTabs() const { return m_tabs; }
+    PlotWidget* allPlot() const { return m_allPlot; }
+    // The browser of loaded spectra (made and placed by the MainWindow; nullptr without one). Recorded spectra are
+    // added to it; its Process menu uses the baseline method and strength set above the plot.
+    void setBrowser(SpectrumBrowser* b);
+    SpectrumBrowser* browser() const { return m_browser; }
+    void redrawAll();                                 // the "All loaded" plot now
+    QLineEdit* commentEdit() const { return m_comment; }   // stored with each recorded spectrum (meta "comment")
+    // Copy plot / Save plot… (both plots' context menus): the plot as an image on the clipboard, or as PNG/SVG.
+    static void copyPlot(PlotWidget* w);
+    static bool savePlot(PlotWidget* w, const QString& path);
     PlotWidget* trendPlot() const { return m_tplot; }
     QSpinBox* bandBox() const { return m_band; }
     QToolButton* moreButton() const { return m_moreBtn; }   // "⋯" menu of the Last spectrum panel
@@ -98,6 +113,7 @@ public:
     QComboBox* baselineBox() const { return m_baseline; }   // in the strip above the plot (always visible)
     QCheckBox* showBaselineBox() const { return m_showBaseline; }
     QCheckBox* showEarlierBox() const { return m_showEarlier; }
+    QComboBox* showModeBox() const { return m_show; }
     QScrollArea* settingsScrollArea() const { return m_settingsScroll; }
     QComboBox* trendModeBox() const { return m_trendMode; }
     const std::deque<lr::Spectrum>& history() const { return m_history; }
@@ -225,6 +241,13 @@ private:
     QPushButton *m_btnOnce, *m_btnSeries, *m_btnStop, *m_btnPause;
     QPushButton* m_btnClear = nullptr;          // clears plot, trend and panels (files are kept)
     QLineEdit* m_sample;
+    QLineEdit* m_comment = nullptr;
+    QTabWidget* m_tabs = nullptr;
+    PlotWidget* m_allPlot = nullptr;
+    SpectrumBrowser* m_browser = nullptr;
+    QTimer* m_allTimer = nullptr;
+    void allMenu(const QPointF& data, const QPoint& globalPos);
+    void addPlotActions(QMenu* m, PlotWidget* w);
     ElidedLabel* m_folderLabel;
     QDoubleSpinBox *m_exposure, *m_acq, *m_prebleach, *m_interval, *m_duration;
     QLabel* m_lblAcq = nullptr;
@@ -245,7 +268,7 @@ private:
     QHBoxLayout* m_plotBar = nullptr;                // baseline and display above the plot
     QCheckBox *m_despike, *m_smoothing, *m_intensity;
     QCheckBox *m_showBaseline = nullptr, *m_showEarlier = nullptr;   // strip above the plot
-    QRadioButton *m_showRaw, *m_showCor, *m_showBoth;
+    QComboBox* m_show = nullptr;                     // raw / corrected / both
 };
 
 }  // namespace lr::gui

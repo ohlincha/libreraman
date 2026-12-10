@@ -124,7 +124,9 @@ void StatusStrip::update(const StatusView& st) {
             m_laser->set(Tone::Red, QStringLiteral("✹ LASER ON"), QStringLiteral("785 + 852 nm emitting"), true);
         else
             m_laser->set(Tone::Grey, QStringLiteral("○ OFF"));
-        m_comp->set(st.tip.isEmpty() ? Tone::Grey : Tone::Green, st.tip.isEmpty() ? QStringLiteral("—") : st.tip);
+        // Molly does not report its tip between measurements: the tip of the last spectrum, marked as such
+        m_comp->set(Tone::Grey, st.tip.isEmpty() ? QStringLiteral("—") : st.tip,
+                    st.tip.isEmpty() ? QStringLiteral("shown after a spectrum") : QStringLiteral("at the last spectrum"));
         m_chan->set(Tone::Green, QStringLiteral("785 + 852 nm"));
         return;
     }

@@ -56,6 +56,7 @@ struct SeriesSettings {
     double start_delay_s = 0.0;
     bool laserStaysOn = false;                // "as fast as possible": laser on throughout, background once
     double power_mw = 0.0;                    // 1064 nm only; 0 = default
+    Meta meta;                                // extra metadata of every spectrum (e.g. the comment)
     struct Files {                            // whole-series files (the per-spectrum CSVs are always written)
         bool csv = true;                      // series.csv (table: shift + one intensity column per spectrum)
         bool jdx = true;                      // series.jdx (JCAMP-DX 5.01 LINK file, one block per spectrum)

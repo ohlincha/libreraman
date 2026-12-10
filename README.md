@@ -6,12 +6,12 @@ and 1064 nm lasers), whose vendor software needs an old, never-updated Windows. 
 to the instrument directly over USB from Linux, Windows 10/11 and macOS and adds what the
 vendor software lacks: scheduled scans, time series and calibration against common standards.
 
-**Latest release: [0.5.1](https://github.com/ohlincha/libreraman/releases/latest)** (9 December 2026): Molly connects with its address, user name and password (no connection file needed if Molly reveals or ignores its service namespace; untested on the instrument); Help → Molly connection test.
+**Latest release: [0.6.0](https://github.com/ohlincha/libreraman/releases/latest)** (10 December 2026): spectrum browser beside the Measure plot (Latest / All loaded tabs, per-spectrum colour, width and processing, details of each file, raw data protected when saving), a comment stored with each spectrum, Copy/Save plot; Molly: a switched-off laser is named as such, the tip is marked as that of the last spectrum.
 
 *LibreRaman is an independent project, not affiliated with or endorsed by Anton Paar or BaySpec.
 Product names are used only to describe compatibility.*
 
-**Status: 0.5.1.** (Called LibreRamen up to 0.3.9.) The C++/Qt 6 application (`cpp/`) is the main program: measurement (single spectra and
+**Status: 0.6.0.** (Called LibreRamen up to 0.3.9.) The C++/Qt 6 application (`cpp/`) is the main program: measurement (single spectra and
 time series with a laser watchdog), Data (overlay, waterfall, heat map, peak fitting, export to CSV, JCAMP-DX,
 SPC), Library (SQLite, matching), Analysis (PCA, EFA, MCR-ALS, peak trends with kinetics, computed spectra
 from Gaussian/ORCA/xtb/...), Calibration (standards wizard), a local API and an MCP server. Verified on the
@@ -20,6 +20,25 @@ unit). See [PROTOCOL.md](PROTOCOL.md).
 Molly, a handheld 785 + 852 nm Raman spectrometer driven over the network, is supported since 0.5.0 (with a
 simulator); untested on the instrument so far. Its TLS 1.0 goes through OpenSSL 3, which the Windows
 and macOS installers include and Linux provides.
+
+## New in 0.6.0
+
+![The spectrum browser and the All loaded plot (simulator)](docs/screenshot-browser.png)
+
+- **Spectra list and Details** (left of the Measure area): every spectrum measured in the session and any file
+  opened there. Select one to see how it was recorded (sample, comment, time, instrument, laser, exposure or
+  integration, scans, tip, …) and every processing step applied to it.
+- **Two plot tabs:** *Latest* (the newest spectrum) and *All loaded* (all shown spectra overlaid).
+- **Right-click a spectrum:** colour, line width, hide/show, process (baseline, normalise, smooth, remove spikes,
+  undo; applied to that spectrum only), save, save as, unload.
+- **Raw data protected:** processed spectra carry a pencil mark (`*` while unsaved). Saving one over its recorded
+  raw file asks *This is no longer the recorded raw data. Save under a new name, or overwrite?*; closing with
+  unsaved changes warns.
+- **Comment** beside the sample name, stored in the file of every spectrum measured.
+- **Copy plot / Save plot…** (PNG 2000 px, SVG) from the right-click menu of either plot.
+- **Molly:** when the laser is switched off at the instrument, the message says so and asks to switch it on;
+  the TIP tile is marked *at the last spectrum*, because Molly reports its tip only with a measurement. Both are
+  untested on the instrument (simulator only).
 
 ![LibreRaman measuring a time series (simulator)](docs/screenshot-measure.png)
 

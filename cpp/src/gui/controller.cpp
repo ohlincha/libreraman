@@ -733,4 +733,14 @@ void Controller::simSetSample(const QString& name) {
     }
 }
 
+void Controller::simSetMollyLaserSwitch(bool on) {
+    if (auto* m = dynamic_cast<lr::MollyInstrument*>(m_inst.get()); m && m->simulated())
+        m->simSetLaserSwitch(on);
+}
+
+void Controller::simSetMollyTip(const QString& tip) {
+    if (auto* m = dynamic_cast<lr::MollyInstrument*>(m_inst.get()); m && m->simulated())
+        m->simSetTip(tip);
+}
+
 }  // namespace lr::gui

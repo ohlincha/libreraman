@@ -46,9 +46,32 @@ instrument when LibreRaman closes; **Help** has *Quick start* (F1) and this *Man
 
 The sample name (box *Sample*) goes into the file names and the files. If it is empty, LibreRaman asks for one
 when you press MEASURE or START SERIES; the last name is kept for the next start of the program, so change it
-when you change the sample.
+when you change the sample. The *comment* field beside it is free text stored in the file of every spectrum
+measured while it is filled in (`# comment:`), e.g. the vial, the batch or the conditions.
 
-**Baseline** (the strip above the plot): the method, its strength, and whether the plot shows the raw spectrum,
+**Latest and All loaded.** The plot has two tabs: *Latest* shows the newest spectrum (with the baseline strip
+below), *All loaded* overlays every spectrum of the *Spectra* list that is shown, each in its own colour and line
+width and with its own processing. Right-click either plot for **Copy plot** (an image on the clipboard, 2000 px
+wide) or **Save plot…** (PNG 2000 px wide, or SVG for article figures).
+
+**Spectra list and Details (left, under the areas).** Every spectrum measured in this session is added; **Open…**
+adds files (LibreRaman CSV, SPC, JCAMP-DX, two-column text). Select a spectrum to see its *Details*: the
+processing applied to it, then how it was recorded (sample, comment, time, instrument, laser, exposure or
+integration time, scans, tip, calibration, …) and its file. Right-click a spectrum for:
+
+- **Colour…**, **Line width** (thin to very thick), **Hide in plot** / **Show in plot** (in *All loaded*);
+- **Process** — applied to this spectrum only and listed in its details: *Subtract baseline* (the method and
+  strength set above the *Latest* plot), *Normalise to maximum* or *to area*, *Smooth (Savitzky-Golay, 9 points)*,
+  *Remove spikes*, and *Undo processing* (back to the data as recorded or as read);
+- **Save** / **Save as…**, **Unload**, **Unload all** (files on disk are kept).
+
+A processed spectrum has a pencil beside its colour; one with unsaved changes also a `*` after its name. Saving
+a processed spectrum whose file holds the recorded raw data asks *This is no longer the recorded raw data. Save
+under a new name, or overwrite?* (*Save as new…* suggests `<file>_processed.csv` beside it). A saved processed
+file lists its steps (`# processing_steps:`) and is overwritten without asking the next time. Unloading a
+spectrum with unsaved changes, or closing LibreRaman with any, warns that the changes will be lost.
+
+**Baseline** (the strip above the *Latest* plot): the method, its strength, and whether the plot shows the raw spectrum,
 the corrected one or both (the dashed line is the baseline), and whether the baseline and the earlier spectra
 of the same sample (faded) are drawn. *arPLS* (strength 6) is the default; for *polynomial* the control is the order (1 = straight line). Cosmic-ray
 removal, smoothing, intensity correction, normalisation and derivative are under *Processing* in the right
@@ -345,7 +368,10 @@ measurement's answer is lost, the connection is shown as lost (**Instrument → 
 answer is lost, LibreRaman cancels the measurement; if that fails too, the log says that the lasers' state is
 unknown and the status bar shows *LASER ON*, also while the connection is lost, until a cancel succeeds (LibreRaman
 retries every 30 s). The status bar shows both lasers under CHANNEL, *LASER ON* while
-Molly measures, and under TIP the tip it detected in the last measurement. Molly calibrates itself with every
+Molly measures, and under TIP the tip it detected in the last measurement (*at the last spectrum*: Molly does not
+report its tip between measurements, so a tip changed since is shown with the next spectrum). When Molly's laser is
+switched off, Molly refuses the measurement at once and LibreRaman says *The laser of Molly is switched off. Switch it
+on at the instrument, then measure again.* Molly calibrates itself with every
 measurement, so the Calibration area only shows its qualification state (OQ/PQ).
 
 ### Network set-up (Molly)
