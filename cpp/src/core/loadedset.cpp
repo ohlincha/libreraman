@@ -5,7 +5,10 @@
 #include "series.h"
 
 #include <QDir>
+#include <QFile>
+#include <QSaveFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 
 #include <algorithm>
 
@@ -36,8 +39,8 @@ Operation baselineOp(const QString& method, double strength, const QString& labe
                              ? QStringLiteral("baseline %1, order %2").arg(label).arg(int(strength) + 1)
                              : QStringLiteral("baseline %1, strength %2").arg(label).arg(strength, 0, 'g', 3);
     return {text, [method, strength](const Vec& x, const Vec& y) {
-                const double lo = x.empty() ? 0.0 : std::min(processing::kBaselineFitMin, x.front());
-                const Vec b = processing::baseline(x, y, method, strength, lo);
+                // fitted from kBaselineFitMin as in Latest (not over Cora's edge-filter cutoff below it)
+                const Vec b = processing::baseline(x, y, method, strength, processing::kBaselineFitMin);
                 Vec out(y.size());
                 for (std::size_t i = 0; i < y.size(); ++i) out[i] = y[i] - (i < b.size() ? b[i] : 0.0);
                 return out;
@@ -93,6 +96,21 @@ int Set::addFromFile(const fileio::DataSpectrum& sp) {
     it.name = sp.name;
     it.rawY = sp.y;
     it.fileSteps = parseSteps(sp.metaValue(QLatin1String(kStepsKey)));
+    if (it.fileSteps.empty() && !sp.metaValue(QStringLiteral("processing")).isEmpty())   // exported from Data
+        it.fileSteps.push_back({sp.metaValue(QStringLiteral("processing"))});
+    // a recording's banner "# Cora 5000 spectrum, 2026-12-10T10:00:00+01:00" (Spectrum::saveCsv) is read as the key
+    // "Cora 5000 spectrum, 2026-12-10T10" (as the frozen Python reader does): instrument and time of the recording
+    static const QRegularExpression banner(QStringLiteral(R"(^(.+) spectrum, (\d{4}-\d\d-\d\dT\d\d)$)"));
+    for (auto kv = it.data.meta.begin(); kv != it.data.meta.end(); ++kv)
+        if (const auto m = banner.match(kv->first); m.hasMatch()) {
+            const QString instrument = m.captured(1), acquired = m.captured(2) + QLatin1Char(':') + kv->second;
+            it.data.meta.erase(kv);
+            if (it.data.metaValue(QStringLiteral("instrument")).isEmpty())
+                it.data.setMeta(QStringLiteral("instrument"), instrument);
+            if (it.data.metaValue(QStringLiteral("acquired")).isEmpty())
+                it.data.setMeta(QStringLiteral("acquired"), acquired);
+            break;
+        }
     it.path = sp.source;
     it.fileRaw = it.fileSteps.empty() && sp.metaValue(QStringLiteral("processing")).isEmpty();
     m_items.push_back(std::move(it));
@@ -102,8 +120,10 @@ int Set::addFromFile(const fileio::DataSpectrum& sp) {
 std::vector<int> Set::openFile(const QString& path) {
     std::vector<int> rows;
     for (const fileio::DataSpectrum& d : fileio::read(path)) rows.push_back(addFromFile(d));
-    // a file holding several spectra (series table, JCAMP LINK, SPC) cannot be overwritten by one of them
-    if (rows.size() > 1)
+    // a file holding several spectra (series table, JCAMP LINK, SPC) cannot be overwritten by one of them, and a
+    // file in another format (SPC, JCAMP-DX, …) not by a CSV: saving then needs a new name (the file stays in the
+    // details as where the spectrum came from)
+    if (rows.size() > 1 || QFileInfo(path).suffix().compare(QLatin1String("csv"), Qt::CaseInsensitive) != 0)
         for (int r : rows) at(r).path.clear();
     return rows;
 }
@@ -146,8 +166,36 @@ SaveAction Set::saveAction(int i) const {
     return SaveAction::Overwrite;
 }
 
+bool Set::holdsRawData(const QString& path) {
+    if (!QFileInfo(path).isFile()) return false;
+    try {
+        for (const fileio::DataSpectrum& d : fileio::read(path))
+            if (d.metaValue(QLatin1String(kStepsKey)).isEmpty() && d.metaValue(QStringLiteral("processing")).isEmpty())
+                return true;
+    } catch (const std::exception&) {
+        return false;                                  // not a spectrum file
+    }
+    return false;
+}
+
 void Set::save(int i, const QString& path) {
     Item& it = at(i);
+    const bool same = !it.path.isEmpty() && QFileInfo(path) == QFileInfo(it.path);
+    if (same && !it.dirty) return;                     // the file already holds this
+    if (!it.modified() && it.fileRaw && !it.path.isEmpty() && QFileInfo(it.path).isFile()) {
+        // the recorded data unchanged: a copy of the file as it is (keeps signal and background, banner, …)
+        QFile src(it.path);
+        if (!src.open(QIODevice::ReadOnly)) throw Error(QStringLiteral("cannot read %1").arg(it.path).toStdString());
+        const QByteArray bytes = src.readAll();
+        QSaveFile f(path);
+        if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit())
+            throw Error(QStringLiteral("cannot write %1").arg(path).toStdString());
+        detachOthers(i, path);
+        it.path = path;
+        it.data.source = path;
+        it.dirty = false;
+        return;
+    }
     fileio::DataSpectrum d = it.data;
     d.name = it.name;
     d.source.clear();
@@ -157,7 +205,8 @@ void Set::save(int i, const QString& path) {
                                 }),
                  d.meta.end());
     if (d.metaValue(QStringLiteral("sample")).isEmpty()) d.setMeta(QStringLiteral("sample"), it.name);
-    fileio::writeCsv(path, d);                         // shift and intensity as shown, metadata with the steps
+    fileio::writeCsv(path, d, true);                   // shift and intensity as shown, metadata with the steps
+    detachOthers(i, path);
     it.path = path;
     it.data.source = path;
     it.fileRaw = !it.modified();
@@ -175,12 +224,23 @@ QString Set::suggestedPath(int i, const QString& folder) const {
         const QFileInfo fi(it.path);
         dir = fi.absolutePath();
         stem = fi.completeBaseName();
+    } else if (!it.data.source.isEmpty()) {           // read from a file that cannot take it: beside it
+        dir = QFileInfo(it.data.source).absolutePath();
     }
     if (it.modified() && !stem.endsWith(QLatin1String("_processed"))) stem += QStringLiteral("_processed");
+    // never an existing file other than this spectrum's own processed file (above all not its raw data)
+    const bool ownOk = !it.path.isEmpty() && !it.fileRaw;
+    auto taken = [&](const QString& p) {
+        return QFileInfo::exists(p) && !(ownOk && QFileInfo(p) == QFileInfo(it.path));
+    };
     QString p = QDir(dir).filePath(stem + QStringLiteral(".csv"));
-    for (int k = 2; QFileInfo::exists(p) && QFileInfo(p) != QFileInfo(it.path); ++k)
-        p = QDir(dir).filePath(QStringLiteral("%1%2.csv").arg(stem).arg(k));
+    for (int k = 2; taken(p); ++k) p = QDir(dir).filePath(QStringLiteral("%1%2.csv").arg(stem).arg(k));
     return p;
+}
+
+void Set::detachOthers(int i, const QString& path) {
+    for (int j = 0; j < count(); ++j)                 // their file now holds another spectrum
+        if (j != i && !at(j).path.isEmpty() && QFileInfo(at(j).path) == QFileInfo(path)) at(j).path.clear();
 }
 
 std::vector<std::pair<QString, QString>> Set::details(const fileio::DataSpectrum& sp) {
@@ -199,8 +259,12 @@ std::vector<std::pair<QString, QString>> Set::details(const fileio::DataSpectrum
     take("acquired", QStringLiteral("Recorded"));
     take("instrument", QStringLiteral("Instrument"));
     take("serial", QStringLiteral("Serial"));
-    take("laser_nm", QStringLiteral("Laser"), QStringLiteral(" nm"));
-    take("channel", QStringLiteral("Channel"));
+    const QString laser = sp.metaValue(QStringLiteral("laser_nm"));
+    bool numeric = false;
+    laser.toDouble(&numeric);
+    take("laser_nm", QStringLiteral("Laser"), numeric ? QStringLiteral(" nm") : QString());
+    if (laser.isEmpty()) take("channel", QStringLiteral("Channel"));   // (the laser says it better)
+    else used << QStringLiteral("channel");
     take("settings", QStringLiteral("Settings"));
     take("integration_ms", QStringLiteral("Integration"), QStringLiteral(" ms"));
     take("exposure_s", QStringLiteral("Exposure"), QStringLiteral(" s"));

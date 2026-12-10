@@ -130,9 +130,11 @@ QStringList parseValues(const QByteArray& soap);        // <value> items (GetVal
 void throwIfFault(const QByteArray& soap);
 // The device answers every refused measurement with the same fault, "measurement failed". Answered within
 // kRefusedWithinS of the request (before any light could have been collected: a measurement takes at least ~2 s),
-// it means the measurement did not start; on 2026-12-10 that was the laser switched off at the instrument. Returns
-// the message for the operator for a fault text and the time it took (s); other faults keep the device's text.
+// it means the measurement did not start; on 2026-12-10 that was the laser not armed (switched off) at the
+// instrument: refused() is true and faultMessage() says kNotArmedMolly (the same wording as Cora's refusal). Other
+// faults keep the device's text. (Untested beyond that one day's recording on the instrument.)
 inline constexpr double kRefusedWithinS = 1.8;
+bool refused(const QString& faultText, double seconds);
 QString faultMessage(const QString& faultText, double seconds);
 QByteArray dechunk(const QByteArray& body);             // HTTP chunked transfer coding; throws Error if damaged
 
@@ -209,9 +211,9 @@ public:
     QString sample() const;
     void setTip(const QString& tip) { std::lock_guard<std::mutex> lk(m_); tip_ = tip; }
     void failNext() { failNext_ = true; }   // next measurement answers "measurement failed" (no sample)
-    // The laser switch on the device (on by default): switched off, every measurement is refused at once with
-    // the device's generic fault "measurement failed" (as the real device does, 2026-12-10).
-    void setLaserSwitchedOn(bool on) { laserSwitch_ = on; }
+    // The laser armed on the device (armed by default): not armed, every measurement is refused at once with the
+    // device's generic fault "measurement failed" (as the real device does with its laser off, 2026-12-10).
+    void setArmed(bool on) { armed_ = on; }
     QString tip() const { std::lock_guard<std::mutex> lk(m_); return tip_; }
     // Unreachable: every call throws NetworkError; dropNext: the next MeasureSample is taken but its answer is
     // lost (NoAnswer after the measurement time). Cancels still fail while unreachable.
@@ -233,7 +235,7 @@ private:
     const double speed_;
     mutable std::mutex m_;
     QString sample_ = QStringLiteral("polystyrene"), tip_ = QStringLiteral("vial");
-    std::atomic<bool> failNext_{false}, cancelled_{false}, unreachable_{false}, dropNext_{false}, laserSwitch_{true};
+    std::atomic<bool> failNext_{false}, cancelled_{false}, unreachable_{false}, dropNext_{false}, armed_{true};
     std::atomic<int> count_{0};
     std::atomic<bool> strict_{true}, faultNames_{false};
     std::atomic<Wsdl> wsdl_{Wsdl::NotFound};
@@ -339,8 +341,11 @@ public:
     molly::DeviceStatus deviceStatus() const;
     molly::Result lastResult() const;
     QString lastTip() const;                   // tip detected in the last measurement ("" before the first)
-    // Simulator only (no-ops for the real device): the laser switch and the fitted tip of the simulated device.
-    void simSetLaserSwitch(bool on);
+    // Armed as far as known: from the last measurement (refused: not armed; a spectrum: armed); unknown before.
+    enum class Arm { Unknown, Armed, NotArmed };
+    Arm arm() const { return Arm(arm_.load()); }
+    // Simulator only (no-ops for the real device): the laser armed and the fitted tip of the simulated device.
+    void simSetArmed(bool on);
     void simSetTip(const QString& tip);
     void setTip(const QString& tip);
     molly::Client& client() { return client_; }
@@ -375,6 +380,7 @@ private:
     void lost(const QString& why);                  // connection unhealthy
 
     std::atomic<bool> measuring_{false}, unknown_{false}, abort_{false};
+    std::atomic<int> arm_{int(Arm::Unknown)};
     std::atomic<double> simSpeed_{1.0};
     std::mutex opM_;                            // one measurement or keepalive cancel at a time
     // keepalive (status check in its own thread)

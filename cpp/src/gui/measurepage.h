@@ -244,6 +244,7 @@ private:
     QLineEdit* m_comment = nullptr;
     QTabWidget* m_tabs = nullptr;
     PlotWidget* m_allPlot = nullptr;
+    std::pair<double, double> m_allHome{150.0, 3500.0};   // All loaded: Full view (follows the data)
     SpectrumBrowser* m_browser = nullptr;
     QTimer* m_allTimer = nullptr;
     void allMenu(const QPointF& data, const QPoint& globalPos);

@@ -6,12 +6,12 @@ and 1064 nm lasers), whose vendor software needs an old, never-updated Windows. 
 to the instrument directly over USB from Linux, Windows 10/11 and macOS and adds what the
 vendor software lacks: scheduled scans, time series and calibration against common standards.
 
-**Latest release: [0.6.0](https://github.com/ohlincha/libreraman/releases/latest)** (10 December 2026): spectrum browser beside the Measure plot (Latest / All loaded tabs, per-spectrum colour, width and processing, details of each file, raw data protected when saving), a comment stored with each spectrum, Copy/Save plot; Molly: a switched-off laser is named as such, the tip is marked as that of the last spectrum.
+**Latest release: [0.6.1](https://github.com/ohlincha/libreraman/releases/latest)** (10 December 2026): Molly's laser arming shown as on Cora (*Not armed: arm the laser on Molly…*, LASER tile *NOT ARMED* until the next spectrum); saving in the spectrum browser made safer (any raw file asks, SPC/JCAMP files never overwritten, unchanged recordings copied whole, atomic writes, full precision); series spectra keep their file and comment; fixes from two code reviews.
 
 *LibreRaman is an independent project, not affiliated with or endorsed by Anton Paar or BaySpec.
 Product names are used only to describe compatibility.*
 
-**Status: 0.6.0.** (Called LibreRamen up to 0.3.9.) The C++/Qt 6 application (`cpp/`) is the main program: measurement (single spectra and
+**Status: 0.6.1.** (Called LibreRamen up to 0.3.9.) The C++/Qt 6 application (`cpp/`) is the main program: measurement (single spectra and
 time series with a laser watchdog), Data (overlay, waterfall, heat map, peak fitting, export to CSV, JCAMP-DX,
 SPC), Library (SQLite, matching), Analysis (PCA, EFA, MCR-ALS, peak trends with kinetics, computed spectra
 from Gaussian/ORCA/xtb/...), Calibration (standards wizard), a local API and an MCP server. Verified on the
@@ -36,9 +36,10 @@ and macOS installers include and Linux provides.
   unsaved changes warns.
 - **Comment** beside the sample name, stored in the file of every spectrum measured.
 - **Copy plot / Save plot…** (PNG 2000 px, SVG) from the right-click menu of either plot.
-- **Molly:** when the laser is switched off at the instrument, the message says so and asks to switch it on;
-  the TIP tile is marked *at the last spectrum*, because Molly reports its tip only with a measurement. Both are
-  untested on the instrument (simulator only).
+- **Molly:** arming works as on Cora: a measurement refused because the laser is not armed says *Not armed: arm
+  the laser on Molly, then measure again.*, and the LASER tile shows *NOT ARMED* until the next spectrum. The TIP
+  tile is marked *at the last spectrum*, because Molly reports its tip only with a measurement. Both are untested on
+  the instrument (simulator only).
 
 ![LibreRaman measuring a time series (simulator)](docs/screenshot-measure.png)
 

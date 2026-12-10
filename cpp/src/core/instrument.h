@@ -29,6 +29,10 @@ struct Status {
     int channel = 0;              // 0 = not initialised
     bool laser_on = false;
     std::vector<int> spectrometers;
+    // Molly cannot be asked whether its laser is armed: armed is inferred from the last measurement (armInferred),
+    // and unknown before the first one (armKnown false). Such an instrument is never waited for to be armed.
+    bool armKnown = true;
+    bool armInferred = false;
 };
 
 struct Poly {                     // calibrate.py polyfit: y = sum coeff[k] * ((x - x0) / scale)^k

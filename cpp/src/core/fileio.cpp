@@ -533,10 +533,14 @@ std::vector<DataSpectrum> readJcampLinked(const QString& text, const QString& ba
     return out;
 }
 
-void writeText(const QString& path, const QString& text) {
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) fail(QString("cannot write %1").arg(path));
-    f.write(text.toUtf8());
+void writeText(const QString& path, const QString& text) {   // atomic: the old file stays if anything fails
+    QSaveFile f(path);
+    if (!f.open(QIODevice::WriteOnly)) fail(QString("cannot write %1").arg(path));
+    const QByteArray b = text.toUtf8();
+    if (f.write(b) != b.size() || !f.commit()) {
+        f.cancelWriting();
+        fail(QString("cannot write %1 (disk full?)").arg(path));
+    }
 }
 
 double interp(double v, const Vec& xp, const Vec& fp) {  // numpy.interp (clamped at the ends)
@@ -607,11 +611,12 @@ std::vector<DataSpectrum> read(const QString& path) {
 }
 
 // ----------------------------------------------------------------------------- writing
-void writeCsv(const QString& path, const DataSpectrum& sp) {
+void writeCsv(const QString& path, const DataSpectrum& sp, bool fullPrecision) {
     QString t = "# LibreRaman spectrum: " + sp.name + "\n";
     for (const auto& kv : sp.meta) t += "# " + kv.first + ": " + kv.second + "\n";
     t += "raman_shift_cm1,intensity\n";
-    for (size_t i = 0; i < std::min(sp.x.size(), sp.y.size()); ++i) t += fixed(sp.x[i], 3) + "," + fixed(sp.y[i], 4) + "\n";
+    for (size_t i = 0; i < std::min(sp.x.size(), sp.y.size()); ++i)
+        t += fixed(sp.x[i], 3) + "," + (fullPrecision ? QString::number(sp.y[i], 'g', 10) : fixed(sp.y[i], 4)) + "\n";
     writeText(path, t);
 }
 

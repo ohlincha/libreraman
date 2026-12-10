@@ -1453,8 +1453,10 @@ void MeasurePage::setBrowser(SpectrumBrowser* b) {
     m_browser = b;
     if (!b)
         return;
-    b->setBaselineSource([this] {
+    b->setBaselineSource([this]() -> std::optional<lr::loaded::Operation> {
         const QString key = m_baseline->currentData().toString();
+        if (key == QLatin1String("none"))
+            return std::nullopt;
         const double strength = key == QLatin1String("polynomial") ? std::min(m_strength->value(), 9)
                                                                    : m_strength->value() / 10.0;
         return lr::loaded::baselineOp(key, strength, m_baseline->currentText());
@@ -1477,9 +1479,38 @@ void MeasurePage::redrawAll() {
         if (set.at(i).shown)
             rows.push_back(i);
     constexpr std::size_t kMaxCurves = 40;            // the newest (a long series would only be a blur)
-    if (rows.size() > kMaxCurves)
-        rows.erase(rows.begin(), rows.end() - std::ptrdiff_t(kMaxCurves));
     const int cur = m_browser->currentRow();
+    if (rows.size() > kMaxCurves) {
+        const bool curShown = cur >= 0 && set.at(cur).shown;
+        rows.erase(rows.begin(), rows.end() - std::ptrdiff_t(kMaxCurves));
+        if (curShown && std::find(rows.begin(), rows.end(), cur) == rows.end())
+            rows.front() = cur;                        // the selected one is always drawn
+    }
+    // Full view: 150-3500 cm⁻¹ as in Latest, narrowed to the shown spectra; spectra outside it: their own range
+    double lo = INFINITY, hi = -INFINITY;
+    for (int i : rows) {
+        const auto& x = set.at(i).data.x;
+        if (!x.empty()) {
+            lo = std::min(lo, x.front());
+            hi = std::max(hi, x.back());
+        }
+    }
+    if (std::isfinite(lo) && hi > lo) {
+        double from = std::max(lo, 150.0), to = std::min(hi, 3500.0);
+        if (to - from < 1.0) {
+            from = lo;
+            to = hi;
+        }
+        hi = to;
+        if (from != m_allHome.first || hi != m_allHome.second) {
+            const bool atHome = std::abs(m_allPlot->xRange().lo - m_allHome.first) < 1e-6 &&
+                                std::abs(m_allPlot->xRange().hi - m_allHome.second) < 1e-6;
+            m_allHome = {from, hi};
+            m_allPlot->setHomeXRange(from, hi);
+            if (atHome)                                // not zoomed by the user: follow the data
+                m_allPlot->setXRange(from, hi);
+        }
+    }
     const bool names = rows.size() <= 12;
     for (int i : rows) {
         const lr::loaded::Item& it = set.at(i);
@@ -1507,9 +1538,13 @@ void MeasurePage::addPlotActions(QMenu* m, PlotWidget* w) {
     m->addSeparator();
     m->addAction(QStringLiteral("Copy plot"), this, [w] { copyPlot(w); });
     m->addAction(QStringLiteral("Save plot…"), this, [this, w] {
-        const QString p = QFileDialog::getSaveFileName(this, QStringLiteral("Save plot"),
-                                                       QDir(m_folder).filePath(QStringLiteral("spectrum.png")),
-                                                       QStringLiteral("PNG image (*.png);;SVG drawing (*.svg)"));
+        QDir().mkpath(m_folder);                       // (before the day's first measurement)
+        QString filter;
+        QString p = QFileDialog::getSaveFileName(this, QStringLiteral("Save plot"),
+                                                 QDir(m_folder).filePath(QStringLiteral("spectrum.png")),
+                                                 QStringLiteral("PNG image (*.png);;SVG drawing (*.svg)"), &filter);
+        if (!p.isEmpty() && QFileInfo(p).suffix().isEmpty())
+            p += filter.contains(QLatin1String("svg")) ? QStringLiteral(".svg") : QStringLiteral(".png");
         if (!p.isEmpty() && !savePlot(w, p))
             QMessageBox::warning(this, QStringLiteral("Save plot"), QStringLiteral("Could not write %1.").arg(p));
     });

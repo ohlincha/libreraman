@@ -22,6 +22,7 @@ struct StatusView {
     QString model, serial;      // empty: not known yet
     bool molly = false;         // Molly chosen: both lasers, TIP instead of COMPARTMENT, no ARM
     QString tip;                // Molly: tip detected in the last measurement ("" before the first)
+    bool armKnown = true;       // false: not known yet (Molly before its first measurement)
 };
 
 // Dark slate tile with a coloured accent bar at the left; alarm: the whole tile filled.

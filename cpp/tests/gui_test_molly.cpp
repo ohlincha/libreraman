@@ -57,7 +57,7 @@ private slots:
     void simulator();
     void measureAutomatic();
     void measureFixed();
-    void laserSwitchAndTip();
+    void laserArmedAndTip();
     void noSwitchDuringRepeats();
     void lostWhileMeasuring();
     void fitsWithoutScrolling();
@@ -162,7 +162,8 @@ void GuiTestMolly::simulator() {
     m_win->simulatorSample()->setCurrentIndex(0);
     StatusStrip* st = m_win->statusStrip();
     QTRY_COMPARE(st->channelTile()->mainText(), QStringLiteral("785 + 852 nm"));
-    QCOMPARE(st->laserTile()->mainText(), QStringLiteral("○ OFF"));
+    QCOMPARE(st->laserTile()->mainText(), QStringLiteral("○ OFF"));     // armed or not: known after a measurement
+    QCOMPARE(st->laserTile()->subText(), QStringLiteral("arm the laser on Molly"));
     QCOMPARE(st->compartmentTile()->mainText(), QStringLiteral("—"));   // no measurement yet
     QTRY_VERIFY(m_win->measurePage()->measureButton()->isEnabled());
 }
@@ -211,24 +212,30 @@ void GuiTestMolly::measureAutomatic() {
     m_win->showArea(0);
 }
 
-// The laser switched off on the device: the measurement is refused at once with the device's generic fault, shown as
-// "switched off"; the tip shown is the one of the last spectrum (Molly does not report it otherwise), and the browser
-// lists the spectrum with its tip.
-void GuiTestMolly::laserSwitchAndTip() {
+// The laser not armed on the device: the measurement is refused at once with the device's generic fault, shown as
+// "Not armed: …" (Cora's wording) and as ○ NOT ARMED until the next spectrum; the tip shown is the one of the last
+// spectrum (Molly does not report it otherwise), and the browser lists the spectrum with its tip.
+void GuiTestMolly::laserArmedAndTip() {
     MeasurePage* m = m_win->measurePage();
-    auto* laser = m_win->simulatorBar()->findChild<QCheckBox*>(QStringLiteral("simMollyLaser"));
+    auto* laser = m_win->simulatorBar()->findChild<QCheckBox*>(QStringLiteral("simMollyArmed"));
     auto* tip = m_win->simulatorBar()->findChild<QComboBox*>(QStringLiteral("simMollyTip"));
     QVERIFY(laser && laser->isVisible() && laser->isChecked());
     QVERIFY(tip && tip->isVisible());
+    StatusStrip* st = m_win->statusStrip();
+    QTRY_COMPARE(st->laserTile()->mainText(), QStringLiteral("▲ ARMED"));    // a spectrum was measured before
+    QCOMPARE(st->laserTile()->subText(), QStringLiteral("at the last spectrum"));
     laser->setChecked(false);
     QSignalSpy errors(m_ctl, &Controller::error);
     QTest::mouseClick(m->measureButton(), Qt::LeftButton);
     QVERIFY(errors.wait(10000));
-    QCOMPARE(errors.at(0).at(0).toString(), lr::molly::faultMessage(QStringLiteral("measurement failed"), 0.1));
-    QVERIFY(errors.at(0).at(0).toString().contains(QStringLiteral("Switch it on at the instrument")));
+    QCOMPARE(errors.at(0).at(0).toString(), QStringLiteral("Not armed: arm the laser on Molly, then measure again."));
+    QTRY_COMPARE(st->laserTile()->mainText(), QStringLiteral("○ NOT ARMED"));
+    QCOMPARE(st->laserTile()->subText(), QStringLiteral("arm the laser on Molly"));
+    if (qEnvironmentVariableIsSet("LIBRERAMAN_SHOTS"))           // (screenshot for review)
+        m_win->grab().save(QDir(qEnvironmentVariable("LIBRERAMAN_SHOTS")).filePath(QStringLiteral("molly-not-armed.png")));
     QTRY_VERIFY(!m_ctl->isBusy());
     laser->setChecked(true);
-    StatusStrip* st = m_win->statusStrip();
+    QCOMPARE(st->laserTile()->mainText(), QStringLiteral("○ NOT ARMED"));    // until the next spectrum
     QCOMPARE(st->compartmentTile()->mainText(), QStringLiteral("vial"));
     QCOMPARE(st->compartmentTile()->subText(), QStringLiteral("at the last spectrum"));
     tip->setCurrentText(QStringLiteral("bag"));
@@ -236,11 +243,30 @@ void GuiTestMolly::laserSwitchAndTip() {
     QTest::mouseClick(m->measureButton(), Qt::LeftButton);
     QVERIFY(spectra.wait(15000));
     QTRY_COMPARE(st->compartmentTile()->mainText(), QStringLiteral("bag"));
+    QTRY_COMPARE(st->laserTile()->mainText(), QStringLiteral("▲ ARMED"));
     SpectrumBrowser* b = m_win->spectrumBrowser();
     QVERIFY(b->count() >= 2);
     QCOMPARE(b->set().at(b->count() - 1).data.metaValue(QStringLiteral("tip")), QStringLiteral("bag"));
-    tip->setCurrentText(QStringLiteral("vial"));
     QTRY_VERIFY(!m_ctl->isBusy());
+    // a new simulated device (reconnect) takes the bar's settings; armed is unknown again
+    laser->setChecked(false);
+    QSignalSpy again(m_ctl, &Controller::connected);
+    m_win->connectInstrument(true);
+    QVERIFY(again.wait(10000));
+    auto* mi = dynamic_cast<lr::MollyInstrument*>(m_ctl->instrument());
+    QVERIFY(mi);
+    auto* dev = dynamic_cast<lr::molly::SimDevice*>(mi->client().transport());
+    QVERIFY(dev);
+    QCOMPARE(dev->tip(), QStringLiteral("bag"));
+    QTRY_COMPARE(st->laserTile()->mainText(), QStringLiteral("○ OFF"));
+    QSignalSpy refused(m_ctl, &Controller::error);
+    QTRY_VERIFY(m->measureButton()->isEnabled());
+    QTest::mouseClick(m->measureButton(), Qt::LeftButton);
+    QVERIFY(refused.wait(10000));
+    QVERIFY(refused.at(0).at(0).toString().startsWith(QStringLiteral("Not armed: ")));
+    QTRY_VERIFY(!m_ctl->isBusy());
+    laser->setChecked(true);
+    tip->setCurrentText(QStringLiteral("vial"));
 }
 
 void GuiTestMolly::measureFixed() {

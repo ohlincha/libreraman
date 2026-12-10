@@ -276,8 +276,8 @@ void RepeatDialog::measureNext() {
     m_prompt->setVisible(false);
     MeasureSettings s = m_settings;
     const int k = int(m_spectra.size()) + 1;
-    s.meta = {{QStringLiteral("repeat"), QStringLiteral("%1/%2").arg(k).arg(m_total)},
-              {QStringLiteral("repeat_group"), m_group}};
+    s.meta.emplace_back(QStringLiteral("repeat"), QStringLiteral("%1/%2").arg(k).arg(m_total));   // (after the comment)
+    s.meta.emplace_back(QStringLiteral("repeat_group"), m_group);
     m_gotOne = false;
     m_status->setText(QStringLiteral("Measurement %1 of %2…").arg(k).arg(m_total));
     m_start->setEnabled(false);

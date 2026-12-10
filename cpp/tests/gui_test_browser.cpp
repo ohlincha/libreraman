@@ -8,6 +8,7 @@
 #include <QImage>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QComboBox>
 #include <QMenu>
 #include <QDoubleSpinBox>
 #include <QPushButton>
@@ -59,6 +60,9 @@ private slots:
     void unloadAndClose();
     void openFile();
     void onlyOnMeasureArea();
+    void saveGuards();
+    void selectionAndUnload();
+    void allLoadedLimits();
 
 private:
     lr::Spectrum measure(const QString& sample);
@@ -296,6 +300,139 @@ void GuiTestBrowser::onlyOnMeasureArea() {
     QVERIFY(!m_b->isVisible());
     m_win->showArea(0);
     QVERIFY(m_b->isVisible());
+}
+
+
+// Review 2026-12-10: raw data of another file, other formats, unchanged copies, stale rows, a raw file named
+// *_processed.csv.
+void GuiTestBrowser::saveGuards() {
+    measure(QStringLiteral("ethanol"));
+    const int r1 = m_b->count() - 1;
+    const QString f1 = m_b->set().at(r1).path;
+    measure(QStringLiteral("toluene"));
+    const int r2 = m_b->count() - 1;
+    const QByteArray raw1 = readAll(f1);
+    QVERIFY(raw1.contains("signal,background"));
+    QStringList asked;
+    // another row's raw file under Save as: asks (Cancel: untouched)
+    QVERIFY(m_b->apply(r2, lr::loaded::despikeOp()));
+    m_b->setFileChooser([&](const QString&) { return f1; });
+    m_b->setOverwriteQuestion([&](const QString& f) { asked << f; return SpectrumBrowser::SaveChoice::Cancel; });
+    QVERIFY(!m_b->saveAs(r2));
+    QCOMPARE(asked, QStringList{f1});
+    QCOMPARE(readAll(f1), raw1);
+    // a name with another extension: written as CSV under .csv, never as "out.spc"
+    const QString spc = m_tmp.filePath(QStringLiteral("out.spc"));
+    m_b->setFileChooser([&](const QString&) { return spc; });
+    QVERIFY(m_b->saveAs(r2));
+    QVERIFY(!QFile::exists(spc));
+    QVERIFY(QFile::exists(spc + QStringLiteral(".csv")));
+    // an unchanged recording saved as itself: nothing rewritten; as a copy: byte for byte
+    asked.clear();
+    m_b->setFileChooser([&](const QString&) { return f1; });
+    QVERIFY(m_b->saveAs(r1));
+    QCOMPARE(readAll(f1), raw1);
+    QVERIFY(asked.isEmpty());
+    const QString copy = m_tmp.filePath(QStringLiteral("copy.csv"));
+    m_b->setFileChooser([&](const QString&) { return copy; });
+    QVERIFY(m_b->saveAs(r1));
+    QCOMPARE(readAll(copy), raw1);
+    // r1 (raw) saved over r2's processed file: r2 loses its file and asks for a name next time
+    m_b->setFileChooser([&](const QString&) { return spc + QStringLiteral(".csv"); });
+    QVERIFY(m_b->saveAs(r1));
+    QVERIFY(m_b->set().at(r2).path.isEmpty());
+    // a processed file replaced on disk by raw data: Save asks again
+    measure(QStringLiteral("water"));
+    const int r3 = m_b->count() - 1;
+    QVERIFY(m_b->apply(r3, lr::loaded::normaliseOp(QStringLiteral("max"))));
+    const QString p3 = m_tmp.filePath(QStringLiteral("p3.csv"));
+    m_b->setFileChooser([&](const QString&) { return p3; });
+    QVERIFY(m_b->saveAs(r3));
+    QVERIFY(m_b->apply(r3, lr::loaded::smoothOp(9)));
+    QFile::remove(p3);
+    QVERIFY(QFile::copy(f1, p3));
+    asked.clear();
+    QVERIFY(!m_b->save(r3));
+    QCOMPARE(asked, QStringList{p3});
+    QCOMPARE(readAll(p3), raw1);
+    m_b->revert(r3);
+    // a raw recording named *_processed.csv: Save (dialogs off: new name) neither loops nor overwrites it
+    const QString named = m_tmp.filePath(QStringLiteral("x_processed.csv"));
+    QVERIFY(QFile::copy(f1, named));
+    QVERIFY(m_b->openFiles({named}).isEmpty());
+    const int r4 = m_b->count() - 1;
+    QVERIFY(m_b->apply(r4, lr::loaded::despikeOp()));
+    m_b->setFileChooser({});
+    m_b->setOverwriteQuestion({});
+    QVERIFY(m_b->save(r4));
+    QCOMPARE(readAll(named), raw1);
+    QCOMPARE(QFileInfo(m_b->set().at(r4).path).fileName(), QStringLiteral("x_processed2.csv"));
+    m_b->revert(r2);
+}
+
+// A new spectrum does not take the selection away from an earlier one being read; unloading reports a valid row.
+void GuiTestBrowser::selectionAndUnload() {
+    QVERIFY(m_b->count() >= 3);
+    m_b->setCurrentRow(0);
+    measure(QStringLiteral("ethanol"));
+    QCOMPARE(m_b->currentRow(), 0);
+    m_b->setCurrentRow(m_b->count() - 1);
+    measure(QStringLiteral("ethanol"));
+    QCOMPARE(m_b->currentRow(), m_b->count() - 1);       // following the newest: follows
+    QSignalSpy cur(m_b, &SpectrumBrowser::currentChanged);
+    m_b->setCurrentRow(0);
+    cur.clear();
+    m_b->setDiscardQuestion([](const QString&) { return true; });
+    QVERIFY(m_b->unload(0));
+    for (const auto& args : cur) {
+        const int row = args.at(0).toInt();
+        QVERIFY2(row >= -1 && row < m_b->count(), qPrintable(QString::number(row)));
+    }
+    QCOMPARE(cur.last().at(0).toInt(), m_b->currentRow());
+    m_b->setDiscardQuestion({});
+    // "No baseline correction" above the plot: offered greyed, not as a step that does nothing
+    QComboBox* bl = m_win->measurePage()->baselineBox();
+    const int was = bl->currentIndex();
+    bl->setCurrentIndex(bl->findData(QStringLiteral("none")));
+    QMenu menu;
+    m_b->fillMenu(menu, 0);
+    QMenu* proc = nullptr;
+    for (QAction* a : menu.actions())
+        if (a->menu() && a->text() == QLatin1String("Process")) proc = a->menu();
+    QVERIFY(proc && !proc->actions().first()->isEnabled());
+    bl->setCurrentIndex(was);
+}
+
+// All loaded: the selected spectrum is drawn even beyond 40; Full view fits a file outside 150-3500 cm⁻¹.
+void GuiTestBrowser::allLoadedLimits() {
+    MeasurePage* m = m_win->measurePage();
+    m_b->setDiscardQuestion([](const QString&) { return true; });
+    m_b->unloadAll();
+    const QString nir = m_tmp.filePath(QStringLiteral("nir.csv"));
+    QFile f(nir);
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("raman_shift_cm1,intensity\n3600,1\n3700,3\n3800,2\n3900,5\n4000,1\n");
+    f.close();
+    m->plotTabs()->setCurrentIndex(1);
+    QVERIFY(m_b->openFiles({nir}).isEmpty());
+    m->redrawAll();
+    QVERIFY(m->allPlot()->xRange().lo >= 3600 - 1e-6 && m->allPlot()->xRange().hi <= 4000 + 1e-6);
+    m->allPlot()->autoRange();
+    QCOMPARE(m->allPlot()->xRange().lo, 3600.0);
+    QStringList many;
+    for (int k = 0; k < 41; ++k) many << nir;
+    QVERIFY(m_b->openFiles(many).isEmpty());
+    m_b->setColor(0, QColor(Qt::magenta));
+    m_b->setCurrentRow(0);
+    m->redrawAll();
+    QCOMPARE(int(m->allPlot()->items().size()), 40);
+    bool found = false;
+    for (PlotItem* it : m->allPlot()->items())
+        if (auto* c = qobject_cast<Curve*>(it); c && c->pen().color() == QColor(Qt::magenta)) found = true;
+    QVERIFY(found);
+    m_b->unloadAll();
+    m_b->setDiscardQuestion({});
+    m->plotTabs()->setCurrentIndex(0);
 }
 
 QTEST_MAIN(GuiTestBrowser)
