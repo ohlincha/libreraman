@@ -21,6 +21,7 @@
 
 class QAction;
 class QComboBox;
+class QCheckBox;
 class QPlainTextEdit;
 class QStackedWidget;
 class QToolButton;
@@ -127,9 +128,11 @@ private:
     StatusStrip* m_strip;
     QWidget* m_simBar;
     QComboBox* m_simSample = nullptr;
+    QCheckBox* m_simMollyArmed = nullptr;
+    QComboBox* m_simMollyTip = nullptr;
     QStringList m_coraSamples;                        // simulator samples of each instrument
     std::vector<QWidget*> m_simCoraOnly;              // ARM, compartment, lid accessory
-    std::vector<QWidget*> m_simMollyOnly;             // laser switch, tip
+    std::vector<QWidget*> m_simMollyOnly;             // laser armed, tip
     std::vector<QAction*> m_coraOnly, m_mollyOnly;    // Instrument menu entries of one instrument
     QAction* m_kindCora = nullptr;
     QAction* m_kindMolly = nullptr;

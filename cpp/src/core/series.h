@@ -75,7 +75,7 @@ struct SeriesProgress {
 };
 
 struct SeriesCallbacks {
-    std::function<void(const Spectrum&)> spectrum;   // each saved spectrum (meta "file" not set)
+    std::function<void(const Spectrum&)> spectrum;   // each saved spectrum (meta "file": its CSV)
     std::function<void(const SeriesProgress&)> progress;
     LogFn log;
 };

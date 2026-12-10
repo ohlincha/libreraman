@@ -18,6 +18,7 @@
 #include <QColor>
 #include <QWidget>
 #include <functional>
+#include <optional>
 
 #include "core/loadedset.h"
 
@@ -62,7 +63,8 @@ public:
     bool confirmClose();
 
     // ---- host and tests
-    void setBaselineSource(std::function<lr::loaded::Operation()> fn) { m_baseline = std::move(fn); }
+    // the baseline offered in Process (none: "No baseline correction" chosen, offered greyed)
+    void setBaselineSource(std::function<std::optional<lr::loaded::Operation>()> fn) { m_baseline = std::move(fn); }
     void setFolderSource(std::function<QString()> fn) { m_folder = std::move(fn); }
     void setOverwriteQuestion(std::function<SaveChoice(const QString& file)> fn) { m_ask = std::move(fn); }
     void setFileChooser(std::function<QString(const QString& suggested)> fn) { m_choose = std::move(fn); }
@@ -74,7 +76,8 @@ public:
     QString itemText(int row) const;                    // as listed (with "*" when unsaved)
     bool hasModifiedMark(int row) const;
 
-    static const QString kOverwriteQuestion;
+    static const QString kOverwriteQuestion;           // its own raw file
+    static const QString kOverwriteRawQuestion;        // another file holding raw data
 
 signals:
     void changed();                                     // data, colour, width, visibility or the list changed
@@ -84,7 +87,9 @@ signals:
 private:
     void refreshRow(int row);
     void refreshDetails();
-    void addRows(const std::vector<int>& rows);
+    void addRows(const std::vector<int>& rows, bool select);
+    SaveChoice askOverwrite(const QString& file, const QString& question);
+    bool write(int row, const QString& path);
     void showMenu(const QPoint& pos);
     void warn(const QString& title, const QString& text);
     QString chooseFile(int row);
@@ -95,7 +100,7 @@ private:
     QStackedWidget* m_listStack;
     QTreeWidget* m_details;
     QToolButton* m_open;
-    std::function<lr::loaded::Operation()> m_baseline;
+    std::function<std::optional<lr::loaded::Operation>()> m_baseline;
     std::function<QString()> m_folder;
     std::function<SaveChoice(const QString&)> m_ask;
     std::function<QString(const QString&)> m_choose;

@@ -48,7 +48,7 @@ public:
         const hw::ArmState st = arm->state();
         if (st.compartmentOpen && !allowOpen) throw NotArmed("The sample compartment is open.");
         if (st.compartmentOpen) c_.log("Focus: the compartment reads OPEN; laser allowed (lid-open accessory)");
-        if (!st.armed) throw NotArmed("Not armed: press ARM on the instrument (needed after every opening).");
+        if (!st.armed) throw NotArmed(kNotArmedCora);
         arm->pulse();
         try {
             if (c_.channel_ == 532) {

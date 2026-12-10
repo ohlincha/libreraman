@@ -277,7 +277,7 @@ class SimCora::LaserGuard {
 public:
     explicit LaserGuard(SimCora& c, bool allowOpen = false) : c_(c) {
         if (c_.open_ && !allowOpen) throw NotArmed("The sample compartment is open.");
-        if (!c_.armed_) throw NotArmed("Not armed: press ARM on the instrument (needed after every opening).");
+        if (!c_.armed_) throw NotArmed(kNotArmedCora);
         c_.laserOn_ = true;
         c_.log("Laser ON (532 nm, simulated)");
         try {

@@ -7,6 +7,8 @@
 #include <QResizeEvent>
 #include <QVBoxLayout>
 
+#include "core/errors.h"
+
 namespace lr::gui {
 
 using theme::Tone;
@@ -120,10 +122,15 @@ void StatusStrip::update(const StatusView& st) {
         return;
     }
     if (st.molly) {                       // both lasers, switched by the instrument while it measures
+        // armed as the last measurement showed (Molly cannot be asked); before the first one: off, not armed
         if (st.laserOn)
             m_laser->set(Tone::Red, QStringLiteral("✹ LASER ON"), QStringLiteral("785 + 852 nm emitting"), true);
+        else if (!st.armKnown)
+            m_laser->set(Tone::Grey, QStringLiteral("○ OFF"), QString::fromLatin1(lr::kArmHintMolly));
+        else if (st.armed)
+            m_laser->set(Tone::Orange, QStringLiteral("▲ ARMED"), QStringLiteral("at the last spectrum"));
         else
-            m_laser->set(Tone::Grey, QStringLiteral("○ OFF"));
+            m_laser->set(Tone::Grey, QStringLiteral("○ NOT ARMED"), QString::fromLatin1(lr::kArmHintMolly));
         // Molly does not report its tip between measurements: the tip of the last spectrum, marked as such
         m_comp->set(Tone::Grey, st.tip.isEmpty() ? QStringLiteral("—") : st.tip,
                     st.tip.isEmpty() ? QStringLiteral("shown after a spectrum") : QStringLiteral("at the last spectrum"));
@@ -136,7 +143,7 @@ void StatusStrip::update(const StatusView& st) {
     else if (st.armed)
         m_laser->set(Tone::Orange, QStringLiteral("▲ ARMED"), QStringLiteral("laser can be switched on"));
     else
-        m_laser->set(Tone::Grey, QStringLiteral("○ NOT ARMED"), QStringLiteral("press ARM on the instrument"));
+        m_laser->set(Tone::Grey, QStringLiteral("○ NOT ARMED"), QString::fromLatin1(lr::kArmHintCora));
     if (st.compartmentOpen && st.laserOn)
         m_comp->set(Tone::Red, QStringLiteral("▢ OPEN"), QStringLiteral("laser on: lid open"), true);
     else if (st.compartmentOpen)

@@ -17,6 +17,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -26,6 +27,8 @@ namespace lr::gui {
 
 const QString SpectrumBrowser::kOverwriteQuestion =
     QStringLiteral("This is no longer the recorded raw data. Save under a new name, or overwrite?");
+const QString SpectrumBrowser::kOverwriteRawQuestion =
+    QStringLiteral("This file holds recorded raw data. Save under a new name, or overwrite it?");
 
 namespace {
 
@@ -129,8 +132,11 @@ SpectrumBrowser::SpectrumBrowser(QWidget* parent) : QWidget(parent) {
 
 // ------------------------------------------------------------------------------------------------ rows
 int SpectrumBrowser::addRecorded(const lr::Spectrum& sp) {
+    // the newest is selected unless another one is being looked at (a series must not take the selection away)
+    const int before = m_list->currentRow();
+    const bool follow = before < 0 || before == m_list->count() - 1;
     const int row = m_set.addRecorded(sp, spectrumDisplayName(sp));
-    addRows({row});
+    addRows({row}, follow);
     return row;
 }
 
@@ -145,7 +151,7 @@ QStringList SpectrumBrowser::openFiles(const QStringList& paths) {
             errors << QStringLiteral("%1: %2").arg(QFileInfo(p).fileName(), QString::fromUtf8(e.what()));
         }
     }
-    addRows(rows);
+    addRows(rows, true);
     if (!errors.isEmpty()) warn(QStringLiteral("Open"), errors.join(QLatin1Char('\n')));
     return errors;
 }
@@ -158,7 +164,7 @@ void SpectrumBrowser::openFilesDialog() {
     if (!paths.isEmpty()) openFiles(paths);
 }
 
-void SpectrumBrowser::addRows(const std::vector<int>& rows) {
+void SpectrumBrowser::addRows(const std::vector<int>& rows, bool select) {
     if (rows.empty()) return;
     const PlotPalette& pal = PlotPalette::defaultPalette();
     for (int r : rows) {
@@ -168,7 +174,7 @@ void SpectrumBrowser::addRows(const std::vector<int>& rows) {
         refreshRow(r);
     }
     m_listStack->setCurrentIndex(1);
-    m_list->setCurrentRow(rows.back());               // the newest is selected (details, processing)
+    if (select) m_list->setCurrentRow(rows.back());   // the newest is selected (details, processing)
     emit changed();
 }
 
@@ -203,21 +209,25 @@ bool SpectrumBrowser::hasModifiedMark(int row) const {
 int SpectrumBrowser::currentRow() const { return m_list->currentRow(); }
 void SpectrumBrowser::setCurrentRow(int row) { m_list->setCurrentRow(row); }
 
-QColor SpectrumBrowser::colorOf(int row) const { return QColor(m_set.at(row).color); }
+QColor SpectrumBrowser::colorOf(int row) const {
+    return row >= 0 && row < count() ? QColor(m_set.at(row).color) : QColor();
+}
 
 void SpectrumBrowser::setColor(int row, const QColor& c) {
-    if (!c.isValid()) return;
+    if (!c.isValid() || row < 0 || row >= count()) return;
     m_set.at(row).color = c.name();
     refreshRow(row);
     emit changed();
 }
 
 void SpectrumBrowser::setWidth(int row, double px) {
+    if (row < 0 || row >= count()) return;
     m_set.at(row).width = px;
     emit changed();
 }
 
 void SpectrumBrowser::setShown(int row, bool on) {
+    if (row < 0 || row >= count()) return;
     m_set.at(row).shown = on;
     refreshRow(row);
     emit changed();
@@ -225,6 +235,7 @@ void SpectrumBrowser::setShown(int row, bool on) {
 
 // ------------------------------------------------------------------------------------------------ processing
 bool SpectrumBrowser::apply(int row, const lr::loaded::Operation& op) {
+    if (row < 0 || row >= count()) return false;
     try {
         m_set.apply(row, op);
     } catch (const std::exception& e) {
@@ -239,6 +250,7 @@ bool SpectrumBrowser::apply(int row, const lr::loaded::Operation& op) {
 }
 
 void SpectrumBrowser::revert(int row) {
+    if (row < 0 || row >= count()) return;
     m_set.revert(row);
     refreshRow(row);
     refreshDetails();
@@ -255,61 +267,69 @@ QString SpectrumBrowser::chooseFile(int row) {
                                         QStringLiteral("LibreRaman CSV (*.csv)"));
 }
 
+SpectrumBrowser::SaveChoice SpectrumBrowser::askOverwrite(const QString& file, const QString& question) {
+    if (m_ask) return m_ask(file);
+    if (!dialogsEnabled()) return SaveChoice::NewName;
+    QMessageBox q(this);
+    q.setWindowTitle(QStringLiteral("Save"));
+    q.setIcon(QMessageBox::Question);
+    q.setText(question);
+    q.setInformativeText(QDir::toNativeSeparators(file));
+    QPushButton* asNew = q.addButton(QStringLiteral("Save as new…"), QMessageBox::AcceptRole);
+    QPushButton* over = q.addButton(QStringLiteral("Overwrite"), QMessageBox::DestructiveRole);
+    q.addButton(QMessageBox::Cancel);
+    q.setDefaultButton(asNew);
+    q.exec();
+    return q.clickedButton() == asNew ? SaveChoice::NewName
+           : q.clickedButton() == over ? SaveChoice::Overwrite
+                                       : SaveChoice::Cancel;
+}
+
 bool SpectrumBrowser::save(int row) {
     if (row < 0 || row >= count()) return false;
-    switch (m_set.saveAction(row)) {
+    const lr::loaded::Item& it = m_set.at(row);
+    lr::loaded::SaveAction action = m_set.saveAction(row);
+    // a processed file replaced by raw data since it was read (e.g. by another row's Save as): ask
+    if (action == lr::loaded::SaveAction::Overwrite && it.dirty && lr::loaded::Set::holdsRawData(it.path))
+        action = lr::loaded::SaveAction::Ask;
+    switch (action) {
     case lr::loaded::SaveAction::NeedName:
         return saveAs(row);
     case lr::loaded::SaveAction::Ask: {
-        SaveChoice c = SaveChoice::NewName;
-        const QString file = m_set.at(row).path;
-        if (m_ask) {
-            c = m_ask(file);
-        } else if (dialogsEnabled()) {
-            QMessageBox q(this);
-            q.setWindowTitle(QStringLiteral("Save"));
-            q.setIcon(QMessageBox::Question);
-            q.setText(kOverwriteQuestion);
-            q.setInformativeText(QDir::toNativeSeparators(file));
-            QPushButton* asNew = q.addButton(QStringLiteral("Save as new…"), QMessageBox::AcceptRole);
-            QPushButton* over = q.addButton(QStringLiteral("Overwrite"), QMessageBox::DestructiveRole);
-            q.addButton(QMessageBox::Cancel);
-            q.setDefaultButton(asNew);
-            q.exec();
-            c = q.clickedButton() == asNew ? SaveChoice::NewName
-                : q.clickedButton() == over ? SaveChoice::Overwrite
-                                            : SaveChoice::Cancel;
-        }
+        const SaveChoice c = askOverwrite(it.path, it.fileRaw ? kOverwriteQuestion : kOverwriteRawQuestion);
         if (c == SaveChoice::Cancel) return false;
         if (c == SaveChoice::NewName) return saveAs(row);
         break;
     }
     case lr::loaded::SaveAction::Overwrite:
-        if (!m_set.at(row).dirty) return true;          // the file already holds this
+        if (!it.dirty) return true;                     // the file already holds this
         break;
     }
-    const QString path = m_set.at(row).path;
-    try {
-        m_set.save(row, path);
-    } catch (const std::exception& e) {
-        warn(QStringLiteral("Save"), QString::fromUtf8(e.what()));
-        return false;
-    }
-    emit message(QStringLiteral("Saved %1").arg(QDir::toNativeSeparators(path)));
-    refreshRow(row);
-    refreshDetails();
-    return true;
+    return write(row, it.path);
 }
 
 bool SpectrumBrowser::saveAs(int row) {
     if (row < 0 || row >= count()) return false;
-    QString path = chooseFile(row);
-    if (path.isEmpty()) return false;
-    if (!path.endsWith(QLatin1String(".csv"), Qt::CaseInsensitive) && QFileInfo(path).suffix().isEmpty())
-        path += QStringLiteral(".csv");
-    const lr::loaded::Item& it = m_set.at(row);
-    if (QFileInfo(path) == QFileInfo(it.path) && m_set.saveAction(row) == lr::loaded::SaveAction::Ask)
-        return save(row);                               // the recorded file itself: the raw-data question
+    for (int attempt = 0; attempt < 20; ++attempt) {    // (a new name after each "Save as new…")
+        QString path = chooseFile(row);
+        if (path.isEmpty()) return false;
+        if (QFileInfo(path).suffix().compare(QLatin1String("csv"), Qt::CaseInsensitive) != 0)
+            path += QStringLiteral(".csv");             // written as CSV: never under an .spc or .jdx name
+        const lr::loaded::Item& it = m_set.at(row);
+        const bool same = !it.path.isEmpty() && QFileInfo(path) == QFileInfo(it.path);
+        if (same && !it.dirty) return true;             // the file already holds this
+        const bool raw = same ? it.fileRaw && it.modified() : lr::loaded::Set::holdsRawData(path);
+        if (raw) {                                      // recorded raw data: never overwritten without asking
+            const SaveChoice c = askOverwrite(path, same ? kOverwriteQuestion : kOverwriteRawQuestion);
+            if (c == SaveChoice::Cancel) return false;
+            if (c == SaveChoice::NewName) continue;
+        }
+        return write(row, path);
+    }
+    return false;
+}
+
+bool SpectrumBrowser::write(int row, const QString& path) {
     try {
         QDir().mkpath(QFileInfo(path).absolutePath());
         m_set.save(row, path);
@@ -318,7 +338,7 @@ bool SpectrumBrowser::saveAs(int row) {
         return false;
     }
     emit message(QStringLiteral("Saved %1").arg(QDir::toNativeSeparators(path)));
-    refreshRow(row);
+    for (int r = 0; r < count(); ++r) refreshRow(r);   // (another row may have lost its file)
     refreshDetails();
     return true;
 }
@@ -335,10 +355,14 @@ bool SpectrumBrowser::unload(int row) {
                                                    QMessageBox::Cancel) == QMessageBox::Discard;
         if (!ok) return false;
     }
-    m_set.remove(row);
-    delete m_list->takeItem(row);
+    {
+        const QSignalBlocker block(m_list);             // list and set agree before anyone hears of it
+        delete m_list->takeItem(row);
+        m_set.remove(row);
+    }
     if (!count()) m_listStack->setCurrentIndex(0);
     refreshDetails();
+    emit currentChanged(currentRow());
     emit changed();
     return true;
 }
@@ -414,7 +438,7 @@ void SpectrumBrowser::refreshDetails() {
                                                    k >= it.fileSteps.size() && it.dirty ? QStringLiteral(" (not saved)")
                                                                                          : QString()));
     lr::fileio::DataSpectrum shown = it.data;
-    shown.source = it.path;
+    if (!it.path.isEmpty()) shown.source = it.path;   // (else where it was read from, if anywhere)
     for (const auto& kv : lr::loaded::Set::details(shown)) add(kv.first, kv.second);
 }
 
@@ -449,8 +473,10 @@ void SpectrumBrowser::fillMenu(QMenu& m, int row) {
     m.addSeparator();
     QMenu* p = m.addMenu(QStringLiteral("Process"));
     if (m_baseline) {
-        const lr::loaded::Operation b = m_baseline();
-        p->addAction(QStringLiteral("Subtract %1").arg(b.text), this, [this, row, b] { apply(row, b); });
+        if (const auto b = m_baseline())
+            p->addAction(QStringLiteral("Subtract %1").arg(b->text), this, [this, row, b = *b] { apply(row, b); });
+        else
+            p->addAction(QStringLiteral("Subtract baseline (none chosen)"))->setEnabled(false);
     }
     p->addAction(QStringLiteral("Normalise to maximum"), this, [this, row] { apply(row, lr::loaded::normaliseOp("max")); });
     p->addAction(QStringLiteral("Normalise to area"), this, [this, row] { apply(row, lr::loaded::normaliseOp("area")); });

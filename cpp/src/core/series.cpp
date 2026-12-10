@@ -317,10 +317,12 @@ struct Run {
         if (!QDir().mkpath(folder)) throw Error(("cannot create " + folder).toStdString());
         if (!s.files.csv && !s.files.jdx && !s.files.spc) return;
         const QString started = iso(fromEpoch(start));
-        const QString header = "# LibreRaman time series, started " + started + "\n# sample: " + s.sample +
+        const QString head = "# LibreRaman time series, started " + started + "\n# sample: " + s.sample +
                                "\n# exposure_s: " + py::str(s.exposure_s) +
                                "\n# averages: " + QString::number(s.averages) + "\n# interval_s: " +
                                py::str(s.interval_s) + "\n# background: " + s.background + "\n";
+        QString header = head;
+        for (const auto& kv : s.meta) header += "# " + kv.first + ": " + kv.second + "\n";   // the comment
         Meta meta = {{"sample", s.sample},
                      {"started", started},
                      {"exposure_s", py::str(s.exposure_s)},
@@ -341,12 +343,14 @@ struct Run {
         sp.setMeta("series_index", QString::number(k + 1));
         sp.setMeta("series_elapsed_s", py::str(std::round((epoch(sp.t) - start) * 10.0) / 10.0));
         if (!mode.isEmpty()) sp.setMeta("mode", mode);
-        sp.saveCsv(QDir(folder).filePath(QString("%1_%2.csv").arg(k + 1, 4, 10, QChar('0')).arg(sp.t.toString("HHmmss"))));
+        const QString file = QDir(folder).filePath(QString("%1_%2.csv").arg(k + 1, 4, 10, QChar('0')).arg(sp.t.toString("HHmmss")));
+        sp.saveCsv(file);
         if (writer) {
             writer->add(sp, epoch(sp.t) - start);
             const QString e = writer->takeError();
             if (!e.isEmpty()) log("Series files: " + e + " (the spectra are saved one by one)");
         }
+        sp.setMeta("file", file);                     // where it is (the browser's Details, Save beside it)
         if (cb.spectrum) cb.spectrum(sp);
     }
     // Start delay (with progress every 0.25 s); false if stopped.
@@ -439,13 +443,14 @@ QString runTimeSeries(Instrument& inst, const SeriesSettings& s, const std::atom
             r.log(QString("Behind schedule by %1 s (spectrum %2)").arg(py::fixed(now() - target, 1)).arg(k + 1));
         Status st = inst.status();
         const bool userPause = pause && *pause;
-        if (!st.armed || st.compartment_open || userPause) {
-            const bool disarmed = !st.armed || st.compartment_open;
+        const auto armed = [](const Status& x) { return x.armed || x.armInferred; };   // (Molly: measure, see)
+        if (!armed(st) || st.compartment_open || userPause) {
+            const bool disarmed = !armed(st) || st.compartment_open;
             r.log(disarmed ? "Paused: not armed (compartment opened?). Press ARM on the instrument to continue."
                            : "Paused");
             while (!stop) {
                 st = inst.status();
-                if (st.armed && !st.compartment_open && !(pause && *pause)) {
+                if (armed(st) && !st.compartment_open && !(pause && *pause)) {
                     r.log(disarmed ? "Armed again: continuing" : "Continuing");
                     break;
                 }

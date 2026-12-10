@@ -87,6 +87,7 @@ private slots:
         set.exposure_s = 0.5;
         set.interval_s = 0.1;
         set.count = 3;
+        set.meta = {{"comment", "run A"}};
         std::atomic<bool> stop{false};
         QStringList logs;
         std::vector<SeriesProgress> prog;
@@ -98,6 +99,8 @@ private slots:
             ++spectra;
             QCOMPARE(sp.metaValue("sample"), QString("water / test"));
             QCOMPARE(sp.metaValue("series_index"), QString::number(spectra));
+            QVERIFY(QFileInfo(sp.metaValue("file")).fileName().startsWith(QString("%1_").arg(spectra, 4, 10, QChar('0'))));
+            QVERIFY(QFileInfo::exists(sp.metaValue("file")));   // the browser's Details and Save beside it
         };
         const QString folder = runTimeSeries(*s, set, stop, cb);
         QCOMPARE(spectra, 3);
@@ -111,8 +114,9 @@ private slots:
         QVERIFY(l[0].startsWith("# LibreRaman time series, started "));
         QCOMPARE(l.mid(1, 5), QStringList({"# sample: water / test", "# exposure_s: 0.5", "# averages: 1",
                                            "# interval_s: 0.1", "# background: each"}));
-        QCOMPARE(l[6].count(",t="), 3);
-        QCOMPARE(l.size(), 7 + 2048);
+        QCOMPARE(l[6], QString("# comment: run A"));       // the comment in series.csv too
+        QCOMPARE(l[7].count(",t="), 3);
+        QCOMPARE(l.size(), 8 + 2048);
         const QStringList one = readLines(QDir(folder).filePath(files[0]));
         QVERIFY(one.contains("# sample: water / test"));
         QVERIFY(one.contains("# series_index: 1"));

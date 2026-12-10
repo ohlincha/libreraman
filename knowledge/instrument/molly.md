@@ -31,9 +31,13 @@ the SOAP namespace), spectra recorded without problems.
   of 2026-12-10: serial, versions, model, OVP only), so a tip change shows with the next spectrum; live would need
   `ReadTip` (Maintenance, binary, unrecorded).
 - Laser switched off at the device (2026-12-10, user): MeasureSample is refused with the generic fault "measurement
-  failed" (~0.7 s, both recorded first attempts too). A "measurement failed" within 1.8 s is shown as "The laser of
-  Molly is switched off. Switch it on at the instrument, then measure again." (molly::faultMessage); later faults keep
-  the device's text. Untested on the instrument; a recording with the laser off and with nothing at the tip would
-  show whether other refusals look the same. Simulator bar (Molly): tip (vial/bag) and "Laser switched on". Calibration area: one sentence + OQ/PQ state; no shut-down or closing question.
+  failed" (~0.7 s, both recorded first attempts too). Since 0.6.1 (Andy: "arming works as a concept for both Molly
+  and Cora") a "measurement failed" within 1.8 s is NotArmed, "Not armed: arm the laser on Molly, then measure
+  again." (lr::kNotArmedMolly beside kNotArmedCora in errors.h); MollyInstrument::arm() is Unknown until the first
+  attempt, NotArmed after such a refusal, Armed after a spectrum; Status.armKnown/armInferred carry it to the LASER
+  tile (OFF / NOT ARMED / ARMED "at the last spectrum"); a series never waits for an inferred arming. Later faults
+  keep the device's text. Untested on the instrument; a recording with the laser off and with nothing at the tip
+  would show whether other refusals look the same. Simulator bar (Molly): tip (vial/bag) and "Laser armed"
+  (pushed to each new simulated device on connect). Calibration area: one sentence + OQ/PQ state; no shut-down or closing question.
 - Layout at 1229×691 (1536×864, 125 %): the settings column fits exactly without the simulator bar; with the
   simulator bar it scrolls by the bar's height (Cora: 114 px, pre-existing; the window's minimum width is 1289).

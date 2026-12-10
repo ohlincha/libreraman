@@ -293,6 +293,7 @@ void Controller::poll() {
         try {
             const lr::Status s = m_inst->status();
             st.armed = s.armed;
+            st.armKnown = s.armKnown;
             st.compartmentOpen = s.compartment_open;
             st.laserOn = s.laser_on;
             st.channel = s.channel;
@@ -304,6 +305,7 @@ void Controller::poll() {
             // one failed read (e.g. a USB timeout) is not a lost connection: keep the watchdog informed with the
             // last known laser state, and give up only after three failures in a row (1.5 s)
             st.armed = m_last.armed;
+            st.armKnown = m_last.armKnown;
             st.compartmentOpen = m_last.compartmentOpen;
             st.channel = m_last.channel;
             st.laserOn = m_inst->laserOn();
@@ -733,9 +735,9 @@ void Controller::simSetSample(const QString& name) {
     }
 }
 
-void Controller::simSetMollyLaserSwitch(bool on) {
+void Controller::simSetMollyArmed(bool on) {
     if (auto* m = dynamic_cast<lr::MollyInstrument*>(m_inst.get()); m && m->simulated())
-        m->simSetLaserSwitch(on);
+        m->simSetArmed(on);
 }
 
 void Controller::simSetMollyTip(const QString& tip) {

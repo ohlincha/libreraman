@@ -266,6 +266,8 @@ int main(int argc, char** argv) {
                             }
                             QTimer::singleShot(300, &win, [&win, m] {
                                 SpectrumBrowser* b = win.spectrumBrowser();
+                                if (b->set().count() < 2)
+                                    return;               // (a measurement failed)
                                 b->apply(1, b->set().count() > 1 ? lr::loaded::baselineOp(
                                                                        QStringLiteral("arpls"), 6.0, QStringLiteral("arPLS"))
                                                                  : lr::loaded::normaliseOp(QStringLiteral("max")));

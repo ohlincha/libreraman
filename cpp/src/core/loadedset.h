@@ -8,8 +8,10 @@
 // * Processing is applied to one spectrum at a time (apply()); each step is listed (Step::text) and the spectrum is
 //   then "modified" until it is saved. revert() returns to the recorded data.
 // * Saving never silently overwrites recorded raw data: saveAction() says Ask when the file holds raw data and the
-//   spectrum was processed; the caller then asks "save under a new name, or overwrite?". A file that already holds
-//   processed data is overwritten without asking. A spectrum without a file always needs a name.
+//   spectrum was processed; the caller then asks "save under a new name, or overwrite?" (also for any other file
+//   that holdsRawData()). A file that already holds processed data is overwritten without asking. A spectrum
+//   without a file always needs a name; only a single-spectrum CSV is a spectrum's file (SPC, JCAMP-DX and
+//   multi-spectrum files are never overwritten by a CSV).
 // * A saved processed spectrum is a LibreRaman CSV (fileio::writeCsv) whose metadata lists the steps
 //   ("processing_steps", " | " between steps) and the comment; reading it back (fileio::read + fromFile) restores
 //   the steps and marks the file as processed (not raw).
@@ -85,8 +87,12 @@ public:
 
     SaveAction saveAction(int i) const;
     // Writes item i to `path` (CSV) and makes it that file's spectrum: path set, not dirty, fileRaw false if it has
-    // steps. Throws lr::Error when the file cannot be written.
+    // steps. Unchanged recorded data are copied byte for byte (all columns kept); its own file unchanged: nothing
+    // is written. Other items that lived in `path` lose their file. Throws lr::Error when the file cannot be written
+    // (the old file then stays as it was).
     void save(int i, const QString& path);
+    // `path` exists and holds recorded raw data (a spectrum file with a spectrum without processing steps).
+    static bool holdsRawData(const QString& path);
     // Suggested name for "save under a new name": <file without .csv>_processed.csv next to the file (numbered
     // _processed2, … if taken), or <name>.csv in `folder` without a file.
     QString suggestedPath(int i, const QString& folder) const;
@@ -95,6 +101,7 @@ public:
     static std::vector<std::pair<QString, QString>> details(const fileio::DataSpectrum& sp);
 
 private:
+    void detachOthers(int i, const QString& path);
     std::vector<Item> m_items;
 };
 

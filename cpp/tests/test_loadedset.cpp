@@ -9,6 +9,8 @@
 
 #include "core/fileio.h"
 #include "core/loadedset.h"
+#include "core/processing.h"
+#include "core/errors.h"
 
 using namespace lr;
 using namespace lr::loaded;
@@ -26,11 +28,20 @@ Spectrum recorded(const QString& file) {
     sp.averages = 1;
     sp.meta = {{"sample", "polystyrene"}, {"laser_nm", "785 + 852 (shifted excitation)"}, {"tip", "vial"},
                {"integration_ms", "750"}, {"scans", "1"}, {"comment", "batch 7, second vial"}};
+    for (double v : sp.intensity) {                            // raw columns as Cora records them
+        sp.signal.push_back(v + 100);
+        sp.background.push_back(100);
+    }
     if (!file.isEmpty()) {
         sp.saveCsv(file);
         sp.setMeta("file", file);
     }
     return sp;
+}
+
+QByteArray bytesOf(const QString& f) {
+    QFile q(f);
+    return q.open(QIODevice::ReadOnly) ? q.readAll() : QByteArray();
 }
 
 }  // namespace
@@ -170,6 +181,131 @@ private slots:
         QCOMPARE(s.at(i).data.y, y);
         QVERIFY(!s.at(i).dirty);
         QVERIFY(s.at(i).steps.empty());
+    }
+
+
+    // review 2026-12-10 ------------------------------------------------------------------------------------------
+    void areaNormalisedKeepsPrecision() {
+        QTemporaryDir dir;
+        Set s;
+        const int i = s.addRecorded(recorded({}), "flat");
+        s.apply(i, normaliseOp("area"));
+        const QString p = dir.filePath("n.csv");
+        s.save(i, p);
+        Set r;
+        const auto rows = r.openFile(p);
+        const Item& it = r.at(rows[0]);
+        for (std::size_t k = 0; k < it.data.y.size(); ++k)
+            QVERIFY(std::abs(it.data.y[k] - s.at(i).data.y[k]) <= 1e-8 * std::abs(s.at(i).data.y[k]));
+    }
+
+    void unchangedRawIsCopiedNotRewritten() {
+        QTemporaryDir dir;
+        const QString f = dir.filePath("ps.csv");
+        Set s;
+        const int i = s.addRecorded(recorded(f), "polystyrene");
+        const QByteArray raw = bytesOf(f);
+        QVERIFY(raw.contains("raman_shift_cm1,intensity,signal,background"));
+        s.save(i, f);                                             // its own file, unchanged: nothing written
+        QCOMPARE(bytesOf(f), raw);
+        const QString copy = dir.filePath("copy.csv");
+        s.save(i, copy);                                          // a copy keeps every column
+        QCOMPARE(bytesOf(copy), raw);
+        QVERIFY(s.at(i).fileRaw);
+    }
+
+    void otherFormatsNeedANewName() {
+        QTemporaryDir dir;
+        fileio::DataSpectrum d = fileio::fromSpectrum(recorded({}), "ps");
+        const QString jdx = dir.filePath("ps.jdx");
+        fileio::writeJcamp(jdx, d);
+        d.setMeta("processing", "baseline arPLS");
+        const QString jdx2 = dir.filePath("ps2.jdx");
+        fileio::writeJcamp(jdx2, d);
+        Set s;
+        for (const QString& f : {jdx, jdx2}) {
+            const int i = s.openFile(f).front();
+            QVERIFY(s.at(i).path.isEmpty());                      // never overwritten with CSV text
+            QCOMPARE(s.saveAction(i), SaveAction::NeedName);
+            QCOMPARE(QFileInfo(s.suggestedPath(i, "/nowhere")).absolutePath(), QFileInfo(f).absolutePath());
+            QVERIFY(s.suggestedPath(i, "/nowhere").endsWith(".csv"));
+            const auto det = Set::details(s.at(i).data);
+            QVERIFY(std::any_of(det.begin(), det.end(), [](const auto& kv) { return kv.first == "File"; }));
+        }
+    }
+
+    void dataExportCountsAsProcessed() {
+        QTemporaryDir dir;
+        const QString f = dir.filePath("export.csv");
+        QFile q(f);
+        QVERIFY(q.open(QIODevice::WriteOnly));
+        q.write("# sample: x\n# processing: baseline arPLS (strength 6)\nraman_shift_cm1,intensity\n100,1\n200,2\n300,1\n");
+        q.close();
+        Set s;
+        const int i = s.openFile(f).front();
+        QVERIFY(!s.at(i).fileRaw);
+        QVERIFY(s.at(i).modified());                              // the pencil, and Processing in the details
+        QCOMPARE(s.at(i).fileSteps.front().text, QStringLiteral("baseline arPLS (strength 6)"));
+        QVERIFY(!Set::holdsRawData(f));
+    }
+
+    void reopenedRecordingKeepsInstrumentAndTime() {
+        QTemporaryDir dir;
+        const QString f = dir.filePath("ps.csv");
+        const Spectrum sp = recorded(f);
+        Set s;
+        const int i = s.openFile(f).front();
+        QCOMPARE(s.at(i).data.metaValue("instrument"), QStringLiteral("Molly"));
+        QCOMPARE(s.at(i).data.metaValue("acquired"), iso(sp.t));
+        for (const auto& kv : Set::details(s.at(i).data)) QVERIFY2(!kv.first.contains(" spectrum"), qPrintable(kv.first));
+        QVERIFY(Set::holdsRawData(f));
+        QVERIFY(!Set::holdsRawData(dir.filePath("missing.csv")));
+    }
+
+    void baselineFromFitMin() {
+        // a recording from 50 cm⁻¹ (Cora's edge-filter cutoff below 150): fitted as in Latest
+        Spectrum sp = recorded({});
+        Vec x, y;
+        for (double v = 50; v <= 3200; v += 2) {
+            x.push_back(v);
+            y.push_back((v < 150 ? 0.0 : 800 + 0.1 * v) + 4000 * std::exp(-0.5 * std::pow((v - 1001) / 5, 2)));
+        }
+        const Vec got = baselineOp("arpls", 0.6, "arPLS").apply(x, y);
+        const Vec b = processing::baseline(x, y, "arpls", 0.6, processing::kBaselineFitMin);
+        for (std::size_t k = 0; k < y.size(); k += 50) QCOMPARE(got[k], y[k] - b[k]);
+    }
+
+    void saveDetachesOtherRowsAndNeverSuggestsRaw() {
+        QTemporaryDir dir;
+        const QString f = dir.filePath("a_processed.csv");      // a raw recording that happens to be named so
+        Set s;
+        const int i = s.addRecorded(recorded(f), "a");
+        const int j = s.openFile(f).front();
+        s.apply(i, despikeOp());
+        const QString p = s.suggestedPath(i, dir.path());
+        QVERIFY(QFileInfo(p) != QFileInfo(f));                   // never its own raw file
+        s.save(i, f);                                             // overwrite chosen
+        QVERIFY(s.at(j).path.isEmpty());                          // the other row's file now holds something else
+        QCOMPARE(s.saveAction(j), SaveAction::NeedName);
+    }
+
+    void laserDetails() {
+        Set s;
+        const int i = s.addRecorded(recorded({}), "ps");
+        QString laser;
+        bool channel = false;
+        for (const auto& kv : Set::details(s.at(i).data)) {
+            if (kv.first == "Laser") laser = kv.second;
+            channel |= kv.first == "Channel";
+        }
+        QCOMPARE(laser, QStringLiteral("785 + 852 (shifted excitation)"));   // no " nm" after the words
+        QVERIFY(!channel);                                        // (785 nm would be wrong: both lasers)
+    }
+
+    void failedWriteKeepsOldFile() {
+        QTemporaryDir dir;
+        fileio::DataSpectrum d = fileio::fromSpectrum(recorded({}), "ps");
+        QVERIFY_THROWS_EXCEPTION(Error, fileio::writeCsv(dir.filePath("no/such/dir/x.csv"), d));
     }
 
     void stepsText() {

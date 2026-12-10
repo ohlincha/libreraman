@@ -18,3 +18,4 @@ would otherwise live only in a chat or a head; record changes in [log.md](log.md
 - Decisions: [Python package unmaintained](decisions/2026-11-23-python-unmaintained.md),
   [532 nm only](decisions/2026-11-23-532-only.md), [spectrum browser and raw-data rule](decisions/2026-12-10-spectrum-browser.md), [arPLS 6 default](decisions/2026-11-23-arpls-default.md) (supersedes [SNIP 4th order default](decisions/2026-11-23-snip4-default.md),
   [snip4 for library matching](decisions/2026-11-23-snip4-matching.md))
+- Reviews: [codex + Gemini of 0.6.0, verdicts (2026-12-10)](review-2026-12-10.md)

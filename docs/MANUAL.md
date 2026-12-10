@@ -67,8 +67,12 @@ integration time, scans, tip, calibration, …) and its file. Right-click a spec
 
 A processed spectrum has a pencil beside its colour; one with unsaved changes also a `*` after its name. Saving
 a processed spectrum whose file holds the recorded raw data asks *This is no longer the recorded raw data. Save
-under a new name, or overwrite?* (*Save as new…* suggests `<file>_processed.csv` beside it). A saved processed
-file lists its steps (`# processing_steps:`) and is overwritten without asking the next time. Unloading a
+under a new name, or overwrite?* (*Save as new…* suggests `<file>_processed.csv` beside it); choosing any other
+file that holds recorded raw data under *Save as…* asks too. A saved processed
+file lists its steps (`# processing_steps:`) and is overwritten without asking the next time. Spectra are saved as
+LibreRaman CSV (`.csv` is added to any other name): a spectrum opened from an SPC, JCAMP-DX or multi-spectrum file
+is saved under a new name beside it, never over that file. An unchanged recording saved under a new name is copied
+as it is (all columns). A file that cannot be written completely (e.g. a full disk) keeps its old contents. Unloading a
 spectrum with unsaved changes, or closing LibreRaman with any, warns that the changes will be lost.
 
 **Baseline** (the strip above the *Latest* plot): the method, its strength, and whether the plot shows the raw spectrum,
@@ -369,9 +373,11 @@ answer is lost, LibreRaman cancels the measurement; if that fails too, the log s
 unknown and the status bar shows *LASER ON*, also while the connection is lost, until a cancel succeeds (LibreRaman
 retries every 30 s). The status bar shows both lasers under CHANNEL, *LASER ON* while
 Molly measures, and under TIP the tip it detected in the last measurement (*at the last spectrum*: Molly does not
-report its tip between measurements, so a tip changed since is shown with the next spectrum). When Molly's laser is
-switched off, Molly refuses the measurement at once and LibreRaman says *The laser of Molly is switched off. Switch it
-on at the instrument, then measure again.* Molly calibrates itself with every
+report its tip between measurements, so a tip changed since is shown with the next spectrum). Molly's laser must be
+armed on the instrument, as Cora's must be: when it is not, Molly refuses the measurement at once and LibreRaman says
+*Not armed: arm the laser on Molly, then measure again.* The LASER tile then shows *NOT ARMED* until the next
+spectrum, and *ARMED (at the last spectrum)* after one; before the first measurement it shows *OFF* (Molly cannot be
+asked whether it is armed). Molly calibrates itself with every
 measurement, so the Calibration area only shows its qualification state (OQ/PQ).
 
 ### Network set-up (Molly)

@@ -307,16 +307,18 @@ QWidget* MainWindow::buildSimulatorBar() {
     connect(acc, &QCheckBox::toggled, m_ctl, &Controller::simSetLidAccessory);
     sl->addWidget(acc);
     m_simCoraOnly.push_back(acc);
-    // Molly: the laser switch and the tip on the device (the window learns the tip from the next spectrum)
-    auto* laser = new QCheckBox(QStringLiteral("Laser switched on"));
-    laser->setObjectName(QStringLiteral("simMollyLaser"));
+    // Molly: the laser armed and the tip on the device (the window learns both from the next measurement)
+    auto* laser = new QCheckBox(QStringLiteral("Laser armed"));
+    laser->setObjectName(QStringLiteral("simMollyArmed"));
     laser->setChecked(true);
-    connect(laser, &QCheckBox::toggled, m_ctl, &Controller::simSetMollyLaserSwitch);
+    connect(laser, &QCheckBox::toggled, m_ctl, &Controller::simSetMollyArmed);
+    m_simMollyArmed = laser;
     auto* tipLabel = new QLabel(QStringLiteral("tip"));
     auto* tip = new QComboBox;
     tip->setObjectName(QStringLiteral("simMollyTip"));
     tip->addItems({QStringLiteral("vial"), QStringLiteral("bag")});
     connect(tip, &QComboBox::currentTextChanged, m_ctl, &Controller::simSetMollyTip);
+    m_simMollyTip = tip;
     for (QWidget* w : std::initializer_list<QWidget*>{tipLabel, tip, laser}) {
         sl->addWidget(w);
         m_simMollyOnly.push_back(w);
@@ -771,6 +773,10 @@ void MainWindow::onConnected(const InstrumentInfo& info) {
     m_measure->setReady(true);
     if (info.simulated && m_simSample)
         m_ctl->simSetSample(m_simSample->currentText());
+    if (info.simulated && m_simMollyArmed && m_ctl->connectedToMolly()) {   // a new simulated device: as the bar shows
+        m_ctl->simSetMollyArmed(m_simMollyArmed->isChecked());
+        m_ctl->simSetMollyTip(m_simMollyTip->currentText());
+    }
     addLog(QStringLiteral("Instrument ready: %1 S/N %2, calibration %3").arg(info.model, info.serial, info.calibration));
 }
 

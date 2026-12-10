@@ -53,7 +53,7 @@ button "Close compartment"
 button "Lid-open accessory" checkable
 label "tip"
 combo [vial | bag] #simMollyTip
-button "Laser switched on" checkable #simMollyLaser
+button "Laser armed" checkable #simMollyArmed
 button "Measure" checkable
 button "Data" checkable
 button "Library" checkable
@@ -901,7 +901,7 @@ button "Close compartment"
 button "Lid-open accessory" checkable
 label "tip"
 combo [vial | bag] #simMollyTip
-button "Laser switched on" checkable #simMollyLaser
+button "Laser armed" checkable #simMollyArmed
 button "Measure" checkable
 button "Data" checkable
 button "Library" checkable

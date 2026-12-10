@@ -351,6 +351,7 @@ void GuiTestMainWindow::repeatedMeasurements() {
     MeasurePage* m = m_win->measurePage();
     m->exposureBox()->setValue(0.2);
     m->averagesBox()->setValue(2);
+    m->commentEdit()->setText(QStringLiteral("repeat comment"));
     QAction* a = menuAction(m_win, QStringLiteral("repeatedMeasurements"));
     QVERIFY(a);
     a->trigger();
@@ -369,6 +370,8 @@ void GuiTestMainWindow::repeatedMeasurements() {
     QTRY_VERIFY_WITH_TIMEOUT(!d->running(), 20000);
     QCOMPARE(int(d->spectra().size()), 3);
     QCOMPARE(d->spectra()[1].metaValue(QStringLiteral("repeat")), QStringLiteral("2/3"));
+    QCOMPARE(d->spectra()[1].metaValue(QStringLiteral("comment")), QStringLiteral("repeat comment"));   // kept
+    m->commentEdit()->clear();
     QCOMPARE(d->result().nIncluded, 3);
     QVERIFY(!d->result().bands.empty());
     QVERIFY(std::abs(d->result().bands[size_t(d->result().reference)].position.mean - 459) < 3);   // CCl4

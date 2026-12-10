@@ -58,7 +58,10 @@ struct DataSpectrum {
 
 std::vector<DataSpectrum> read(const QString& path);
 
-void writeCsv(const QString& path, const DataSpectrum& sp);
+// Writes atomically (QSaveFile): on any error (disk full, no permission) the file keeps its old contents and Error
+// is thrown. fullPrecision: intensities with 10 significant digits (processed data, e.g. normalised to unit area,
+// whose values may be far below 1e-4); otherwise 4 decimals.
+void writeCsv(const QString& path, const DataSpectrum& sp, bool fullPrecision = false);
 void writeJcamp(const QString& path, const DataSpectrum& sp);     // JCAMP-DX 5.01, XYPOINTS
 // Several spectra resampled (linear interpolation) onto a common axis: overlap range, `step` cm^-1.
 void writeTable(const QString& path, const std::vector<DataSpectrum>& spectra, double step = 1.0);

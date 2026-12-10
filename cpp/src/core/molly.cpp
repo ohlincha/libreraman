@@ -331,11 +331,14 @@ void throwIfFault(const QByteArray& soap) {
     }
 }
 
+bool refused(const QString& faultText, double seconds) {
+    return faultText.trimmed().compare(QLatin1String("measurement failed"), Qt::CaseInsensitive) == 0 &&
+           seconds >= 0 && seconds < kRefusedWithinS;
+}
+
 QString faultMessage(const QString& faultText, double seconds) {
+    if (refused(faultText, seconds)) return QString::fromLatin1(kNotArmedMolly);
     const QString t = faultText.trimmed();
-    if (t.compare(QLatin1String("measurement failed"), Qt::CaseInsensitive) == 0 && seconds >= 0 &&
-        seconds < kRefusedWithinS)
-        return QStringLiteral("The laser of Molly is switched off. Switch it on at the instrument, then measure again.");
     return QStringLiteral("Molly: %1").arg(t.isEmpty() ? QStringLiteral("error") : t);
 }
 
@@ -740,7 +743,7 @@ QByteArray SimDevice::call(const QString& service, const QByteArray& soap, int t
     const Node* p = body->kids.front().child("params");
     int integ = p ? p->value("integrationTime").toInt() : 0, scans = p ? p->value("scans").toInt() : 0;
     QString tipReq = p ? p->value("tip") : QString();
-    if (failNext_.exchange(false) || !laserSwitch_) {
+    if (failNext_.exchange(false) || !armed_) {
         sleep(0.7);
         return fault("measurement failed");
     }
@@ -1203,7 +1206,11 @@ Status MollyInstrument::status() {
         throw NetworkError(healthError_.toStdString());
     }
     Status s;
-    s.armed = true;                       // no arming from the computer: the device switches its lasers itself
+    // Molly cannot be asked: armed as the last measurement showed (refused: not armed), unknown before the first
+    const Arm a = arm();
+    s.armed = a == Arm::Armed;
+    s.armKnown = a != Arm::Unknown;
+    s.armInferred = true;
     s.compartment_open = false;
     s.channel = channel_;
     s.laser_on = measuring_ || unknown_;  // unknown after a lost answer: shown as on until a cancel succeeds
@@ -1263,10 +1270,13 @@ Spectrum MollyInstrument::measureOne(const AcquireOptions& o) {
             QString text = QString::fromUtf8(e.what());
             if (!text.startsWith(QLatin1String("Molly: "))) throw;   // not a fault (login, HTTP status, …)
             text = text.mid(7);
-            const QString msg = faultMessage(text, double(took.elapsed()) / 1000.0);
-            if (msg != QString::fromUtf8(e.what()))
-                log(QStringLiteral("Molly: \"%1\" after %2 s").arg(text).arg(double(took.elapsed()) / 1000.0, 0, 'f', 1));
-            throw HardwareError(msg.toStdString());
+            const double t = double(took.elapsed()) / 1000.0;
+            if (refused(text, t)) {
+                arm_ = int(Arm::NotArmed);
+                log(QStringLiteral("Molly: \"%1\" after %2 s (not armed)").arg(text).arg(t, 0, 'f', 1));
+                throw NotArmed(kNotArmedMolly);
+            }
+            throw HardwareError(faultMessage(text, t).toStdString());
         }
     } catch (const Stopped&) {                    // Stop: this thread cancels (the only path that does)
         measuring_ = false;
@@ -1294,6 +1304,7 @@ Spectrum MollyInstrument::measureOne(const AcquireOptions& o) {
     measuring_ = false;
     unknown_ = false;
     laserOn_ = false;
+    arm_ = int(Arm::Armed);                       // it measured: the laser was armed
     op.unlock();
     {
         std::lock_guard<std::mutex> lk(m_);
@@ -1365,8 +1376,8 @@ Result MollyInstrument::lastResult() const {
     return last_;
 }
 
-void MollyInstrument::simSetLaserSwitch(bool on) {
-    if (auto* d = dynamic_cast<SimDevice*>(client_.transport())) d->setLaserSwitchedOn(on);
+void MollyInstrument::simSetArmed(bool on) {
+    if (auto* d = dynamic_cast<SimDevice*>(client_.transport())) d->setArmed(on);
 }
 
 void MollyInstrument::simSetTip(const QString& tip) {
