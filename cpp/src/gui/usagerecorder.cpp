@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QTimer>
 
 namespace lr::gui {
 
@@ -15,6 +16,10 @@ static QString instrumentName(const InstrumentInfo& i) {
 }
 
 UsageRecorder::UsageRecorder(Controller* ctl, QObject* parent) : QObject(parent), m_ctl(ctl) {
+    m_flush = new QTimer(this);
+    m_flush->setSingleShot(true);
+    m_flush->setInterval(5000);
+    connect(m_flush, &QTimer::timeout, this, [this] { if (active()) usage::upsert(m_root, m_row); });
     connect(ctl, &Controller::connected, this, [this](const InstrumentInfo& info) {
         if (!active()) return;
         noteInstrument();
@@ -61,7 +66,10 @@ bool UsageRecorder::signIn(const QString& dataRoot, const QString& name, const Q
     m_row.user = name;
     m_row.slug = slug;
     m_row.group = group;
-    m_row.log = m_row.start.toString(QStringLiteral("yyyy-MM-dd_HHmmss")) + QLatin1Char('-') + slug + QStringLiteral(".jsonl");
+    const QString base = m_row.start.toString(QStringLiteral("yyyy-MM-dd_HHmmss")) + QLatin1Char('-') + slug;
+    m_row.log = base + QStringLiteral(".jsonl");
+    for (int n = 2; QFile::exists(usage::sessionsDir(m_root) + QLatin1Char('/') + m_row.log); ++n)   // signed in again
+        m_row.log = base + QStringLiteral("-%1.jsonl").arg(n);                                         // within a second
     write({{"kind", "sign_in"}, {"user", name}, {"folder", slug}, {"group", group}});
     noteInstrument();
     QString e;
@@ -74,6 +82,7 @@ bool UsageRecorder::signIn(const QString& dataRoot, const QString& name, const Q
 
 void UsageRecorder::signOut(const QString& how) {
     if (!active()) return;
+    m_flush->stop();
     m_row.ended = how;
     if (how == QLatin1String("signed out")) m_row.end = QDateTime::currentDateTime();
     write({{"kind", "sign_out"}, {"how", how}});
@@ -105,7 +114,12 @@ void UsageRecorder::onEvent(const QJsonObject& e) {
     else if (k == QLatin1String("error")) ++m_row.errors;
     if (usage::level(e) == 1 && k != QLatin1String("problem")) ++m_row.warnings;
     m_row.end = QDateTime::currentDateTime();
-    usage::upsert(m_root, m_row);
+    if (k == QLatin1String("measurement")) {          // a fast series: the usage table at most every 5 s
+        if (!m_flush->isActive()) m_flush->start();
+    } else {
+        m_flush->stop();
+        usage::upsert(m_root, m_row);
+    }
 }
 
 }  // namespace lr::gui
