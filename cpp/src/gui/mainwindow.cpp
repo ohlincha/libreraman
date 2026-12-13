@@ -477,6 +477,8 @@ void MainWindow::buildMenus() {
     QAction* qs = m->addAction(QStringLiteral("Quick start"), this, [this] { showHelp(HelpWindow::Doc::QuickStart); });
     qs->setShortcut(QKeySequence::HelpContents);
     m->addAction(QStringLiteral("Manual"), this, [this] { showHelp(HelpWindow::Doc::Manual); });
+    m->addAction(QStringLiteral("Methods and references"), this, [this] { showHelp(HelpWindow::Doc::Methods); })
+        ->setObjectName(QStringLiteral("methodsHelp"));
     m->addAction(QStringLiteral("Molly network set-up"), this, &MainWindow::showNetworkHelp)
         ->setObjectName(QStringLiteral("networkHelp"));
     // mollytest: temporary (removed in a later release with gui/mollytest.*)

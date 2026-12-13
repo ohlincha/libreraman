@@ -25,7 +25,8 @@ extension.
 
 **Areas (left).** Measure, Data, Library, Analysis and Calibration. The log at the bottom shows what the
 program and the instrument did; the **Instrument** menu has *Reconnect*, *Use simulator*, *Shut down instrument…* and what to do with the
-instrument when LibreRaman closes; **Help** has *Quick start* (F1) and this *Manual*.
+instrument when LibreRaman closes; **Help** has *Quick start* (F1), this *Manual*, and *Methods and references* (what each calculation does,
+when to trust it, and the literature; [METHODS.md](METHODS.md)).
 
 > **Laser safety.** The laser only switches on when the instrument is armed and the compartment is closed —
 > except in *Focus* mode, which also runs with the compartment open when the lid-open accessory is attached (a red

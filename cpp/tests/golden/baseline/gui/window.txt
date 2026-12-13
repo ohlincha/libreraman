@@ -28,6 +28,7 @@ Tools
 Help
   Quick start  [F1]
   Manual
+  Methods and references
   Molly network set-up
   Molly connection test…
   ----
