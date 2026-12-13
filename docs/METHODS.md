@@ -9,7 +9,7 @@ The detector pixel p gives a wavelength from the factory polynomial λ(p) = c₀
 instrument's own coefficients), and the Raman shift is ν̃ = 10⁷/λ<sub>laser</sub> − 10⁷/λ(p) (nm in, cm⁻¹ out).
 
 **Calibration ▸ Calibrate** corrects this with standards of known band positions. Each reference band has a
-tolerance: 0.5 cm⁻¹ for ASTM E1840 values [1], 2 cm⁻¹ for literature values. Peaks are found in the
+tolerance: 0.5 cm⁻¹ for the ASTM E1840 values [1] (and indene), 2 cm⁻¹ for other literature values. Peaks are found in the
 background-subtracted spectrum and matched to the reference bands within ±12 cm⁻¹. LibreRaman then fits a
 **correction** to the factory calibration, Δ(p) = reference − factory(p), not a free polynomial. A free polynomial
 through bands on a small part of the detector extrapolates wildly: carbon tetrachloride alone, fitted with a cubic,
@@ -33,8 +33,9 @@ with a strong background) depend on the instrument. A reference with a known rel
 M(ν̃) = R(ν̃)·T(ν̃), and the correction factor F = T/M (smoothed, normalised to a median of 1) turns any spectrum
 measured the same way into relative intensities, S·F [2]. References:
 - **NIST SRM 2242**, luminescent glass for 532 nm: a 5th-degree polynomial in the Raman shift [2, 3]. The program
-  uses the coefficients in the instrument's calibration file; NIST revised them in 2013, so compare them with the
-  certificate that came with your glass.
+  uses the coefficients in the instrument's calibration file (built in: those of the Cora's factory file). These
+  differ from the ones in NIST's 2013 certificate (constant term 0.0972 against 0.0370), for a reason not known:
+  compare them with the certificate that came with your glass before relying on the correction.
 - **A tungsten-halogen lamp** of known colour temperature: Planck photon flux (tungsten is not a perfect blackbody;
   good to a few per cent).
 - **A table** from a certificate (shift, relative intensity).
@@ -44,7 +45,7 @@ above 5 % of its maximum; the longest such stretch is kept and its ends trimmed.
 values. The whole measurement is refused when its median signal is below 50× its noise.
 
 **When to trust it:** only inside the valid range (the program warns when it is narrower than 1500 cm⁻¹ or when F
-varies by more than 30×). The anti-Stokes side is never corrected. Re-measure the reference after anything in the
+varies by more than 30×). The anti-Stokes side is not corrected: it gets the factor of the lower edge. Re-measure the reference after anything in the
 optical path changes.
 
 ## Spectrum processing
@@ -82,14 +83,16 @@ optical path changes.
   out, or the sample changes.
 - **Laser damage:** the mean of about the first third of the frames is compared with the last third:
   - band shift: more than 2.5 cm⁻¹ and 3 % of the band width;
-  - loss of band height: more than 15 %;
-  - rising background: more than 20 %;
+  - loss of band height: the summed height of the bands falls by more than 15 %;
+  - rising background: the rise is more than 20 % of the early background or of the tallest early band, whichever
+    is larger;
   - each change also above 4 noise standard deviations.
 
   Dark samples heat under the beam; the averaged spectrum then looks clean and is wrong. The result is advice and a
   flag in the file; stopping on damage is optional (from 6 frames).
-- **Repeated measurements of one vial:** each spectrum's distance from the point-wise median spectrum (Euclidean,
-  divided by the median spectrum's norm). A spectrum is flagged when its modified z-score
+- **Repeated measurements of one vial:** each spectrum is scaled to unit norm over 150–3500 cm⁻¹, then its distance
+  from the point-wise median spectrum is taken (Euclidean, divided by the median spectrum's norm). Only the shape
+  counts: a repeat that is just weaker or stronger is not flagged. A spectrum is flagged when its modified z-score
   0.6745(d<sub>i</sub> − median d)/MAD(d) exceeds 3.5 [15] and its distance exceeds 10 %. You decide which spectra
   to keep; band results are mean ± sd over those.
 
@@ -100,8 +103,8 @@ advice.
 
 - **Picking:** on a 7-point cubic Savitzky–Golay smoothed copy, peaks whose prominence exceeds a set multiple of
   the noise (here the first-difference estimate 1.4826 × MAD(y<sub>i+1</sub> − y<sub>i</sub>)/√2 [5]); sub-pixel
-  position, height, width at half prominence, S/N, and an estimated area 1.064 × height × width (exact for a
-  Gaussian). Shoulders, optional, come from the second derivative with their own rules.
+  position, height, width at half prominence, S/N, and a rough area 1.064 × height × width (exact only for a
+  Gaussian on a zero background; fit the peak for a real area). Shoulders, optional, come from the second derivative with their own rules.
 - **Fitting:** bounded least squares of a sum of Lorentzian, Gaussian, pseudo-Voigt, Voigt or Breit–Wigner–Fano
   profiles plus a straight baseline in the fitted window, with standard errors from the Jacobian. The BWF profile is
   I(x) = I₀(1 + 2(x − x₀)/(qΓ))²/(1 + (2(x − x₀)/Γ)²), with q < 0 giving the tail on the low-shift side [16]. Its
@@ -122,8 +125,8 @@ Reported:
 - I<sub>D</sub>/I<sub>G</sub> by height and by area, with propagated errors.
 - The in-plane crystallite size L<sub>a</sub> = (2.4 × 10⁻¹⁰ nm⁻³) λ⁴ (I<sub>D</sub>/I<sub>G</sub>)⁻¹ from the area ratio
   [18, 19], always with λ = 532 nm (19.2 nm/(I<sub>D</sub>/I<sub>G</sub>)), and its error.
-- On request, the 2D band and I<sub>2D</sub>/I<sub>G</sub> by height, when the spectrum covers 2550–2800 cm⁻¹ and the
-  band is above 3 standard errors and 3 × noise.
+- The 2D band and I<sub>2D</sub>/I<sub>G</sub> by height (on by default), when the spectrum covers 2550–2800 cm⁻¹
+  and the band is above 3 standard errors and 3 × noise.
 
 **When to trust it:**
 - The L<sub>a</sub> equation was established for nanographites with L<sub>a</sub> from about 20 nm upwards [19]; below a
@@ -165,8 +168,8 @@ spectra).
   unimodality, and spectra held fixed; lack of fit and convergence reported.
 - **Rotational ambiguity** (after MCR-BANDS [27]): the smallest and largest contribution of each component among
   the rotations that still fit, under non-negativity and fixed spectra only. Closure and unimodality are not
-  imposed, so the band is an upper bound; it is an approximate range of each component's total signal, not a
-  point-by-point envelope.
+  imposed, and the extremes come from a few local optimisations, so rotations can be missed. The band is an
+  approximate range of each component's total signal, not a point-by-point envelope.
 
 **When to trust it:** MCR-ALS gives *a* solution, not *the* solution. Wide ambiguity bands mean that the profiles
 are not determined by the data; narrow bands do not prove that they are. Choose the number of components from the
