@@ -11,6 +11,7 @@
 #include "gui/measurepage.h"
 #include "gui/page.h"
 #include "gui/plotwidget.h"
+#include "gui/spectrumbrowser.h"
 #include "gui/statusstrip.h"
 #include "gui/theme.h"
 
@@ -422,6 +423,14 @@ void GuiTestMainWindow::series() {
     QVERIFY(sd.exists(QStringLiteral("series.csv")));
     QCOMPARE(sd.entryList({QStringLiteral("000*.csv")}, QDir::Files).size(), 3);
     QVERIFY(log().contains(QStringLiteral("Series finished: 3 spectra")));
+    // its own files open again (File ▸ Open… uses the spectrum browser's open): the series table and one spectrum
+    QVERIFY(m_win->findChild<QAction*>(QStringLiteral("openFiles")));
+    SpectrumBrowser* b = m_win->spectrumBrowser();
+    const int before = b->count();
+    QVERIFY(b->openFiles({sd.filePath(QStringLiteral("series.csv"))}).isEmpty());
+    QCOMPARE(b->count(), before + 3);
+    QVERIFY(b->openFiles({sd.filePath(sd.entryList({QStringLiteral("0001*.csv")}, QDir::Files).at(0))}).isEmpty());
+    QCOMPARE(b->count(), before + 4);
     // waterfall view draws one curve per spectrum
     QCOMPARE(int(m->trendPlot()->items().size()), 1);
     m->trendModeBox()->setCurrentText(QStringLiteral("waterfall"));

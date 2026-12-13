@@ -381,6 +381,14 @@ QWidget* MainWindow::buildSimulatorBar() {
 
 void MainWindow::buildMenus() {
     QMenu* m = menuBar()->addMenu(QStringLiteral("&File"));
+    QAction* open = m->addAction(QStringLiteral("Open…"), this, [this] {   // every file LibreRaman writes
+        showArea(0);
+        m_browser->openFilesDialog();
+    });
+    open->setObjectName(QStringLiteral("openFiles"));
+    open->setShortcut(QKeySequence::Open);
+    open->setToolTip(QStringLiteral("Open spectra and series (CSV, SPC, JCAMP-DX) into the Measure area"));
+    m->addSeparator();
     m_usageAction = m->addAction(QStringLiteral("Usage log…"), this, &MainWindow::openUsageLog);
     m_usageAction->setObjectName(QStringLiteral("usageLog"));
     m_usageAction->setToolTip(QStringLiteral("Who used the instrument and when, one log per sign-in"));
