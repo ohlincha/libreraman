@@ -17,16 +17,26 @@
 #include <vector>
 
 #include "controller.h"
+#include "core/users.h"
 #include "helpwindow.h"
+
+#include <QDateTime>
 
 class QAction;
 class QComboBox;
+class QDialog;
 class QCheckBox;
 class QPlainTextEdit;
+class QLabel;
+class QMenu;
 class QStackedWidget;
+class QTimer;
 class QToolButton;
 
 namespace lr::gui {
+
+class LoginPage;
+class UsageRecorder;
 
 class ApiServer;
 class MollyConnectDialog;
@@ -43,6 +53,11 @@ public:
     explicit MainWindow(Controller* ctl, QWidget* parent = nullptr);
 
     Controller* controller() const { return m_ctl; }
+    bool signedIn() const { return m_signedIn; }
+    const lr::User& user() const { return m_user; }
+    bool signInBySlug(const QString& slug);           // tests, --user
+    LoginPage* loginPage() const { return m_login; }
+    UsageRecorder* usageRecorder() const { return m_recorder; }
     MeasurePage* measurePage() const { return m_measure; }
     SpectrumBrowser* spectrumBrowser() const { return m_browser; }   // left of the Measure area
     Page* page(const QString& area) const;            // nullptr for unknown areas
@@ -121,6 +136,33 @@ private:
     void mollyMessage(const QString& text, bool warning = false);
     void updateTitle(bool laserOn);
     void updateRemoteTile();
+
+    // users (as in LibreUVVis): "Who is measuring?", per-user folders, auto sign-out, the usage log
+    bool signInOn() const;                            // QSettings users/sign_in (default on)
+    int autoSignOutMin() const;                       // QSettings users/auto_signout_min (default 15; 0 off)
+    void applySignInSetting();
+    void signIn(const lr::User& user);
+    void signOut(const QString& how);
+    void updateForUser();
+    void idleTick();
+    void autoSignOut();
+    void reportProblem();
+    void openUsageLog();
+    bool eventFilter(QObject* o, QEvent* e) override;
+    LoginPage* m_login = nullptr;
+    QStackedWidget* m_top = nullptr;                  // the sign-in page or the program
+    QWidget* m_main = nullptr;
+    UsageRecorder* m_recorder = nullptr;
+    lr::User m_user;
+    bool m_signedIn = false;
+    QDateTime m_lastInput;
+    QTimer* m_idleTimer = nullptr;
+    QDialog* m_warn = nullptr;                  // "Signing out in 45 s" with I'm still here
+    QLabel* m_warnText = nullptr;
+    QToolButton* m_userChip = nullptr;
+    QMenu* m_userMenu = nullptr;
+    QAction* m_usageAction = nullptr;
+    QAction* m_signInAction = nullptr;
 
     Controller* m_ctl;
     bool m_offerDesktopIcon = false;

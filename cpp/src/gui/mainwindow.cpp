@@ -13,6 +13,9 @@
 #include "page.h"
 #include "statusstrip.h"
 #include "theme.h"
+#include "loginpage.h"
+#include "usagerecorder.h"
+#include "usagewindow.h"
 
 #include "core/apiclient.h"
 #include "core/errors.h"
@@ -26,6 +29,10 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
+#include <QDesktopServices>
+#include <QDialog>
+#include <QDir>
+#include <QUrl>
 #include <QComboBox>
 #include <QDateTime>
 #include <QFontDatabase>
@@ -125,6 +132,15 @@ MainWindow::MainWindow(Controller* ctl, QWidget* parent) : QMainWindow(parent), 
     m_sideStretch = new QWidget;                      // other areas: the buttons at the top
     m_sideStretch->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
     side->addWidget(m_sideStretch, 1);
+    m_userChip = new QToolButton;                     // the signed-in user: My folder, Report a problem, Sign out
+    m_userChip->setObjectName(QStringLiteral("userChip"));
+    m_userChip->setPopupMode(QToolButton::InstantPopup);
+    m_userChip->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_userChip->setFixedWidth(104);
+    m_userChip->setToolTip(QStringLiteral("Signed in: your folder, report a problem, sign out"));
+    m_userMenu = new QMenu(m_userChip);
+    m_userChip->setMenu(m_userMenu);
+    side->addWidget(m_userChip);
     body->addLayout(side);
     body->addWidget(m_stack, 1);
     outer->addLayout(body, 1);
@@ -140,7 +156,32 @@ MainWindow::MainWindow(Controller* ctl, QWidget* parent) : QMainWindow(parent), 
     mono.setPointSize(9);
     m_log->setFont(mono);
     outer->addWidget(m_log);
-    setCentralWidget(central);
+    m_main = central;
+    m_top = new QStackedWidget;
+    m_login = new LoginPage;
+    m_top->addWidget(m_main);
+    m_top->addWidget(m_login);
+    setCentralWidget(m_top);
+    m_recorder = new UsageRecorder(ctl, this);
+    connect(m_login, &LoginPage::signIn, this, &MainWindow::signIn);
+    // auto sign-out: any input in the program counts as activity; a minute before, a warning with I'm still here
+    qApp->installEventFilter(this);
+    m_lastInput = QDateTime::currentDateTime();
+    m_warn = new QDialog(this);
+    m_warn->setWindowTitle(QStringLiteral("Still measuring?"));
+    {
+        auto* wv = new QVBoxLayout(m_warn);
+        m_warnText = new QLabel;
+        wv->addWidget(m_warnText);
+        auto* here = new QPushButton(QStringLiteral("I'm still here"));
+        here->setDefault(true);
+        connect(here, &QPushButton::clicked, m_warn, &QDialog::accept);
+        wv->addWidget(here);
+        connect(m_warn, &QDialog::finished, this, [this] { m_lastInput = QDateTime::currentDateTime(); });
+    }
+    m_idleTimer = new QTimer(this);
+    connect(m_idleTimer, &QTimer::timeout, this, &MainWindow::idleTick);
+    m_idleTimer->start(1000);
 
     m_api = new ApiServer(ctl, this);
     m_api->setDataFolder([m = m_measure] { return m->folder(); });
@@ -152,6 +193,17 @@ MainWindow::MainWindow(Controller* ctl, QWidget* parent) : QMainWindow(parent), 
 
     showArea(0);
     buildMenus();
+    if (signInOn() && qEnvironmentVariableIsSet("LIBRERAMAN_USER")) {   // tests, screenshots: signed in at the start
+        const QString name = qEnvironmentVariable("LIBRERAMAN_USER");
+        lr::UserStore s(MeasurePage::dataRoot());
+        s.load();
+        lr::User u;
+        if (const lr::User* found = s.findByName(name)) u = *found;
+        else if (!s.add(name, {}, &u, nullptr)) u = lr::User();
+        if (!u.slug.isEmpty()) signIn(u);
+    }
+    applySignInSetting();
+
     updateRemoteTile();
     updateForKind();
     connect(ctl, &Controller::kindChanged, this, &MainWindow::updateForKind);
@@ -329,6 +381,10 @@ QWidget* MainWindow::buildSimulatorBar() {
 
 void MainWindow::buildMenus() {
     QMenu* m = menuBar()->addMenu(QStringLiteral("&File"));
+    m_usageAction = m->addAction(QStringLiteral("Usage log…"), this, &MainWindow::openUsageLog);
+    m_usageAction->setObjectName(QStringLiteral("usageLog"));
+    m_usageAction->setToolTip(QStringLiteral("Who used the instrument and when, one log per sign-in"));
+    m->addSeparator();
     QAction* a = m->addAction(QStringLiteral("Quit"), this, &QWidget::close);
     a->setShortcut(QKeySequence::Quit);
     a->setMenuRole(QAction::QuitRole);
@@ -472,6 +528,36 @@ void MainWindow::buildMenus() {
     carbonAct->setObjectName(QStringLiteral("carbonAction"));
     carbonAct->setToolTip(QStringLiteral("D/G bands of carbons (current spectrum of the Data area): I_D/I_G, L_a "
                                          "(532 nm), D′, 2D band"));
+    m->addSeparator();
+    m_signInAction = m->addAction(QStringLiteral("Ask who is measuring"));
+    m_signInAction->setObjectName(QStringLiteral("signInSetting"));
+    m_signInAction->setCheckable(true);
+    m_signInAction->setChecked(signInOn());
+    m_signInAction->setToolTip(QStringLiteral("Sign-in at the start, a folder per user and the usage log"));
+    connect(m_signInAction, &QAction::toggled, this, [this](bool on) {
+        if (!on && m_ctl->isBusy()) {
+            const QSignalBlocker b(m_signInAction);
+            m_signInAction->setChecked(true);
+            addLog(QStringLiteral("Wait until the measurement has finished, or press Stop."));
+            return;
+        }
+        QSettings().setValue(QStringLiteral("users/sign_in"), on);
+        applySignInSetting();
+    });
+    QMenu* autoOut = m->addMenu(QStringLiteral("Sign out when idle"));
+    auto* outGroup = new QActionGroup(autoOut);
+    for (int min : {0, 15, 30, 60, 120}) {
+        QAction* c = autoOut->addAction(min ? QStringLiteral("After %1 min").arg(min) : QStringLiteral("Never"));
+        c->setCheckable(true);
+        outGroup->addAction(c);
+        connect(c, &QAction::triggered, this, [min] { QSettings().setValue(QStringLiteral("users/auto_signout_min"), min); });
+    }
+    connect(autoOut, &QMenu::aboutToShow, this, [this, outGroup] {
+        const QList<int> v{0, 15, 30, 60, 120};
+        const int i = int(v.indexOf(autoSignOutMin()));
+        for (QAction* c : outGroup->actions()) c->setChecked(false);
+        if (i >= 0) outGroup->actions().at(i)->setChecked(true);
+    });
 
     m = menuBar()->addMenu(QStringLiteral("&Help"));
     QAction* qs = m->addAction(QStringLiteral("Quick start"), this, [this] { showHelp(HelpWindow::Doc::QuickStart); });
@@ -961,8 +1047,188 @@ void MainWindow::closeEvent(QCloseEvent* e) {
         addLog(QStringLiteral("Stopping the measurement…"));
     m_api->stop();
     m_ctl->shutdown(powerDown);
+    if (m_signedIn) m_recorder->signOut(QStringLiteral("program closed"));
     m_shutDown = true;
     e->accept();
+}
+
+// ---------------------------------------------------------------- users (as in LibreUVVis)
+
+bool MainWindow::signInOn() const { return QSettings().value(QStringLiteral("users/sign_in"), true).toBool(); }
+
+int MainWindow::autoSignOutMin() const {
+    return std::max(0, QSettings().value(QStringLiteral("users/auto_signout_min"), 15).toInt());
+}
+
+void MainWindow::applySignInSetting() {
+    if (signInOn()) {
+        if (!m_signedIn) {
+            m_top->setCurrentWidget(m_login);
+            m_login->reload(MeasurePage::dataRoot(), m_ctl->kind() == Controller::Kind::Molly ? QStringLiteral("Molly")
+                                                                                             : QStringLiteral("Cora 5000"));
+        }
+    } else {
+        if (m_signedIn) {
+            m_recorder->signOut(QStringLiteral("signed out"));
+            m_signedIn = false;
+            m_user = lr::User();
+        }
+        m_warn->hide();
+        MeasurePage::setUserSlug({});
+        m_measure->useDefaultFolder();
+        m_top->setCurrentWidget(m_main);
+    }
+    updateForUser();
+}
+
+void MainWindow::signIn(const lr::User& user) {
+    if (m_signedIn) signOut(QStringLiteral("signed out"));
+    if (m_signedIn) return;
+    m_user = user;
+    m_signedIn = true;
+    MeasurePage::setUserSlug(user.slug);
+    m_measure->useDefaultFolder();
+    QString e;
+    if (!m_recorder->signIn(MeasurePage::dataRoot(), user.name, user.slug, user.group, &e)) {
+        if (dialogsEnabled()) QMessageBox::warning(this, QStringLiteral("Usage log"), e);
+        else addLog(QStringLiteral("Usage log: ") + e);
+    }
+    m_lastInput = QDateTime::currentDateTime();
+    m_top->setCurrentWidget(m_main);
+    addLog(QStringLiteral("Signed in: ") + user.name);
+    updateForUser();
+}
+
+bool MainWindow::signInBySlug(const QString& slug) {
+    lr::UserStore s(MeasurePage::dataRoot());
+    s.load();
+    const lr::User* u = s.find(slug);
+    if (!u) return false;
+    signIn(*u);
+    return true;
+}
+
+void MainWindow::signOut(const QString& how) {
+    if (!m_signedIn) return;
+    if (m_ctl->isBusy()) {                            // never during a measurement
+        if (how == QLatin1String("signed out")) addLog(QStringLiteral("Wait until the measurement has finished, or press Stop."));
+        return;
+    }
+    if (QApplication::activeModalWidget() && QApplication::activeModalWidget() != m_warn) {   // a dialog is closing
+        QTimer::singleShot(200, this, [this, how] { signOut(how); });
+        return;
+    }
+    m_warn->hide();
+    m_recorder->signOut(how);
+    addLog(QStringLiteral("Signed out: ") + m_user.name);
+    m_signedIn = false;
+    m_user = lr::User();
+    MeasurePage::setUserSlug({});
+    m_measure->useDefaultFolder();
+    if (signInOn()) {
+        m_top->setCurrentWidget(m_login);
+        m_login->reload(MeasurePage::dataRoot(), m_ctl->kind() == Controller::Kind::Molly ? QStringLiteral("Molly")
+                                                                                         : QStringLiteral("Cora 5000"));
+    }
+    updateForUser();
+}
+
+void MainWindow::updateForUser() {
+    const bool on = signInOn();
+    const bool page = on && !m_signedIn;              // the sign-in page is shown
+    for (QAction* a : menuBar()->actions())
+        if (a->text() != QLatin1String("&Help")) a->setVisible(!page);
+    if (m_usageAction) m_usageAction->setVisible(on);
+    if (m_signInAction) {
+        const QSignalBlocker b(m_signInAction);
+        m_signInAction->setChecked(on);
+    }
+    m_userChip->setVisible(on && m_signedIn);
+    const QString name = m_signedIn ? m_user.name : QString();
+    m_userChip->setText(QFontMetrics(m_userChip->font()).elidedText(name, Qt::ElideRight, 80));
+    m_userMenu->clear();
+    m_userMenu->addAction(QStringLiteral("My folder"), this, [] {
+        const QString f = MeasurePage::defaultFolder().section(QLatin1Char('/'), 0, -2);
+        QDir().mkpath(f);
+        QDesktopServices::openUrl(QUrl::fromLocalFile(f));
+    });
+    m_userMenu->addAction(QStringLiteral("Report a problem…"), this, &MainWindow::reportProblem);
+    m_userMenu->addSeparator();
+    m_userMenu->addAction(QStringLiteral("Sign out"), this, [this] { signOut(QStringLiteral("signed out")); })
+        ->setObjectName(QStringLiteral("signOut"));
+}
+
+void MainWindow::reportProblem() {
+    bool ok = false;
+    const QString note = QInputDialog::getMultiLineText(this, QStringLiteral("Report a problem"),
+                                                        QStringLiteral("What went wrong? (kept in the usage log and shown "
+                                                                       "to the next user)"),
+                                                        {}, &ok);
+    if (!ok || note.trimmed().isEmpty()) return;
+    m_recorder->problem(note);
+    addLog(QStringLiteral("Problem noted in the usage log."));
+}
+
+void MainWindow::openUsageLog() {
+    UsageWindow w(MeasurePage::dataRoot(), m_recorder->active() ? m_recorder->row().log : QString(), this);
+    w.exec();
+}
+
+bool MainWindow::eventFilter(QObject* o, QEvent* e) {
+    switch (e->type()) {
+    case QEvent::MouseButtonPress:
+    case QEvent::KeyPress:
+    case QEvent::Wheel:
+    case QEvent::MouseMove:
+        if (m_warn && m_recorder && !m_warn->isVisible()) {   // the warning is answered with its button
+            const QDateTime now = QDateTime::currentDateTime();
+            if (m_lastInput.msecsTo(now) > 1000) {
+                m_lastInput = now;
+                m_recorder->activity();
+            }
+        }
+        break;
+    default:
+        break;
+    }
+    return QMainWindow::eventFilter(o, e);
+}
+
+void MainWindow::idleTick() {
+    if (!m_signedIn) return;
+    const QDateTime now = QDateTime::currentDateTime();
+    int limit = autoSignOutMin() * 60;
+    if (qEnvironmentVariableIsSet("LIBRERAMAN_AUTO_SIGNOUT_S")) limit = qEnvironmentVariableIntValue("LIBRERAMAN_AUTO_SIGNOUT_S");
+    const bool measuring = m_ctl->isBusy();          // a spectrum or a series: activity
+    if (measuring) {
+        m_lastInput = now;
+        m_recorder->activity();
+    }
+    if (limit <= 0 || measuring) {
+        if (m_warn->isVisible()) m_warn->hide();
+        return;
+    }
+    const qint64 idle = m_lastInput.secsTo(now);
+    if (idle >= limit) {
+        autoSignOut();
+    } else if (idle >= limit - 60) {
+        m_warnText->setText(QStringLiteral("Signing out in %1 s").arg(limit - idle));
+        if (!m_warn->isVisible() && dialogsEnabled()) m_warn->show();
+    } else if (m_warn->isVisible()) {
+        m_warn->hide();
+    }
+}
+
+void MainWindow::autoSignOut() {
+    m_warn->hide();
+    if (QWidget* p = QApplication::activePopupWidget()) p->close();
+    for (int k = 0; k < 10; ++k) {                    // dialogs left open are cancelled
+        QWidget* w = QApplication::activeModalWidget();
+        if (!w) break;
+        if (auto* d = qobject_cast<QDialog*>(w)) d->reject();
+        else w->close();
+    }
+    QTimer::singleShot(0, this, [this] { signOut(QStringLiteral("auto sign-out")); });
 }
 
 }  // namespace lr::gui
