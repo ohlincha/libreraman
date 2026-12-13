@@ -100,6 +100,35 @@ private slots:
         QVERIFY(lr::usage::describe(ev[1]).contains(QStringLiteral("toluene")));
     }
 
+    // signing out closes Focus, S/N and repeat windows (the next user starts without them); signing in again
+    // within a second keeps both sessions
+    void toolsClosedAndQuickSignIn() {
+        Controller ctl;
+        MainWindow w(&ctl);
+        QVERIFY(w.signInBySlug(QStringLiteral("bjorn-lind")));
+        w.measurePage()->openSnrDialog();
+        QVERIFY(w.measurePage()->snrDialog());
+        const int before = int(lr::usage::read(root()).size());
+        w.findChild<QAction*>(QStringLiteral("signOut"))->trigger();
+        QVERIFY(!w.measurePage()->snrDialog());
+        QVERIFY(w.signInBySlug(QStringLiteral("bjorn-lind")));
+        w.findChild<QAction*>(QStringLiteral("signOut"))->trigger();
+        QVERIFY(w.signInBySlug(QStringLiteral("bjorn-lind")));
+        w.findChild<QAction*>(QStringLiteral("signOut"))->trigger();
+        const QVector<lr::UsageRow> rows = lr::usage::read(root());
+        QCOMPARE(int(rows.size()), before + 2);
+        QVERIFY(rows[rows.size() - 1].log != rows[rows.size() - 2].log);
+    }
+
+    // the per-day folder follows the date when nothing was chosen
+    void folderFollowsDay() {
+        Controller ctl;
+        MainWindow w(&ctl);
+        QVERIFY(w.signInBySlug(QStringLiteral("bjorn-lind")));
+        QCOMPARE(w.measurePage()->folder(), MeasurePage::defaultFolder());
+        w.findChild<QAction*>(QStringLiteral("signOut"))->trigger();
+    }
+
     void autoSignOut() {
         qputenv("LIBRERAMAN_AUTO_SIGNOUT_S", "1");
         Controller ctl;

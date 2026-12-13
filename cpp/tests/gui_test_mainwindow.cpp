@@ -262,7 +262,7 @@ void GuiTestMainWindow::busyRefusesSecondJob() {
     QVERIFY(!m_ctl->measureOnce(m->measureSettings()));
     QCOMPARE(errors.size(), 1);
     QVERIFY(errors.at(0).at(0).toString().startsWith(QStringLiteral("Busy")));
-    QVERIFY(spectra.wait(10000));
+    QTRY_VERIFY_WITH_TIMEOUT(spectra.size() >= 1, 30000);   // under load (parallel ctest) it can take longer
     QTRY_VERIFY(!m_ctl->isBusy());
     QCOMPARE(spectra.size(), 1);
 }

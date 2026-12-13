@@ -6,6 +6,8 @@
 
 #include <QObject>
 
+class QTimer;
+
 namespace lr::gui {
 
 class Controller;
@@ -32,6 +34,7 @@ private:
     Controller* m_ctl;
     UsageRow m_row;
     QString m_root;
+    QTimer* m_flush = nullptr;                  // the usage table is rewritten at most every 5 s while measuring
 };
 
 }  // namespace lr::gui

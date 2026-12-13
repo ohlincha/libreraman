@@ -185,6 +185,10 @@ MainWindow::MainWindow(Controller* ctl, QWidget* parent) : QMainWindow(parent), 
 
     m_api = new ApiServer(ctl, this);
     m_api->setDataFolder([m = m_measure] { return m->folder(); });
+    m_api->setMeasureRefusal([this] {
+        return signInOn() && !m_signedIn ? QStringLiteral("Nobody is signed in at LibreRaman: sign in at the instrument first.")
+                                         : QString();
+    });
     m_api->setProcessing([m = m_measure] { return m->processingSettings(); });
     m_api->setRemoteControl(QSettings().value(QLatin1String(kRemoteControlKey), false).toBool());
     connect(m_api, &ApiServer::logMessage, this, &MainWindow::addLog);
@@ -543,7 +547,7 @@ void MainWindow::buildMenus() {
     m_signInAction->setChecked(signInOn());
     m_signInAction->setToolTip(QStringLiteral("Sign-in at the start, a folder per user and the usage log"));
     connect(m_signInAction, &QAction::toggled, this, [this](bool on) {
-        if (!on && m_ctl->isBusy()) {
+        if (m_ctl->isBusy() || m_measure->toolsRunning()) {
             const QSignalBlocker b(m_signInAction);
             m_signInAction->setChecked(true);
             addLog(QStringLiteral("Wait until the measurement has finished, or press Stop."));
@@ -1092,6 +1096,12 @@ void MainWindow::applySignInSetting() {
 void MainWindow::signIn(const lr::User& user) {
     if (m_signedIn) signOut(QStringLiteral("signed out"));
     if (m_signedIn) return;
+    if (m_ctl->isBusy()) {                            // a measurement from the local API: not this user's
+        const QString why = QStringLiteral("A measurement is running. Sign in when it has finished.");
+        if (dialogsEnabled()) QMessageBox::information(this, QStringLiteral("Sign in"), why);
+        else addLog(why);
+        return;
+    }
     m_user = user;
     m_signedIn = true;
     MeasurePage::setUserSlug(user.slug);
@@ -1118,7 +1128,7 @@ bool MainWindow::signInBySlug(const QString& slug) {
 
 void MainWindow::signOut(const QString& how) {
     if (!m_signedIn) return;
-    if (m_ctl->isBusy()) {                            // never during a measurement
+    if (m_ctl->isBusy() || m_measure->toolsRunning()) {   // never during a measurement (also Focus, S/N, repeats)
         if (how == QLatin1String("signed out")) addLog(QStringLiteral("Wait until the measurement has finished, or press Stop."));
         return;
     }
@@ -1127,6 +1137,7 @@ void MainWindow::signOut(const QString& how) {
         return;
     }
     m_warn->hide();
+    m_measure->closeTools();                          // the next user starts without the last one's windows
     m_recorder->signOut(how);
     addLog(QStringLiteral("Signed out: ") + m_user.name);
     m_signedIn = false;
@@ -1188,11 +1199,12 @@ bool MainWindow::eventFilter(QObject* o, QEvent* e) {
     case QEvent::KeyPress:
     case QEvent::Wheel:
     case QEvent::MouseMove:
-        if (m_warn && m_recorder && !m_warn->isVisible()) {   // the warning is answered with its button
+        if (m_warn && m_recorder) {                   // any input counts (also in a dialog), and ends the warning
             const QDateTime now = QDateTime::currentDateTime();
             if (m_lastInput.msecsTo(now) > 1000) {
                 m_lastInput = now;
                 m_recorder->activity();
+                if (m_warn->isVisible() && e->type() != QEvent::MouseMove) m_warn->hide();
             }
         }
         break;
@@ -1207,7 +1219,7 @@ void MainWindow::idleTick() {
     const QDateTime now = QDateTime::currentDateTime();
     int limit = autoSignOutMin() * 60;
     if (qEnvironmentVariableIsSet("LIBRERAMAN_AUTO_SIGNOUT_S")) limit = qEnvironmentVariableIntValue("LIBRERAMAN_AUTO_SIGNOUT_S");
-    const bool measuring = m_ctl->isBusy();          // a spectrum or a series: activity
+    const bool measuring = m_ctl->isBusy() || m_measure->toolsRunning();   // measuring: activity
     if (measuring) {
         m_lastInput = now;
         m_recorder->activity();

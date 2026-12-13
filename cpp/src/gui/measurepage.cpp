@@ -790,6 +790,22 @@ QString MeasurePage::defaultFolder(const QDate& day) {
     return dataRoot() + QLatin1Char('/') + user + day.toString(QStringLiteral("yyyy-MM-dd"));
 }
 
+bool MeasurePage::toolsRunning() const {
+    return (m_focus && m_focus->running()) || (m_snrDialog && m_snrDialog->running()) ||
+           (m_repeatDialog && m_repeatDialog->running());
+}
+
+void MeasurePage::closeTools() {
+    for (QWidget* w : std::initializer_list<QWidget*>{m_focus, m_snrDialog, m_repeatDialog})
+        if (w) {
+            w->close();
+            w->deleteLater();
+        }
+    m_focus = nullptr;
+    m_snrDialog = nullptr;
+    m_repeatDialog = nullptr;
+}
+
 void MeasurePage::useDefaultFolder() {
     m_folder = defaultFolder();
     m_folderAuto = true;

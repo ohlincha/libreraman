@@ -69,7 +69,10 @@ public:
     lr::processing::Settings processingSettings() const;   // Python proc_settings()
     double minInterval() const;                       // shortest possible interval with these settings (s)
     double startDelay() const;                        // from the Start choice (s)
-    QString folder() const { return m_folder; }
+    // the folder spectra are saved in: the chosen one, or today's per-day (and per-user) folder
+    QString folder() const { return m_folderAuto ? defaultFolder() : m_folder; }
+    bool toolsRunning() const;                         // Focus, Acquire until S/N or Repeated measurements running
+    void closeTools();                                 // closes and forgets those windows (at sign-out)
     void setFolder(const QString& path);              // fixed folder (no automatic per-day folder)
     // ~/Documents/LibreRaman/<date>, or ~/Documents/LibreRaman/<user>/<date> when a user is signed in
     static QString defaultFolder(const QDate& day = QDate::currentDate());
