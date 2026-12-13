@@ -83,6 +83,8 @@ public:
     // Where measurements started through the API are saved (the Measure page's folder), and the processing
     // used by /process and /peaks when the request gives no settings (the Measure page's).
     void setDataFolder(std::function<QString()> f) { m_folder = std::move(f); }
+    // why measurements are refused right now ("" = allowed): nobody signed in at the instrument
+    void setMeasureRefusal(std::function<QString()> f) { m_refusal = std::move(f); }
     void setProcessing(std::function<lr::processing::Settings()> f) { m_processing = std::move(f); }
 
     // Extension point: adds or replaces a route, e.g. addRoute("POST", "/match", ...) by the library.
@@ -161,6 +163,7 @@ private:
     QString m_apiFile;
     bool m_remoteControl = false;
     std::function<QString()> m_folder;
+    std::function<QString()> m_refusal;
     std::function<lr::processing::Settings()> m_processing;
     std::vector<RouteEntry> m_routes;
 

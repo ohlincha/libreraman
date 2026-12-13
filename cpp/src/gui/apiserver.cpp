@@ -468,6 +468,11 @@ bool ApiServer::mayControl(const Call& c, const Reply& reply) {
                                                   "measurements\" in the Instrument menu of LibreRaman at the instrument.")));
         return false;
     }
+    if (const QString why = m_refusal ? m_refusal() : QString(); !why.isEmpty()) {
+        log(c.origin, QStringLiteral("measurement refused (") + why + QLatin1Char(')'));
+        reply(Response::error(409, why));
+        return false;
+    }
     return true;
 }
 

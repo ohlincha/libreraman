@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 if(POLICY CMP0144)
   cmake_policy(SET CMP0144 NEW)        # use <PACKAGENAME>_ROOT hints (LIBUSB_ROOT, HIDAPI_ROOT)
 endif()
-project(LibreRaman VERSION 0.6.1 LANGUAGES CXX)
+project(LibreRaman VERSION 0.7.0 LANGUAGES CXX)
 
 # C++ implementation of LibreRaman (the Python package in ../libreraman is the reference).
 # Layout:  src/core  engine library (Qt Core + SerialPort, libusb, hidapi, Eigen; no widgets)
@@ -112,7 +112,9 @@ if(LIBRERAMAN_TESTS)
       target_link_libraries(${name} PRIVATE libreraman_gui Qt6::Test)
       target_compile_definitions(${name} PRIVATE GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden")
       add_test(NAME ${name} COMMAND ${name})
-      set_tests_properties(${name} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+      # signed in as a test user, its data in the build folder (gui_test_users tests the sign-in itself)
+      set_tests_properties(${name} PROPERTIES ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen;LIBRERAMAN_USER=Test user;LIBRERAMAN_DATA_ROOT=${CMAKE_CURRENT_BINARY_DIR}/test-data/${name}/LibreRaman")
     endforeach()
     # gui_test_api also runs the command line (--remote) and the MCP server against the API
     target_compile_definitions(gui_test_api PRIVATE CLI_PATH="$<TARGET_FILE:libreraman-cli>"

@@ -3,6 +3,7 @@
   <qresource prefix="/help">
     <file alias="QUICKSTART.md">../../docs/QUICKSTART.md</file>
     <file alias="MANUAL.md">../../docs/MANUAL.md</file>
+    <file alias="METHODS.md">../../docs/METHODS.md</file>
     <file alias="quickstart-measure.png">../../docs/quickstart-measure.png</file>
     <file alias="quickstart-focus.png">../../docs/quickstart-focus.png</file>
     <file alias="quickstart-data.png">../../docs/quickstart-data.png</file>
