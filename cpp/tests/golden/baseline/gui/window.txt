@@ -1,5 +1,7 @@
 == menus
 File
+  Open…  [Ctrl+O]
+  ----
   Usage log…
   ----
   Quit
@@ -78,7 +80,7 @@ label "<b>Spectra</b>"
 button "Open…"
 label "Measure, or open a file."
 label "<b>Details</b>"
-button "Test user ▾" #userChip
+button "Test user" #userChip
 label "No instrument connected · offline (S/N 99002169, 532 nm)"
 label "In use: Factory calibration (built-in)"
 button "↺  Revert to factory calibration"
@@ -931,7 +933,7 @@ label "<b>Spectra</b>"
 button "Open…"
 label "Measure, or open a file."
 label "<b>Details</b>"
-button "Test user ▾" #userChip
+button "Test user" #userChip
 label "Cora 5000 S/N SIMULATOR · 532 nm · simulator"
 label "In use: Factory calibration (built-in)"
 button "↺  Revert to factory calibration"
