@@ -140,6 +140,7 @@ int level(const QJsonObject& e) {
     const QString k = e["kind"].toString();
     if (k == "error") return 2;
     if (k == "problem" || k == "warning" || k == "stopped") return 1;
+    if (k == "measurement") return e["warning"].toBool() ? 1 : 0;
     return 0;
 }
 

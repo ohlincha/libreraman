@@ -1,6 +1,7 @@
 #include "gui/loginpage.h"
 
 #include "core/usage.h"
+#include "gui/page.h"
 #include "gui/theme.h"
 
 #include <QApplication>
@@ -149,7 +150,10 @@ void LoginPage::reload(const QString& dataRoot, const QString& instrument) {
     m_root = dataRoot;
     m_store = UserStore(dataRoot);
     QString e;
-    if (!m_store.load(&e)) QMessageBox::warning(this, "Users", e);
+    if (!m_store.load(&e)) {
+        if (dialogsEnabled()) QMessageBox::warning(this, "Users", e);
+        m_last->setText(e.toHtmlEscaped());
+    }
     const QVector<UsageRow> rows = usage::read(dataRoot);
     QString lastSlug;
     if (rows.isEmpty()) {
@@ -247,6 +251,13 @@ void LoginPage::newUser() {
     bool existing = false;
     connect(bb, &QDialogButtonBox::accepted, &d, [&] {
         const QString n = name->text().simplified();
+        if (const User* same = m_store.findByName(n); same && same->retired) {   // back after a while
+            const QString slug = same->slug;
+            m_store.setRetired(slug, false, nullptr);
+            chosen = *m_store.find(slug);
+            d.accept();
+            return;
+        }
         if (const User* same = m_store.findByName(n)) {   // exactly this name: that's them
             err->setText("This name is already in the list as " + same->name + ".");
             err->show();

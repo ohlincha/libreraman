@@ -33,10 +33,11 @@ UsageRecorder::UsageRecorder(Controller* ctl, QObject* parent) : QObject(parent)
         QJsonObject e{{"kind", "measurement"}, {"name", sp.metaValue(QStringLiteral("sample"))},
                       {"file", file.isEmpty() ? QStringLiteral("series spectrum ") + series : QDir::toNativeSeparators(file)}};
         e["settings"] = QStringLiteral("%1 s × %2").arg(sp.exposure_s).arg(sp.averages);
-        if (sp.metaValue(QStringLiteral("laser_damage")) == QLatin1String("suspected"))
+        if (sp.metaValue(QStringLiteral("laser_damage")) == QLatin1String("suspected")) {
             e["note"] = QStringLiteral("laser damage suspected");
+            e["warning"] = true;
+        }
         onEvent(e);
-        if (e.contains("note")) onEvent({{"kind", "warning"}, {"text", e["note"].toString()}});
     });
 }
 

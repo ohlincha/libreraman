@@ -1,5 +1,6 @@
 // The user list (as in LibreIR): names that look alike, duplicates, rename, retire, merge (folders move), and the
 // one-time import of the old Who measures names.
+#include "core/usage.h"
 #include "core/users.h"
 
 #include <QDir>
@@ -127,6 +128,29 @@ private slots:
         QCOMPARE(s2.importOperators({"Someone Else"}, &e), 0);
         QVERIFY(s2.load());
         QVERIFY(!s2.findByName("Someone Else"));
+    }
+
+    // the usage table keeps commas, quotes and line breaks in names and notes, and updates a row by its log
+    void usageCsvRoundTrip() {
+        QTemporaryDir d;
+        lr::UsageRow r;
+        r.start = QDateTime(QDate(2026, 12, 14), QTime(9, 0, 0));
+        r.end = r.start.addSecs(3600);
+        r.user = QStringLiteral("Lind, \"Björn\"");
+        r.slug = QStringLiteral("bjorn-lind");
+        r.problems = {QStringLiteral("laser off,\nthen on")};
+        r.spectra = 3;
+        r.log = QStringLiteral("a.jsonl");
+        QVERIFY(lr::usage::upsert(d.path(), r));
+        r.spectra = 4;
+        QVERIFY(lr::usage::upsert(d.path(), r));
+        const QVector<lr::UsageRow> rows = lr::usage::read(d.path());
+        QCOMPARE(rows.size(), 1);
+        QCOMPARE(rows[0].user, r.user);
+        QCOMPARE(rows[0].spectra, 4);
+        QCOMPARE(rows[0].problems, QStringList{QStringLiteral("laser off, then on")});
+        QCOMPARE(rows[0].minutes(), 60);
+        QCOMPARE(rows[0].level(), 1);
     }
 };
 
