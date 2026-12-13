@@ -71,7 +71,11 @@ public:
     double startDelay() const;                        // from the Start choice (s)
     QString folder() const { return m_folder; }
     void setFolder(const QString& path);              // fixed folder (no automatic per-day folder)
-    static QString defaultFolder(const QDate& day = QDate::currentDate());   // ~/Documents/LibreRaman/<date>
+    // ~/Documents/LibreRaman/<date>, or ~/Documents/LibreRaman/<user>/<date> when a user is signed in
+    static QString defaultFolder(const QDate& day = QDate::currentDate());
+    static QString dataRoot();                         // ~/Documents/LibreRaman (users.json, logs/, users' folders)
+    static void setUserSlug(const QString& slug);      // "" when nobody is signed in
+    void useDefaultFolder();                           // back to the automatic per-day folder (at sign-in)
 
     // ---- widgets (tests, self-test, screenshots)
     QDoubleSpinBox* exposureBox() const { return m_exposure; }
