@@ -80,6 +80,32 @@ private slots:
         QCOMPARE(images, 3);
     }
 
+    // Methods and references: built in, rendered, every reference numbered and each DOI a link
+    void rendersMethods() {
+        HelpWindow w;
+        w.showDoc(HelpWindow::Doc::Methods);
+        QCOMPARE(w.browser()->source(), HelpWindow::docUrl(HelpWindow::Doc::Methods));
+        const QString text = w.browser()->document()->toPlainText();
+        QVERIFY(text.contains(QStringLiteral("methods and references"), Qt::CaseInsensitive));
+        QVERIFY(text.contains(QStringLiteral("MCR-ALS")));
+        QFile f(QStringLiteral(":/help/METHODS.md"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString md = QString::fromUtf8(f.readAll());
+        const int dois = int(md.count(QStringLiteral("(https://doi.org/")));
+        QVERIFY2(dois >= 20, qPrintable(QString::number(dois)));
+        // every [n] cited in the text is in the list
+        QRegularExpression cite(QStringLiteral("\\[(\\d+)(?:, (\\d+))?\\]"));
+        const int listStart = int(md.indexOf(QStringLiteral("## References")));
+        QVERIFY(listStart > 0);
+        for (auto it = cite.globalMatch(md.left(listStart)); it.hasNext();) {
+            const auto m = it.next();
+            for (int g = 1; g <= 2; ++g)
+                if (!m.captured(g).isEmpty())
+                    QVERIFY2(md.indexOf(QStringLiteral("\n") + m.captured(g) + QStringLiteral(". "), listStart) > 0,
+                             qPrintable(m.captured(0)));
+        }
+    }
+
     void links() {
         HelpWindow w;
         w.showDoc(HelpWindow::Doc::QuickStart);
@@ -114,7 +140,7 @@ private slots:
         QStringList items;
         for (QAction* a : help->actions()) items << a->text();
         QCOMPARE(items, (QStringList{QStringLiteral("Quick start"), QStringLiteral("Manual"),
-                                     QStringLiteral("Molly network set-up"), QStringLiteral("Molly connection test…"),
+                                     QStringLiteral("Methods and references"), QStringLiteral("Molly network set-up"), QStringLiteral("Molly connection test…"),
                                      QString(), QStringLiteral("About LibreRaman")}));
         QVERIFY(!win.helpWindow());
         help->actions().at(1)->trigger();

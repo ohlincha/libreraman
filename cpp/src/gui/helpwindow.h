@@ -30,13 +30,13 @@ private:
 class HelpWindow : public QWidget {
     Q_OBJECT
 public:
-    enum class Doc { QuickStart, Manual };
+    enum class Doc { QuickStart, Manual, Methods };
     explicit HelpWindow(QWidget* parent = nullptr);
     void showDoc(Doc d);
     // The document scrolled to the heading with this text (e.g. "Network set-up (Molly)"); false if none.
     bool showSection(Doc d, const QString& heading);
     HelpBrowser* browser() const { return m_browser; }
-    static QUrl docUrl(Doc d);   // qrc:/help/QUICKSTART.md, qrc:/help/MANUAL.md
+    static QUrl docUrl(Doc d);   // qrc:/help/QUICKSTART.md, MANUAL.md, METHODS.md
 
 private:
     HelpBrowser* m_browser;
