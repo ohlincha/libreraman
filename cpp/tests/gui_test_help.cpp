@@ -11,6 +11,7 @@
 #include <QImage>
 #include <QMenuBar>
 #include <QRegularExpression>
+#include <QSet>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextBlock>
@@ -93,17 +94,29 @@ private slots:
         const QString md = QString::fromUtf8(f.readAll());
         const int dois = int(md.count(QStringLiteral("(https://doi.org/")));
         QVERIFY2(dois >= 20, qPrintable(QString::number(dois)));
-        // every [n] cited in the text is in the list
-        QRegularExpression cite(QStringLiteral("\\[(\\d+)(?:, (\\d+))?\\]"));
+        // as rendered: every link is a DOI (no stray links from <...> in a DOI), every DOI a link
+        int rendered = 0;
+        for (QTextBlock b = w.browser()->document()->begin(); b.isValid(); b = b.next())
+            for (auto it = b.begin(); !it.atEnd(); ++it) {
+                const QTextCharFormat f = it.fragment().charFormat();
+                if (!f.isAnchor()) continue;
+                QVERIFY2(f.anchorHref().startsWith(QStringLiteral("https://doi.org/10.")), qPrintable(f.anchorHref()));
+                if (it.fragment().text().startsWith(QStringLiteral("doi:"))) ++rendered;
+            }
+        QCOMPARE(rendered, dois);
+        QVERIFY(text.contains(QStringLiteral("11:5<393::AID-CEM483>3.0.CO;2-L")));
+        // every [n] cited in the text is in the list, and every entry of the list is cited
+        QRegularExpression cite(QStringLiteral("\\[(\\d+(?:, \\d+)*)\\]"));
         const int listStart = int(md.indexOf(QStringLiteral("## References")));
         QVERIFY(listStart > 0);
-        for (auto it = cite.globalMatch(md.left(listStart)); it.hasNext();) {
-            const auto m = it.next();
-            for (int g = 1; g <= 2; ++g)
-                if (!m.captured(g).isEmpty())
-                    QVERIFY2(md.indexOf(QStringLiteral("\n") + m.captured(g) + QStringLiteral(". "), listStart) > 0,
-                             qPrintable(m.captured(0)));
-        }
+        QSet<int> cited;
+        for (auto it = cite.globalMatch(md.left(listStart)); it.hasNext();)
+            for (const QString& n : it.next().captured(1).split(QStringLiteral(", ")))
+                cited.insert(n.toInt());
+        QRegularExpression entry(QStringLiteral("^(\\d+)\\. "), QRegularExpression::MultilineOption);
+        QSet<int> listed;
+        for (auto it = entry.globalMatch(md.mid(listStart)); it.hasNext();) listed.insert(it.next().captured(1).toInt());
+        QCOMPARE(cited, listed);
     }
 
     void links() {
@@ -148,6 +161,8 @@ private slots:
         QCOMPARE(win.helpWindow()->browser()->source(), HelpWindow::docUrl(HelpWindow::Doc::Manual));
         help->actions().at(0)->trigger();                                  // the same window, other document
         QCOMPARE(win.helpWindow()->browser()->source(), HelpWindow::docUrl(HelpWindow::Doc::QuickStart));
+        help->actions().at(2)->trigger();
+        QCOMPARE(win.helpWindow()->browser()->source(), HelpWindow::docUrl(HelpWindow::Doc::Methods));
         win.close();
     }
 };
