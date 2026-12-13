@@ -771,9 +771,45 @@ void MeasurePage::openFocus() {
     m_focus->activateWindow();
 }
 
+namespace {
+QString& userSlug() {
+    static QString s;
+    return s;
+}
+}  // namespace
+
+QString MeasurePage::dataRoot() {
+    const QString env = qEnvironmentVariable("LIBRERAMAN_DATA_ROOT");   // tests
+    return env.isEmpty() ? QDir(QDir::homePath()).filePath(QStringLiteral("Documents/LibreRaman")) : env;
+}
+
+void MeasurePage::setUserSlug(const QString& slug) { userSlug() = slug; }
+
 QString MeasurePage::defaultFolder(const QDate& day) {
-    return QDir(QDir::homePath()).filePath(QStringLiteral("Documents/LibreRaman/") +
-                                           day.toString(QStringLiteral("yyyy-MM-dd")));
+    const QString user = userSlug().isEmpty() ? QString() : userSlug() + QLatin1Char('/');
+    return dataRoot() + QLatin1Char('/') + user + day.toString(QStringLiteral("yyyy-MM-dd"));
+}
+
+bool MeasurePage::toolsRunning() const {
+    return (m_focus && m_focus->running()) || (m_snrDialog && m_snrDialog->running()) ||
+           (m_repeatDialog && m_repeatDialog->running());
+}
+
+void MeasurePage::closeTools() {
+    for (QWidget* w : std::initializer_list<QWidget*>{m_focus, m_snrDialog, m_repeatDialog})
+        if (w) {
+            w->close();
+            w->deleteLater();
+        }
+    m_focus = nullptr;
+    m_snrDialog = nullptr;
+    m_repeatDialog = nullptr;
+}
+
+void MeasurePage::useDefaultFolder() {
+    m_folder = defaultFolder();
+    m_folderAuto = true;
+    showFolder();
 }
 
 void MeasurePage::setFolder(const QString& path) {

@@ -1,7 +1,7 @@
 #pragma once
-// Help ▸ Quick start / Manual: docs/QUICKSTART.md and docs/MANUAL.md with their pictures, compiled into the
-// program (resources/help.qrc, prefix /help), shown offline in a QTextBrowser (Markdown via QTextDocument).
-// Links between the two documents stay in the window; web links and links to files that are not built in
+// Help ▸ Quick start / Manual / Methods and references: docs/QUICKSTART.md, MANUAL.md and METHODS.md with their
+// pictures, compiled into the program (resources/help.qrc, prefix /help), shown offline in a QTextBrowser (Markdown
+// via QTextDocument). Links between the documents stay in the window; web links and links to files that are not built in
 // (e.g. ../README.md) open in the web browser (local files: their page on GitHub). Pictures wider than the
 // window are scaled down.
 #include <QTextBrowser>
@@ -30,13 +30,13 @@ private:
 class HelpWindow : public QWidget {
     Q_OBJECT
 public:
-    enum class Doc { QuickStart, Manual };
+    enum class Doc { QuickStart, Manual, Methods };
     explicit HelpWindow(QWidget* parent = nullptr);
     void showDoc(Doc d);
     // The document scrolled to the heading with this text (e.g. "Network set-up (Molly)"); false if none.
     bool showSection(Doc d, const QString& heading);
     HelpBrowser* browser() const { return m_browser; }
-    static QUrl docUrl(Doc d);   // qrc:/help/QUICKSTART.md, qrc:/help/MANUAL.md
+    static QUrl docUrl(Doc d);   // qrc:/help/QUICKSTART.md, MANUAL.md, METHODS.md
 
 private:
     HelpBrowser* m_browser;

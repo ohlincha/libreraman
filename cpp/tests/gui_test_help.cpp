@@ -11,6 +11,7 @@
 #include <QImage>
 #include <QMenuBar>
 #include <QRegularExpression>
+#include <QSet>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextBlock>
@@ -80,6 +81,44 @@ private slots:
         QCOMPARE(images, 3);
     }
 
+    // Methods and references: built in, rendered, every reference numbered and each DOI a link
+    void rendersMethods() {
+        HelpWindow w;
+        w.showDoc(HelpWindow::Doc::Methods);
+        QCOMPARE(w.browser()->source(), HelpWindow::docUrl(HelpWindow::Doc::Methods));
+        const QString text = w.browser()->document()->toPlainText();
+        QVERIFY(text.contains(QStringLiteral("methods and references"), Qt::CaseInsensitive));
+        QVERIFY(text.contains(QStringLiteral("MCR-ALS")));
+        QFile f(QStringLiteral(":/help/METHODS.md"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString md = QString::fromUtf8(f.readAll());
+        const int dois = int(md.count(QStringLiteral("(https://doi.org/")));
+        QVERIFY2(dois >= 20, qPrintable(QString::number(dois)));
+        // as rendered: every link is a DOI (no stray links from <...> in a DOI), every DOI a link
+        int rendered = 0;
+        for (QTextBlock b = w.browser()->document()->begin(); b.isValid(); b = b.next())
+            for (auto it = b.begin(); !it.atEnd(); ++it) {
+                const QTextCharFormat f = it.fragment().charFormat();
+                if (!f.isAnchor()) continue;
+                QVERIFY2(f.anchorHref().startsWith(QStringLiteral("https://doi.org/10.")), qPrintable(f.anchorHref()));
+                if (it.fragment().text().startsWith(QStringLiteral("doi:"))) ++rendered;
+            }
+        QCOMPARE(rendered, dois);
+        QVERIFY(text.contains(QStringLiteral("11:5<393::AID-CEM483>3.0.CO;2-L")));
+        // every [n] cited in the text is in the list, and every entry of the list is cited
+        QRegularExpression cite(QStringLiteral("\\[(\\d+(?:, \\d+)*)\\]"));
+        const int listStart = int(md.indexOf(QStringLiteral("## References")));
+        QVERIFY(listStart > 0);
+        QSet<int> cited;
+        for (auto it = cite.globalMatch(md.left(listStart)); it.hasNext();)
+            for (const QString& n : it.next().captured(1).split(QStringLiteral(", ")))
+                cited.insert(n.toInt());
+        QRegularExpression entry(QStringLiteral("^(\\d+)\\. "), QRegularExpression::MultilineOption);
+        QSet<int> listed;
+        for (auto it = entry.globalMatch(md.mid(listStart)); it.hasNext();) listed.insert(it.next().captured(1).toInt());
+        QCOMPARE(cited, listed);
+    }
+
     void links() {
         HelpWindow w;
         w.showDoc(HelpWindow::Doc::QuickStart);
@@ -114,7 +153,7 @@ private slots:
         QStringList items;
         for (QAction* a : help->actions()) items << a->text();
         QCOMPARE(items, (QStringList{QStringLiteral("Quick start"), QStringLiteral("Manual"),
-                                     QStringLiteral("Molly network set-up"), QStringLiteral("Molly connection test…"),
+                                     QStringLiteral("Methods and references"), QStringLiteral("Molly network set-up"), QStringLiteral("Molly connection test…"),
                                      QString(), QStringLiteral("About LibreRaman")}));
         QVERIFY(!win.helpWindow());
         help->actions().at(1)->trigger();
@@ -122,6 +161,8 @@ private slots:
         QCOMPARE(win.helpWindow()->browser()->source(), HelpWindow::docUrl(HelpWindow::Doc::Manual));
         help->actions().at(0)->trigger();                                  // the same window, other document
         QCOMPARE(win.helpWindow()->browser()->source(), HelpWindow::docUrl(HelpWindow::Doc::QuickStart));
+        help->actions().at(2)->trigger();
+        QCOMPARE(win.helpWindow()->browser()->source(), HelpWindow::docUrl(HelpWindow::Doc::Methods));
         win.close();
     }
 };

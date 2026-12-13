@@ -25,7 +25,17 @@ extension.
 
 **Areas (left).** Measure, Data, Library, Analysis and Calibration. The log at the bottom shows what the
 program and the instrument did; the **Instrument** menu has *Reconnect*, *Use simulator*, *Shut down instrument…* and what to do with the
-instrument when LibreRaman closes; **Help** has *Quick start* (F1) and this *Manual*.
+instrument when LibreRaman closes; **Help** has *Quick start* (F1), this *Manual*, and *Methods and references* (what each calculation does,
+when to trust it, and the literature; [METHODS.md](METHODS.md)).
+
+**Who is measuring.** LibreRaman starts with *Who is measuring?*: type to find your name and press **Start**
+(or Enter), or **New user…** the first time (name and research group; names that look like one already in the list
+are offered first). Each user's spectra go to their own folder, `Documents/LibreRaman/<user>/<date>`. The button
+with your name, bottom left, has *My folder*, *Report a problem…* (kept in the usage log and shown to the next
+user) and *Sign out*. After 15 minutes without input (and nothing measuring) LibreRaman signs you out, with a
+minute's warning. **File → Usage log…** lists every sign-in: user, group, time, spectra saved, problems and errors,
+with each session's own log. **Tools → Ask who is measuring** switches sign-in off (one folder per day, no usage
+log); **Tools → Sign out when idle** sets the time.
 
 > **Laser safety.** The laser only switches on when the instrument is armed and the compartment is closed —
 > except in *Focus* mode, which also runs with the compartment open when the lid-open accessory is attached (a red

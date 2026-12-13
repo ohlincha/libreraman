@@ -1,5 +1,9 @@
 == menus
 File
+  Open…  [Ctrl+O]
+  ----
+  Usage log…
+  ----
   Quit
 Measure
   Acquire until S/N…
@@ -25,14 +29,27 @@ Instrument
   Allow remote measurements checkable
 Tools
   Carbon D/G analysis…
+  ----
+  Ask who is measuring checkable
+  Sign out when idle
+    Never checkable
+    After 15 min checkable
+    After 30 min checkable
+    After 60 min checkable
+    After 120 min checkable
 Help
   Quick start  [F1]
   Manual
+  Methods and references
   Molly network set-up
   Molly connection test…
   ----
   About LibreRaman
 == window before connecting
+label "Who is measuring?" #loginTitle
+edit placeholder "Type to find your name" #userSearch
+button "Start" #start
+button "New user…"
 label "INSTRUMENT"
 label "○ SEARCHING…"
 label "LASER"
@@ -63,6 +80,7 @@ label "<b>Spectra</b>"
 button "Open…"
 label "Measure, or open a file."
 label "<b>Details</b>"
+button "Test user" #userChip
 label "No instrument connected · offline (S/N 99002169, 532 nm)"
 label "In use: Factory calibration (built-in)"
 button "↺  Revert to factory calibration"
@@ -879,6 +897,10 @@ tabs [Calibrate | Quick check | History | Intensity | Instrument log]
   button "" #ScrollLeftButton
   button "" #ScrollRightButton
 == window connected (simulator)
+label "Who is measuring?" #loginTitle
+edit placeholder "Type to find your name" #userSearch
+button "Start" #start
+button "New user…"
 label "INSTRUMENT"
 label "● SIMULATOR"
 label "example spectra, no instrument"
@@ -911,6 +933,7 @@ label "<b>Spectra</b>"
 button "Open…"
 label "Measure, or open a file."
 label "<b>Details</b>"
+button "Test user" #userChip
 label "Cora 5000 S/N SIMULATOR · 532 nm · simulator"
 label "In use: Factory calibration (built-in)"
 button "↺  Revert to factory calibration"

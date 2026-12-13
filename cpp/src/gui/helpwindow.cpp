@@ -81,10 +81,12 @@ HelpWindow::HelpWindow(QWidget* parent) : QWidget(parent, Qt::Window) {
     m_back->setEnabled(false);
     auto* qs = new QPushButton(QStringLiteral("Quick start"));
     auto* man = new QPushButton(QStringLiteral("Manual"));
+    auto* meth = new QPushButton(QStringLiteral("Methods and references"));
     bar->addWidget(m_back);
     bar->addSpacing(12);
     bar->addWidget(qs);
     bar->addWidget(man);
+    bar->addWidget(meth);
     bar->addStretch();
     v->addLayout(bar);
     m_browser = new HelpBrowser;
@@ -93,12 +95,15 @@ HelpWindow::HelpWindow(QWidget* parent) : QWidget(parent, Qt::Window) {
     connect(m_browser, &QTextBrowser::backwardAvailable, m_back, &QWidget::setEnabled);
     connect(qs, &QPushButton::clicked, this, [this] { showDoc(Doc::QuickStart); });
     connect(man, &QPushButton::clicked, this, [this] { showDoc(Doc::Manual); });
+    connect(meth, &QPushButton::clicked, this, [this] { showDoc(Doc::Methods); });
     auto* esc = new QShortcut(QKeySequence(Qt::Key_Escape), this);
     connect(esc, &QShortcut::activated, this, &QWidget::close);
 }
 
 QUrl HelpWindow::docUrl(Doc d) {
-    return QUrl(d == Doc::QuickStart ? QStringLiteral("qrc:/help/QUICKSTART.md") : QStringLiteral("qrc:/help/MANUAL.md"));
+    return QUrl(d == Doc::QuickStart ? QStringLiteral("qrc:/help/QUICKSTART.md")
+                : d == Doc::Methods  ? QStringLiteral("qrc:/help/METHODS.md")
+                                     : QStringLiteral("qrc:/help/MANUAL.md"));
 }
 
 void HelpWindow::showDoc(Doc d) {
