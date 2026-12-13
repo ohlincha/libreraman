@@ -6,12 +6,12 @@ and 1064 nm lasers), whose vendor software needs an old, never-updated Windows. 
 to the instrument directly over USB from Linux, Windows 10/11 and macOS and adds what the
 vendor software lacks: scheduled scans, time series and calibration against common standards.
 
-**Latest release: [0.6.1](https://github.com/ohlincha/libreraman/releases/latest)** (10 December 2026): Molly's laser arming shown as on Cora (*Not armed: arm the laser on Molly…*, LASER tile *NOT ARMED* until the next spectrum); saving in the spectrum browser made safer (any raw file asks, SPC/JCAMP files never overwritten, unchanged recordings copied whole, atomic writes, full precision); series spectra keep their file and comment; fixes from two code reviews.
+**Latest release: [0.7.0](https://github.com/ohlincha/libreraman/releases/latest)** (14 December 2026): *Who is measuring?* sign-in with a folder per user, automatic sign-out and File → Usage log (as in LibreIR and LibreUVVis); Help → Methods and references (each calculation, when to trust it, 28 checked references); File → Open… for every spectrum and series the program writes.
 
 *LibreRaman is an independent project, not affiliated with or endorsed by Anton Paar or BaySpec.
 Product names are used only to describe compatibility.*
 
-**Status: 0.6.1.** (Called LibreRamen up to 0.3.9.) The C++/Qt 6 application (`cpp/`) is the main program: measurement (single spectra and
+**Status: 0.7.0.** (Called LibreRamen up to 0.3.9.) The C++/Qt 6 application (`cpp/`) is the main program: measurement (single spectra and
 time series with a laser watchdog), Data (overlay, waterfall, heat map, peak fitting, export to CSV, JCAMP-DX,
 SPC), Library (SQLite, matching), Analysis (PCA, EFA, MCR-ALS, peak trends with kinetics, computed spectra
 from Gaussian/ORCA/xtb/...), Calibration (standards wizard), a local API and an MCP server. Verified on the

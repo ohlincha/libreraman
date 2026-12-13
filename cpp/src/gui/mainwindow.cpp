@@ -1010,6 +1010,11 @@ void MainWindow::setOnClosePolicy(OnClose p) {
 }
 
 void MainWindow::closeEvent(QCloseEvent* e) {
+    m_closing = true;
+    struct Reset {
+        bool& b;
+        ~Reset() { b = false; }
+    } reset{m_closing};
     if (m_shutDown) {
         e->accept();
         return;
@@ -1060,8 +1065,18 @@ void MainWindow::closeEvent(QCloseEvent* e) {
     m_api->stop();
     m_ctl->shutdown(powerDown);
     if (m_signedIn) m_recorder->signOut(QStringLiteral("program closed"));
+    m_signedIn = false;
+    m_idleTimer->stop();
+    MeasurePage::setUserSlug({});
     m_shutDown = true;
     e->accept();
+}
+
+MainWindow::~MainWindow() {
+    qApp->removeEventFilter(this);
+    if (m_idleTimer) m_idleTimer->stop();
+    if (m_signedIn) m_recorder->signOut(QStringLiteral("program closed"));
+    MeasurePage::setUserSlug({});
 }
 
 // ---------------------------------------------------------------- users (as in LibreUVVis)
@@ -1080,14 +1095,16 @@ void MainWindow::applySignInSetting() {
                                                                                              : QStringLiteral("Cora 5000"));
         }
     } else {
+        const bool was = m_signedIn;
         if (m_signedIn) {
+            m_measure->closeTools();
             m_recorder->signOut(QStringLiteral("signed out"));
             m_signedIn = false;
             m_user = lr::User();
         }
         m_warn->hide();
         MeasurePage::setUserSlug({});
-        m_measure->useDefaultFolder();
+        if (was) m_measure->useDefaultFolder();       // the user's folder (chosen or per day) is theirs
         m_top->setCurrentWidget(m_main);
     }
     updateForUser();
@@ -1133,7 +1150,15 @@ void MainWindow::signOut(const QString& how) {
         return;
     }
     if (QApplication::activeModalWidget() && QApplication::activeModalWidget() != m_warn) {   // a dialog is closing
-        QTimer::singleShot(200, this, [this, how] { signOut(how); });
+        if (!m_signOutPending) {
+            m_signOutPending = true;
+            QTimer::singleShot(200, this, [this, how] {
+                m_signOutPending = false;
+                if (how == QLatin1String("auto sign-out") && m_lastInput.secsTo(QDateTime::currentDateTime()) < 5)
+                    return;                           // back at work
+                signOut(how);
+            });
+        }
         return;
     }
     m_warn->hide();
@@ -1215,7 +1240,7 @@ bool MainWindow::eventFilter(QObject* o, QEvent* e) {
 }
 
 void MainWindow::idleTick() {
-    if (!m_signedIn) return;
+    if (!m_signedIn || m_closing || m_signOutPending) return;
     const QDateTime now = QDateTime::currentDateTime();
     int limit = autoSignOutMin() * 60;
     if (qEnvironmentVariableIsSet("LIBRERAMAN_AUTO_SIGNOUT_S")) limit = qEnvironmentVariableIntValue("LIBRERAMAN_AUTO_SIGNOUT_S");

@@ -62,8 +62,16 @@ void printLine(const QString& s) {
 }
 
 // Python selftest.py: start the GUI against the simulator, take one spectrum, quit. 0 = OK.
+// --selftest and --screenshot: signed in as Guest, usage log and users in a temporary folder (not the real ones)
+void testUser(const QString& name) {
+    if (qEnvironmentVariableIsEmpty("LIBRERAMAN_USER")) qputenv("LIBRERAMAN_USER", "Guest");
+    if (qEnvironmentVariableIsEmpty("LIBRERAMAN_DATA_ROOT"))
+        qputenv("LIBRERAMAN_DATA_ROOT", QDir(QDir::tempPath()).filePath(name).toUtf8());
+}
+
 int selftest(QApplication& app) {
     setDialogsEnabled(false);
+    testUser(QStringLiteral("libreraman-selftest-data"));
     Controller ctl;
     ctl.setSimulatorSpeed(20);
     MainWindow win(&ctl);
@@ -188,6 +196,7 @@ int main(int argc, char** argv) {
     splash.message(QStringLiteral("Starting…"));
     QApplication::processEvents();
     Controller ctl;
+    if (!shot.isEmpty()) testUser(QStringLiteral("libreraman-screenshot-data"));
     MainWindow win(&ctl);
     QObject::connect(&instanceServer, &QLocalServer::newConnection, &win, [&] {
         while (QLocalSocket* c = instanceServer.nextPendingConnection()) {

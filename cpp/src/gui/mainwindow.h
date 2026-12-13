@@ -51,6 +51,7 @@ public:
     enum class OnClose { Ask, ShutDown, LeaveOn };
 
     explicit MainWindow(Controller* ctl, QWidget* parent = nullptr);
+    ~MainWindow() override;
 
     Controller* controller() const { return m_ctl; }
     bool signedIn() const { return m_signedIn; }
@@ -155,6 +156,8 @@ private:
     UsageRecorder* m_recorder = nullptr;
     lr::User m_user;
     bool m_signedIn = false;
+    bool m_signOutPending = false;                    // a sign-out waits for a dialog to close
+    bool m_closing = false;                           // closeEvent's questions are up: no auto sign-out
     QDateTime m_lastInput;
     QTimer* m_idleTimer = nullptr;
     QDialog* m_warn = nullptr;                  // "Signing out in 45 s" with I'm still here
