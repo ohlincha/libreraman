@@ -157,6 +157,7 @@ private:
     lr::User m_user;
     bool m_signedIn = false;
     bool m_signOutPending = false;                    // a sign-out waits for a dialog to close
+    QString m_resumeSlug, m_resumeFolder;   // signed out automatically: this user keeps their save folder
     bool m_closing = false;                           // closeEvent's questions are up: no auto sign-out
     QDateTime m_lastInput;
     QTimer* m_idleTimer = nullptr;

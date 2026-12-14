@@ -78,6 +78,7 @@ public:
     static QString defaultFolder(const QDate& day = QDate::currentDate());
     static QString dataRoot();                         // ~/Documents/LibreRaman (users.json, logs/, users' folders)
     static void setUserSlug(const QString& slug);      // "" when nobody is signed in
+    bool folderIsAuto() const { return m_folderAuto; }
     void useDefaultFolder();                           // back to the automatic per-day folder (at sign-in)
 
     // ---- widgets (tests, self-test, screenshots)

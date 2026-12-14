@@ -1122,7 +1122,11 @@ void MainWindow::signIn(const lr::User& user) {
     m_user = user;
     m_signedIn = true;
     MeasurePage::setUserSlug(user.slug);
-    m_measure->useDefaultFolder();
+    const bool resumed = !m_resumeSlug.isEmpty() && m_resumeSlug == user.slug;
+    if (resumed && !m_resumeFolder.isEmpty() && QDir(m_resumeFolder).exists()) m_measure->setFolder(m_resumeFolder);
+    else m_measure->useDefaultFolder();
+    m_resumeSlug.clear();
+    m_resumeFolder.clear();
     QString e;
     if (!m_recorder->signIn(MeasurePage::dataRoot(), user.name, user.slug, user.group, &e)) {
         if (dialogsEnabled()) QMessageBox::warning(this, QStringLiteral("Usage log"), e);
@@ -1130,7 +1134,7 @@ void MainWindow::signIn(const lr::User& user) {
     }
     m_lastInput = QDateTime::currentDateTime();
     m_top->setCurrentWidget(m_main);
-    addLog(QStringLiteral("Signed in: ") + user.name);
+    addLog((resumed ? QStringLiteral("Signed in again: ") : QStringLiteral("Signed in: ")) + user.name);
     updateForUser();
 }
 
@@ -1163,6 +1167,10 @@ void MainWindow::signOut(const QString& how) {
     }
     m_warn->hide();
     m_measure->closeTools();                          // the next user starts without the last one's windows
+    // after an automatic sign-out the same user signing in again keeps their save folder
+    const bool keep = how == QLatin1String("auto sign-out") && m_user.slug != QLatin1String("guest");   // Guest is shared
+    m_resumeSlug = keep ? m_user.slug : QString();
+    m_resumeFolder = keep && !m_measure->folderIsAuto() ? m_measure->folder() : QString();
     m_recorder->signOut(how);
     addLog(QStringLiteral("Signed out: ") + m_user.name);
     m_signedIn = false;
