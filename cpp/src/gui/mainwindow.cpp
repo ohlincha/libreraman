@@ -548,9 +548,9 @@ void MainWindow::buildMenus() {
     m_signInAction->setChecked(signInOn());
     m_signInAction->setToolTip(QStringLiteral("Sign-in at the start, a folder per user and the usage log"));
     connect(m_signInAction, &QAction::toggled, this, [this](bool on) {
-        if (m_ctl->isBusy() || m_measure->toolsRunning()) {
+        if (m_ctl->isMeasuring() || m_measure->toolsRunning()) {
             const QSignalBlocker b(m_signInAction);
-            m_signInAction->setChecked(true);
+            m_signInAction->setChecked(!on);
             addLog(QStringLiteral("Wait until the measurement has finished, or press Stop."));
             return;
         }
@@ -1150,7 +1150,7 @@ bool MainWindow::signInBySlug(const QString& slug) {
 
 void MainWindow::signOut(const QString& how) {
     if (!m_signedIn) return;
-    if (m_ctl->isBusy() || m_measure->toolsRunning()) {   // never during a measurement (also Focus, S/N, repeats)
+    if (m_ctl->isMeasuring() || m_measure->toolsRunning()) {   // never during a measurement (also Focus, S/N, repeats)
         if (how == QLatin1String("signed out")) addLog(QStringLiteral("Wait until the measurement has finished, or press Stop."));
         return;
     }
