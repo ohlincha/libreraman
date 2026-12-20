@@ -917,9 +917,10 @@ lr::processing::Settings MeasurePage::processingSettings() const {
 }
 
 double MeasurePage::minInterval() const {
+    const double speed = m_ctl && m_ctl->simulated() && m_ctl->simulatorSpeed() > 1 ? m_ctl->simulatorSpeed() : 1.0;
     if (m_molly) {                                     // about 2 s + 11 × the integration time (six excitations)
         const double t = m_mollyAuto->isChecked() ? 0.75 : m_exposure->value() * m_averages->value();
-        return 2.0 + 11.0 * t + 0.5;
+        return speed > 1 ? std::max(0.5, (2.0 + 11.0 * t + 0.5) / speed) : 2.0 + 11.0 * t + 0.5;
     }
     const bool fast = m_fastest->isChecked();
     const bool bg = m_background->currentIndex() == 0 && !fast;
@@ -928,7 +929,7 @@ double MeasurePage::minInterval() const {
     const double bleach = fast ? 0.0 : m_prebleach->value();
     const double t = (fast ? 0.0 : settle) + bleach + frames * (m_exposure->value() + 0.02) + 0.5;
     // the simulator waits 1/speed of each time, so its series can run that much faster
-    return m_ctl && m_ctl->simulated() && m_ctl->simulatorSpeed() > 1 ? std::max(0.5, t / m_ctl->simulatorSpeed()) : t;
+    return speed > 1 ? std::max(0.5, t / speed) : t;
 }
 
 void MeasurePage::updateMinInterval() {

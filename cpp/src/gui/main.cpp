@@ -317,8 +317,10 @@ int main(int argc, char** argv) {
                         if (auto* d = win.findChild<DataPage*>()) d->setBandHelp(true, false);
                         const int data = int(pageAreas().indexOf(QStringLiteral("Data")));
                         if (data >= 0) win.showArea(data);
-                        QObject::connect(&ctl, &Controller::spectrum, &win, [&win, n](const lr::Spectrum&) {
-                            if (++taken != n) return;
+                        auto hook = std::make_shared<QMetaObject::Connection>();
+                        *hook = QObject::connect(&ctl, &Controller::spectrum, &win, [&win, &ctl, n, hook](const lr::Spectrum&) {
+                            if (!ctl.simulated() || ++taken != n) return;
+                            QObject::disconnect(*hook);   // the demo's series only
                             QTimer::singleShot(600, &win, [&win] {
                                 const int an = int(pageAreas().indexOf(QStringLiteral("Analysis")));
                                 if (an >= 0) win.showArea(an);
@@ -361,7 +363,7 @@ int main(int argc, char** argv) {
     }
     // local API for the command line, scripts and AI agents (not for screenshots)
     const QSettings settings;
-    if (shot.isEmpty() && !args.contains(QStringLiteral("--no-api")) &&
+    if (shot.isEmpty() && !liveDemo && !args.contains(QStringLiteral("--no-api")) &&
         settings.value(QStringLiteral("api/enabled"), true).toBool()) {
         bool ok = false;
         const int port = argValue(args, QStringLiteral("--api-port")).toInt(&ok);

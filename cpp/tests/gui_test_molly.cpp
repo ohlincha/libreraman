@@ -275,7 +275,7 @@ void GuiTestMolly::measureFixed() {
     QVERIFY(m->exposureBox()->isEnabled());
     m->exposureBox()->setValue(0.5);
     m->averagesBox()->setValue(2);
-    QCOMPARE(m->minInterval(), 2.0 + 11.0 * 1.0 + 0.5);
+    QCOMPARE(m->minInterval(), std::max(0.5, (2.0 + 11.0 * 1.0 + 0.5) / m_ctl->simulatorSpeed()));   // the simulator runs faster
     QSignalSpy spectra(m_ctl, &Controller::spectrum);
     QTest::mouseClick(m->measureButton(), Qt::LeftButton);
     QVERIFY(spectra.wait(15000));
