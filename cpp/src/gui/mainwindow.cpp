@@ -92,6 +92,7 @@ MainWindow::MainWindow(Controller* ctl, QWidget* parent) : QMainWindow(parent), 
         m_ctl->stop();
     });
     outer->addWidget(m_strip);
+    connect(m_ctl, &Controller::busyChanged, m_strip, [this](bool) { m_strip->setBusy(m_ctl->isMeasuring()); });
     m_simBar = buildSimulatorBar();
     m_simBar->hide();
     outer->addWidget(m_simBar);
@@ -1113,7 +1114,7 @@ void MainWindow::applySignInSetting() {
 void MainWindow::signIn(const lr::User& user) {
     if (m_signedIn) signOut(QStringLiteral("signed out"));
     if (m_signedIn) return;
-    if (m_ctl->isBusy()) {                            // a measurement from the local API: not this user's
+    if (m_ctl->isMeasuring()) {                       // a measurement from the local API: not this user's
         const QString why = QStringLiteral("A measurement is running. Sign in when it has finished.");
         if (dialogsEnabled()) QMessageBox::information(this, QStringLiteral("Sign in"), why);
         else addLog(why);

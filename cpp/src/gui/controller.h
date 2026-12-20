@@ -79,6 +79,8 @@ public:
     Connection connection() const { return m_conn.load(); }
     static QString connectionName(Connection c);   // "searching", "initialising", "connected", "lost", "not found"
     bool isBusy() const { return m_busy; }
+    // a measurement (or other instrument job) is running: busy, but not merely connecting or initialising
+    bool isMeasuring() const { return m_busy && m_conn.load() == Connection::Connected; }
     bool isSeriesRunning() const { return m_busy && m_series; }
     bool isPaused() const { return m_pause.load(); }
     const InstrumentInfo& info() const { return m_info; }

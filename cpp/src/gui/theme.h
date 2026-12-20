@@ -38,6 +38,7 @@ QFont tileValueFont();          // 13 pt bold
 QFont tileCaptionFont();        // 9 pt
 
 QString bigButtonStyle(Action a);   // ▶ MEASURE / ⟳ START SERIES (15 pt bold, rounded)
+QString stopIdleStyle();            // the same STOP with nothing running (no red)
 QString stopButtonStyle();          // ■ STOP in the status strip (14 pt bold, red)
 QString groupBoxStyle();            // Python box(): bold title
 QString sideBarButtonStyle();       // area buttons at the left (checked: accent bar)

@@ -91,8 +91,21 @@ StatusStrip::StatusStrip(QWidget* parent) : QWidget(parent) {
     update(StatusView{});
 }
 
+void StatusStrip::setBusy(bool busy) {
+    m_busy = busy;
+    styleStop();
+}
+
+// red only when there is something to stop; it always works (the laser goes off)
+void StatusStrip::styleStop() {
+    const bool live = m_busy || m_status.laserOn;
+    const QString style = live ? theme::stopButtonStyle() : theme::stopIdleStyle();
+    if (m_stop->styleSheet() != style) m_stop->setStyleSheet(style);
+}
+
 void StatusStrip::update(const StatusView& st) {
     m_status = st;
+    styleStop();
     m_comp->setTitle(st.molly ? QStringLiteral("TIP") : QStringLiteral("COMPARTMENT"));
     const QString& c = st.connection;
     QString name;

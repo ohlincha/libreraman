@@ -170,6 +170,15 @@ QString bigButtonStyle(Action a) {
              disabledButton().name(), g_dark ? QStringLiteral("#7d8798") : QStringLiteral("#eef0f4"));
 }
 
+QString stopIdleStyle() {
+    const QString bg = g_dark ? QStringLiteral("#2a2f38") : QStringLiteral("#e6e8ec");
+    const QString fg = g_dark ? QStringLiteral("#c3cad6") : QStringLiteral("#3a3f47");
+    return QStringLiteral("QPushButton { background: %1; color: %2; font-weight: bold; font-size: 14pt;"
+                          " border: 1px solid %3; border-radius: 6px; padding: 4px 14px; }"
+                          " QPushButton:hover { border-color: #b42318; }")
+        .arg(bg, fg, g_dark ? QStringLiteral("#3d4450") : QStringLiteral("#c3c8d1"));
+}
+
 QString stopButtonStyle() {
     return QStringLiteral("QPushButton { background: #b42318; color: white; font-weight: bold; font-size: 14pt;"
                           " border: none; border-radius: 6px; padding: 4px 14px; }"

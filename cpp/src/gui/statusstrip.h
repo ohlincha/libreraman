@@ -55,6 +55,7 @@ public:
     explicit StatusStrip(QWidget* parent = nullptr);
     using QWidget::update;
     void update(const StatusView& st);      // Python update_status
+    void setBusy(bool busy);                // STOP is red while a measurement runs or a laser is on
     const StatusView& status() const { return m_status; }
     Tile* instrumentTile() const { return m_conn; }
     Tile* laserTile() const { return m_laser; }
@@ -72,6 +73,8 @@ signals:
 private:
     Tile *m_conn, *m_laser, *m_comp, *m_chan, *m_remote;
     QPushButton* m_stop;
+    bool m_busy = false;
+    void styleStop();
     StatusView m_status;
 };
 
