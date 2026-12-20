@@ -288,6 +288,7 @@ private:
     void saveBaselineSettings() const;     // method, strength and fit start persist (QSettings)
     void strengthMode(bool reset);         // polynomial: the control is the order
     QCheckBox* m_diff = nullptr;
+    QWidget* m_stackRow = nullptr;              // offset, angle, one colour: shown in the Stacked view
     QSlider* m_offset = nullptr;
     QSlider* m_angle = nullptr;                 // stacked: sideways shift per trace (pseudo-3D waterfall)
     QCheckBox* m_intensity = nullptr;           // intensity (instrument-response) correction

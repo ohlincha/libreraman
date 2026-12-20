@@ -316,8 +316,8 @@ void DataPage::build() {
     m_mono->setToolTip(tr("<p>Stacked view: draw all spectra in one colour</p>"));
     connect(m_mono, &QCheckBox::toggled, this, &DataPage::redraw);
     bar2->addWidget(m_mono);
-    bar2->addSpacing(16);
-    bar2->addWidget(new QLabel(tr("Band help:")));
+    auto* bar3 = new QHBoxLayout;   // band help, corrections and the actions
+    bar3->addWidget(new QLabel(tr("Band help:")));
     m_bandOrganic = new QCheckBox(tr("organic"));
     m_bandInorganic = new QCheckBox(tr("inorganic"));
     const QString bandTip = tr("<p>Typical Raman ranges of functional groups (organic) or of ions, minerals and "
@@ -328,15 +328,15 @@ void DataPage::build() {
             updateBandStrip();
             updateAssignments();
         });
-        bar2->addWidget(c);
+        bar3->addWidget(c);
     }
-    bar2->addSpacing(16);
+    bar3->addSpacing(16);
     m_intensity = new QCheckBox(tr("intensity correction"));
     m_intensity->setToolTip(tr("<p>Correct each spectrum for the spectral sensitivity of its instrument "
                                "(Calibration page, tab <i>Intensity</i>)</p>"));
     connect(m_intensity, &QCheckBox::toggled, this, &DataPage::redraw);
-    bar2->addWidget(m_intensity);
-    bar2->addStretch();
+    bar3->addWidget(m_intensity);
+    bar3->addStretch();
     bar->addStretch();
     auto* calc = new QPushButton(tr("Calculator…"));
     calc->setToolTip(tr("<p>New spectrum = a·A + b·B + c (scaling, offset, weighted difference)</p>"));
@@ -370,14 +370,27 @@ void DataPage::build() {
     exp->setMenu(m);
     bar->addWidget(exp);
     // both rows wrap on narrow (laptop) windows; a label stays with its control, the actions stay together last
+    // three rows: what is shown and how it is processed; the Stacked view's offset and angle (only in that view);
+    // band help, correction and the actions
     auto* flow = new FlowLayout;
     flow->addGroups(bar);
     QLayoutItem* actions = flow->takeAt(flow->count() - 1);
-    flow->addGroups(bar2);
-    flow->addItem(actions);
+    m_stackRow = new QWidget;
+    auto* flow2 = new FlowLayout(m_stackRow);
+    flow2->setContentsMargins(0, 0, 0, 0);
+    flow2->addGroups(bar2);
+    auto* flow3 = new FlowLayout;
+    flow3->addGroups(bar3);
+    flow3->addItem(actions);
     delete bar;
     delete bar2;
+    delete bar3;
     rv->addLayout(flow);
+    rv->addWidget(m_stackRow);
+    rv->addLayout(flow3);
+    auto stackRowVisible = [this] { m_stackRow->setVisible(m_mode->currentIndex() == int(View::Stacked)); };
+    connect(m_mode, qOverload<int>(&QComboBox::currentIndexChanged), this, stackRowVisible);
+    stackRowVisible();
     {   // last session's baseline settings (#6)
         const QSignalBlocker b1(m_baseline), b2(m_strength), b3(m_fitMin);
         const QSettings st;

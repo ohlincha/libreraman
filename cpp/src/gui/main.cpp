@@ -322,6 +322,10 @@ int main(int argc, char** argv) {
                         const int n = 10;   // 1 s apart: about 10 s of the 17 min reaction
                         win.simulatorSample()->setCurrentText(QStringLiteral("ethanol"));   // A, where the reaction starts
                         m->sampleEdit()->setText(QStringLiteral("ethanol"));
+                        {   // rolling ball: the cleanest baseline for these spectra and the band trends
+                            const int rb = m->baselineBox()->findData(QStringLiteral("rolling_ball"));
+                            if (rb >= 0) m->baselineBox()->setCurrentIndex(rb);
+                        }
                         ctl.setSimulatorSpeed(2);   // the ethanol spectrum at near real speed (about 3 s), to be seen
                         m->exposureBox()->setValue(1.0);
                         if (auto* d = win.findChild<DataPage*>()) d->setBandHelp(false, false);

@@ -1887,7 +1887,15 @@ QString PlotWidget::readoutText(const QPointF& d) const {
             s.replace(0, 1, QChar(0x2212));
         return s;
     };
-    return QStringLiteral("x  %1    y  %2").arg(num(d.x(), dec(m_x.span())), num(d.y(), dec(m_y.span())));
+    // in the axes' own terms: "443 cm⁻¹" from "Raman shift (cm⁻¹)", "Intensity 22868" from "Intensity"
+    auto part = [](const QString& label, const QString& v) {
+        const int open = label.lastIndexOf(QLatin1Char('(')), close = label.lastIndexOf(QLatin1Char(')'));
+        if (open >= 0 && close > open + 1) return v + QLatin1Char(' ') + label.mid(open + 1, close - open - 1);
+        const QString name = label.trimmed();
+        return name.isEmpty() ? v : name + QLatin1Char(' ') + v;   // (as written: "pH" stays "pH")
+    };
+    return part(m_xLabel, num(d.x(), dec(m_x.span()))) + QStringLiteral("    ") +
+           part(m_yLabel, num(d.y(), dec(m_y.span())));
 }
 
 void PlotWidget::paintEvent(QPaintEvent*) {
