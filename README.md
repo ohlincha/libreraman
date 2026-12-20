@@ -6,7 +6,7 @@ and 1064 nm lasers), whose vendor software needs an old, never-updated Windows. 
 to the instrument directly over USB from Linux, Windows 10/11 and macOS and adds what the
 vendor software lacks: scheduled scans, time series and calibration against common standards.
 
-**Latest release: [0.7.1](https://github.com/ohlincha/libreraman/releases/latest)** (14 December 2026): Signed out after a while without input? Sign in again and your save folder is as you left it. 0.7.0: *Who is measuring?* sign-in with a folder per user, automatic sign-out and File → Usage log (as in LibreIR and LibreUVVis); Help → Methods and references (each calculation, when to trust it, 28 checked references); File → Open… for every spectrum and series the program writes.
+**Latest release: [0.7.2](https://github.com/ohlincha/libreraman/releases/latest)** (20 December 2026): STOP is grey when nothing runs; signing in is possible while the instrument connects. 0.7.1: Signed out after a while without input? Sign in again and your save folder is as you left it. 0.7.0: *Who is measuring?* sign-in with a folder per user, automatic sign-out and File → Usage log (as in LibreIR and LibreUVVis); Help → Methods and references (each calculation, when to trust it, 28 checked references); File → Open… for every spectrum and series the program writes.
 
 *LibreRaman is an independent project, not affiliated with or endorsed by Anton Paar or BaySpec.
 Product names are used only to describe compatibility.*
