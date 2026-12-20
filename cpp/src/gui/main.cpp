@@ -242,6 +242,8 @@ int main(int argc, char** argv) {
     auto showWin = [&win] {
         if (qEnvironmentVariableIsSet("LIBRE_MAXIMIZED")) win.showMaximized();
         else win.show();
+        if (qEnvironmentVariableIsSet("LIBRE_MAXIMIZED"))   // again once mapped: some window managers drop the first
+            QTimer::singleShot(400, &win, [&win] { win.setWindowState(win.windowState() | Qt::WindowMaximized); });
     };
     QObject::connect(&ctl, &Controller::connected, &splash, [&](const InstrumentInfo& info) {
         splash.message(QStringLiteral("%1 found (S/N %2)").arg(info.model, info.serial));
@@ -249,6 +251,8 @@ int main(int argc, char** argv) {
             if (!win.isVisible()) {
                 showWin();
                 splash.finish(&win);
+            } else if (qEnvironmentVariableIsSet("LIBRE_MAXIMIZED")) {   // (already shown another way)
+                win.setWindowState(win.windowState() | Qt::WindowMaximized);
             }
         });
     });
