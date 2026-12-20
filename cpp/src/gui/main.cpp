@@ -179,6 +179,14 @@ int main(int argc, char** argv) {
     const bool simulate = args.contains(QStringLiteral("--sim"));
     const QString shot = argValue(args, QStringLiteral("--screenshot"));
     const QString demo = argValue(args, QStringLiteral("--demo"));
+    // the live reaction demo (in front of people): signed in as Guest, its own settings and data in temp, no questions
+    const bool liveDemo = shot.isEmpty() && simulate && demo == QLatin1String("reaction");
+    if (liveDemo) {
+        const QString tmp = QDir(QDir::tempPath()).filePath(QStringLiteral("libreraman-demo"));
+        QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, tmp);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, tmp);
+        testUser(QStringLiteral("libreraman-demo/data"));
+    }
     if (!shot.isEmpty())
         setDialogsEnabled(false);
 
@@ -199,6 +207,7 @@ int main(int argc, char** argv) {
     splash.message(QStringLiteral("Starting…"));
     QApplication::processEvents();
     Controller ctl;
+    if (liveDemo) ctl.setKind(Controller::Kind::Cora);   // the reaction sample is the Cora simulator's
     if (!shot.isEmpty()) testUser(QStringLiteral("libreraman-screenshot-data"));
     MainWindow win(&ctl);
     QObject::connect(&instanceServer, &QLocalServer::newConnection, &win, [&] {
@@ -213,7 +222,7 @@ int main(int argc, char** argv) {
             QObject::connect(c, &QLocalSocket::disconnected, c, &QObject::deleteLater);
         }
     });
-    win.setOfferDesktopIcon(shot.isEmpty());
+    win.setOfferDesktopIcon(shot.isEmpty() && !liveDemo);
     const QString winSize = argValue(args, QStringLiteral("--window-size"));
     if (!winSize.isEmpty()) {
         const QStringList wh = winSize.split(QLatin1Char('x'));
@@ -242,11 +251,14 @@ int main(int argc, char** argv) {
     });
     QObject::connect(&splash, &Splash::skipped, &win, [&] { win.show(); });
 
-    const bool liveDemo = shot.isEmpty() && simulate && demo == QLatin1String("reaction");   // shown live, not saved
     if (!shot.isEmpty() || liveDemo) {                      // documentation/testing: save the window as an image
         if (simulate) {
             QObject::connect(&ctl, &Controller::connected, &win, [&] {
+                static bool once = false;   // the first connection only, and never an instrument
+                if (once || !ctl.simulated()) return;
+                once = true;
                 QTimer::singleShot(800, &win, [&] {
+                    if (!ctl.simulated()) return;
                     ctl.simPressArm();
                     win.simulatorSample()->setCurrentText(QStringLiteral("carbon tetrachloride"));
                     MeasurePage* m = win.measurePage();
