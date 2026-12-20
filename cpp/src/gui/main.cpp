@@ -16,6 +16,9 @@
 #include "gui/desktopentry.h"
 #include "controller.h"
 #include "decimalpoint.h"
+#include "analysispage.h"
+#include "analysispagehost.h"
+#include "datapage.h"
 #include "icon.h"
 #include <QPushButton>
 
@@ -239,7 +242,8 @@ int main(int argc, char** argv) {
     });
     QObject::connect(&splash, &Splash::skipped, &win, [&] { win.show(); });
 
-    if (!shot.isEmpty()) {                                  // documentation/testing: save the window as an image
+    const bool liveDemo = shot.isEmpty() && simulate && demo == QLatin1String("reaction");   // shown live, not saved
+    if (!shot.isEmpty() || liveDemo) {                      // documentation/testing: save the window as an image
         if (simulate) {
             QObject::connect(&ctl, &Controller::connected, &win, [&] {
                 QTimer::singleShot(800, &win, [&] {
@@ -290,6 +294,34 @@ int main(int argc, char** argv) {
                         m->commentEdit()->setText(QStringLiteral("reference solvents"));
                         m->commentEdit()->setCursorPosition(0);
                         m->measureOnce();
+                    } else if (demo == QLatin1String("reaction")) {   // A → B → C as a series, then MCR-ALS
+                        static int taken = 0;
+                        const int n = 20;
+                        ctl.setSimulatorSpeed(120);
+                        win.simulatorSample()->setCurrentText(
+                            QStringLiteral("reaction: A → B → C (ethanol → chloroform → CCl4, demo)"));
+                        m->sampleEdit()->setText(QStringLiteral("reaction"));
+                        m->exposureBox()->setValue(1.0);
+                        if (auto* d = win.findChild<DataPage*>()) d->setBandHelp(true, false);
+                        const int data = int(pageAreas().indexOf(QStringLiteral("Data")));
+                        if (data >= 0) win.showArea(data);
+                        QObject::connect(&ctl, &Controller::spectrum, &win, [&win, n](const lr::Spectrum&) {
+                            if (++taken != n) return;
+                            QTimer::singleShot(600, &win, [&win] {
+                                const int an = int(pageAreas().indexOf(QStringLiteral("Analysis")));
+                                if (an >= 0) win.showArea(an);
+                                if (auto* a = win.findChild<AnalysisPage*>()) {
+                                    a->showMethod(AnalysisPage::Method::Mcr);
+                                    a->setComponents(3);
+                                    // the last spectra reach the page in a batch (AnalysisPageHost::kVisibleMs)
+                                    QTimer::singleShot(AnalysisPageHost::kVisibleMs + 500, a, [a] { a->runMcr(); });
+                                }
+                            });
+                        });
+                        m->intervalUnitBox()->setCurrentText(QStringLiteral("s"));
+                        m->intervalBox()->setValue(std::max(1.0, m->minInterval()));   // 20 s for the 40 min reaction
+                        m->countBox()->setValue(n);
+                        m->startSeries();
                     } else if (demo == QLatin1String("series")) {
                         m->intervalUnitBox()->setCurrentText(QStringLiteral("s"));
                         m->intervalBox()->setValue(std::max(2.5, std::ceil(m->minInterval() * 10) / 10));
@@ -301,7 +333,7 @@ int main(int argc, char** argv) {
                 });
             });
         }
-        QTimer::singleShot(15000, &win, [&] {
+        if (!liveDemo) QTimer::singleShot(demo == QLatin1String("reaction") ? 40000 : 15000, &win, [&] {
             if (!win.isVisible())
                 win.show();
             if (const int area = int(pageAreas().indexOf(argValue(args, QStringLiteral("--area")))); area >= 0) {

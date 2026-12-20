@@ -926,7 +926,9 @@ double MeasurePage::minInterval() const {
     const double settle = m_ctl ? m_ctl->laserSettleS() : 3.6;
     const int frames = m_averages->value() * (bg ? 2 : 1);
     const double bleach = fast ? 0.0 : m_prebleach->value();
-    return (fast ? 0.0 : settle) + bleach + frames * (m_exposure->value() + 0.02) + 0.5;
+    const double t = (fast ? 0.0 : settle) + bleach + frames * (m_exposure->value() + 0.02) + 0.5;
+    // the simulator waits 1/speed of each time, so its series can run that much faster
+    return m_ctl && m_ctl->simulated() && m_ctl->simulatorSpeed() > 1 ? std::max(0.5, t / m_ctl->simulatorSpeed()) : t;
 }
 
 void MeasurePage::updateMinInterval() {
