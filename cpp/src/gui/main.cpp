@@ -21,6 +21,8 @@
 #include "datapage.h"
 #include "datapagehost.h"
 #include "icon.h"
+#include <QGuiApplication>
+#include <QScreen>
 #include <QPushButton>
 
 #include "focuswindow.h"
@@ -240,6 +242,9 @@ int main(int argc, char** argv) {
     });
     // the main window once the instrument answers (demonstrations: the whole screen)
     auto showWin = [&win] {
+        if (const QString scr = qEnvironmentVariable("LIBRE_SCREEN"); !scr.isEmpty())   // demonstrations: on this screen
+            for (QScreen* sc : QGuiApplication::screens())
+                if (sc->name() == scr) win.move(sc->availableGeometry().topLeft() + QPoint(40, 40));
         if (qEnvironmentVariableIsSet("LIBRE_MAXIMIZED")) win.showMaximized();
         else win.show();
         if (qEnvironmentVariableIsSet("LIBRE_MAXIMIZED"))   // again once mapped: some window managers drop the first
