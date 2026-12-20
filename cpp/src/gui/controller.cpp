@@ -129,6 +129,7 @@ void Controller::jobFinished() {
     if (!m_busy)
         return;                                        // shutdown() was first
     m_busy = false;
+    m_connectJob = false;
     m_series = false;
     m_pause = false;
     emit busyChanged(false);
@@ -170,6 +171,7 @@ void Controller::connectInstrument(bool simulate) {
     m_conn = Connection::Searching;
     const double speed = m_simSpeed;
     const Kind kind = m_kind;
+    m_connectJob = true;   // (GUI thread, as run() and jobFinished())
     run([this, simulate, speed, old, kind] {
         if (*old) {                                    // reconnect: release the old instrument (laser off)
             try {
@@ -691,6 +693,7 @@ void Controller::shutdown(bool powerDown) {
         m_worker.join();                               // the job ends at its next stop check
     if (m_busy) {
         m_busy = false;
+        m_connectJob = false;
         m_series = false;
         emit busyChanged(false);
     }

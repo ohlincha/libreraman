@@ -80,7 +80,7 @@ public:
     static QString connectionName(Connection c);   // "searching", "initialising", "connected", "lost", "not found"
     bool isBusy() const { return m_busy; }
     // a measurement (or other instrument job) is running: busy, but not merely connecting or initialising
-    bool isMeasuring() const { return m_busy && m_conn.load() == Connection::Connected; }
+    bool isMeasuring() const { return m_busy && !m_connectJob; }
     bool isSeriesRunning() const { return m_busy && m_series; }
     bool isPaused() const { return m_pause.load(); }
     const InstrumentInfo& info() const { return m_info; }
@@ -185,6 +185,7 @@ private:
     std::unique_ptr<lr::Instrument> m_inst;
     bool m_closed = false;                    // shutdown() closed m_inst
     std::atomic<Connection> m_conn{Connection::Searching};
+    bool m_connectJob = false;   // the job running is a connection (search, initialisation), not a measurement
     Kind m_kind = Kind::Cora;
     bool m_simulated = false;
     InstrumentInfo m_info;
