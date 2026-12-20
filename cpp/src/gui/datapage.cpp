@@ -1042,12 +1042,21 @@ void DataPage::redraw() {
                 const Vec v = interp(grid, x, y);
                 img.insert(img.end(), v.begin(), v.end());
             }
+            // colours from the data, not from single-point cosmic spikes: the top is the highest value after a 3-point
+            // median along each spectrum (a spike is one point wide, a band several), the bottom the 1st percentile
+            // (baseline noise below zero does not set it); a baseline-corrected spectrum starts at 0 (its background
+            // dark), a derivative keeps its negative side. Taken before the image is handed over.
+            double hiL = -INFINITY;
+            for (size_t r = 0; r < data.size(); ++r)
+                for (int i = 1; i + 1 < cols; ++i) {
+                    double a = img[r * cols + size_t(i) - 1], b = img[r * cols + size_t(i)], c = img[r * cols + size_t(i) + 1];
+                    if (!std::isfinite(a) || !std::isfinite(b) || !std::isfinite(c)) continue;
+                    hiL = std::max(hiL, std::max(std::min(a, b), std::min(std::max(a, b), c)));   // median of three
+                }
+            const double loP = percentile(img, 1);
             m_heatItem = m_heat->addHeatMap();
             m_heatItem->setData(int(data.size()), cols, std::move(img));
             m_heatItem->setExtent(lo, hi, 0, double(data.size()));
-            // colours from the bulk of the data: a few cosmic spikes or baseline noise below zero don't set the scale;
-            // a baseline-corrected spectrum starts at 0 (its background dark), a derivative keeps its negative side
-            const double hiL = percentile(img, 99.8), loP = percentile(img, 1);
             const double loL = loP < 0 && hiL > 0 && m_settingsFn().derivative == 0 ? 0.0 : loP;
             if (hiL > loL) m_heatItem->setLevels(loL, hiL);
             m_heatItem->setColorMap(ColorMap::Viridis);
