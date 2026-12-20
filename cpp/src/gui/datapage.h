@@ -104,6 +104,7 @@ public:
 
     // ---- view and processing
     void setView(View v);
+    void setStackStyle(int offsetPct, int angleDeg, bool oneColour);   // the Stacked view's offset, angle, colour
     View view() const;
     void setNormalisation(const QString& mode);  // "none", "max", "area"
     QString normalisation() const;
@@ -198,6 +199,9 @@ public:
     QTableWidget* peakTable() const { return m_table; }
     void setBandHelp(bool organic, bool inorganic);   // band-assignment strip and column
     QListWidget* list() const { return m_list; }
+    static QString baselineShortName(const QString& key);
+    QSpinBox* linkedSpin(QSlider* slider, const QString& suffix, const QString& tip);   // "arPLS", "SNIP", … (tooltips: the full name)
+    void showMeasureBaseline();
     QString fitText() const;
     void setMessagesEnabled(bool on) { m_messages = on; }   // false: no message boxes (tests)
 

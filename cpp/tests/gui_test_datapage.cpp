@@ -679,13 +679,18 @@ void GuiTestDataPage::peakClicks() {
     p.addSpectrum(synth("bands", {{{1000, 1500, 10}}}, 0, 5));
     p.plot()->setXRange(900, 1400);
     const int before = int(p.peaksOf(0).size());
-    // a click in the plot adds a peak (after the double-click interval) ...
+    // a plain click does nothing ...
+    const QPoint at0 = p.plot()->mapFromData(QPointF(1100, 300)).toPoint();
+    QTest::mouseClick(p.plot(), Qt::LeftButton, {}, at0);
+    QTest::qWait(QApplication::doubleClickInterval() + 100);
+    QCOMPARE(int(p.peaksOf(0).size()), before);
+    // ... Ctrl+click adds a peak (after the double-click interval) ...
     const QPoint at = p.plot()->mapFromData(QPointF(1200, 300)).toPoint();
-    QTest::mouseClick(p.plot(), Qt::LeftButton, {}, at);
+    QTest::mouseClick(p.plot(), Qt::LeftButton, Qt::ControlModifier, at);
     QTRY_COMPARE(int(p.peaksOf(0).size()), before + 1);
-    // ... a double-click (zoom out) does not
+    // ... a Ctrl+double-click (zoom out) does not
     const QPoint at2 = p.plot()->mapFromData(QPointF(1300, 300)).toPoint();
-    QTest::mouseDClick(p.plot(), Qt::LeftButton, {}, at2);
+    QTest::mouseDClick(p.plot(), Qt::LeftButton, Qt::ControlModifier, at2);
     QTest::qWait(QApplication::doubleClickInterval() + 100);
     QCOMPARE(int(p.peaksOf(0).size()), before + 1);
 }

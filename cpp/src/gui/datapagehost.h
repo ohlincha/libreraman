@@ -20,6 +20,7 @@ class DataPageHost : public Page {
 public:
     explicit DataPageHost(const PageContext& ctx, QWidget* parent = nullptr);
     void addSpectrum(const lr::Spectrum& sp) override;
+    void flushPending();   // spectra waiting for the next batch reach the page now
     DataPage* dataPage() const { return m_page; }
     SpectrumBatcher* batcher() const { return m_batcher; }
     static constexpr int kVisibleMs = 1000;

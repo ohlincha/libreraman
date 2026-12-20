@@ -19,6 +19,7 @@
 #include "analysispage.h"
 #include "analysispagehost.h"
 #include "datapage.h"
+#include "datapagehost.h"
 #include "icon.h"
 #include <QPushButton>
 
@@ -207,7 +208,10 @@ int main(int argc, char** argv) {
     splash.message(QStringLiteral("Starting…"));
     QApplication::processEvents();
     Controller ctl;
-    if (liveDemo) ctl.setKind(Controller::Kind::Cora);   // the reaction sample is the Cora simulator's
+    if (liveDemo) {   // the reaction sample is the Cora simulator's; start-up at demo speed too
+        ctl.setKind(Controller::Kind::Cora);
+        ctl.setSimulatorSpeed(100);
+    }
     if (!shot.isEmpty()) testUser(QStringLiteral("libreraman-screenshot-data"));
     MainWindow win(&ctl);
     QObject::connect(&instanceServer, &QLocalServer::newConnection, &win, [&] {
@@ -234,22 +238,27 @@ int main(int argc, char** argv) {
         splash.setProgress(f);
         splash.message(QStringLiteral("Initialising… %1 %").arg(int(f * 100)));
     });
+    // the main window once the instrument answers (demonstrations: the whole screen)
+    auto showWin = [&win] {
+        if (qEnvironmentVariableIsSet("LIBRE_MAXIMIZED")) win.showMaximized();
+        else win.show();
+    };
     QObject::connect(&ctl, &Controller::connected, &splash, [&](const InstrumentInfo& info) {
         splash.message(QStringLiteral("%1 found (S/N %2)").arg(info.model, info.serial));
         QTimer::singleShot(600, &win, [&] {
             if (!win.isVisible()) {
-                win.show();
+                showWin();
                 splash.finish(&win);
             }
         });
     });
     QObject::connect(&ctl, &Controller::connectFailed, &win, [&] {
         if (!win.isVisible()) {
-            win.show();
+            showWin();
             splash.finish(&win);
         }
     });
-    QObject::connect(&splash, &Splash::skipped, &win, [&] { win.show(); });
+    QObject::connect(&splash, &Splash::skipped, &win, [&] { showWin(); });
 
     if (!shot.isEmpty() || liveDemo) {                      // documentation/testing: save the window as an image
         if (simulate) {
@@ -306,36 +315,56 @@ int main(int argc, char** argv) {
                         m->commentEdit()->setText(QStringLiteral("reference solvents"));
                         m->commentEdit()->setCursorPosition(0);
                         m->measureOnce();
-                    } else if (demo == QLatin1String("reaction")) {   // A → B → C as a series, then MCR-ALS
+                    } else if (demo == QLatin1String("reaction")) {
+                        // about 22 s, no clicks: one ethanol spectrum, then A → B → C as a fast series on the Measure
+                        // page; when it is over, the series on the Data page as a waterfall (stacked, one colour)
                         static int taken = 0;
-                        const int n = 20;
-                        ctl.setSimulatorSpeed(120);
-                        win.simulatorSample()->setCurrentText(
-                            QStringLiteral("reaction: A → B → C (ethanol → chloroform → CCl4, demo)"));
-                        m->sampleEdit()->setText(QStringLiteral("reaction"));
+                        const int n = 10;   // 1 s apart: about 10 s of the 17 min reaction
+                        win.simulatorSample()->setCurrentText(QStringLiteral("ethanol"));   // A, where the reaction starts
+                        m->sampleEdit()->setText(QStringLiteral("ethanol"));
+                        ctl.setSimulatorSpeed(2);   // the ethanol spectrum at near real speed (about 3 s), to be seen
                         m->exposureBox()->setValue(1.0);
-                        if (auto* d = win.findChild<DataPage*>()) d->setBandHelp(true, false);
-                        const int data = int(pageAreas().indexOf(QStringLiteral("Data")));
-                        if (data >= 0) win.showArea(data);
+                        if (auto* d = win.findChild<DataPage*>()) d->setBandHelp(false, false);
                         auto hook = std::make_shared<QMetaObject::Connection>();
-                        *hook = QObject::connect(&ctl, &Controller::spectrum, &win, [&win, &ctl, n, hook](const lr::Spectrum&) {
-                            if (!ctl.simulated() || ++taken != n) return;
-                            QObject::disconnect(*hook);   // the demo's series only
-                            QTimer::singleShot(600, &win, [&win] {
-                                const int an = int(pageAreas().indexOf(QStringLiteral("Analysis")));
-                                if (an >= 0) win.showArea(an);
-                                if (auto* a = win.findChild<AnalysisPage*>()) {
-                                    a->showMethod(AnalysisPage::Method::Mcr);
-                                    a->setComponents(3);
-                                    // the last spectra reach the page in a batch (AnalysisPageHost::kVisibleMs)
-                                    QTimer::singleShot(AnalysisPageHost::kVisibleMs + 500, a, [a] { a->runMcr(); });
-                                }
-                            });
+                        *hook = QObject::connect(&ctl, &Controller::spectrum, &win, [&win, &ctl, m, n, hook](const lr::Spectrum&) {
+                            if (!ctl.simulated()) return;
+                            ++taken;
+                            if (taken == 1) {   // the ethanol spectrum: a moment to look at it, then the reaction
+                                QTimer::singleShot(4000, &win, [&win, &ctl, m, n] {
+                                    m->clearAll();   // a clean start for the reaction (the Measure page's Clear)
+                                    if (auto* h = win.findChild<DataPageHost*>()) h->flushPending();
+                                    if (auto* d = win.findChild<DataPage*>()) d->clear();
+                                    ctl.setSimulatorSpeed(160);   // 10 spectra 1 s apart span the reaction
+                                    m->exposureBox()->setValue(0.5);
+                                    win.simulatorSample()->setCurrentText(
+                                        QStringLiteral("reaction: A → B → C (ethanol → chloroform → CCl4, demo)"));
+                                    m->sampleEdit()->setText(QStringLiteral("reaction"));
+                                    m->intervalUnitBox()->setCurrentText(QStringLiteral("s"));
+                                    m->intervalBox()->setValue(std::max(1.0, m->minInterval()));
+                                    m->countBox()->setValue(n);
+                                    m->startSeries();
+                                });
+                            } else if (taken == n + 1) {   // over: the series on the Data page as a waterfall
+                                QObject::disconnect(*hook);
+                                QTimer::singleShot(1500, &win, [&win] {
+                                    auto* d = win.findChild<DataPage*>();
+                                    if (auto* h = win.findChild<DataPageHost*>()) h->flushPending();
+                                    if (d) {   // the series alone, set up before the page is shown (no redraw after)
+                                        std::vector<int> rows;
+                                        for (int i = 0; i < d->count(); ++i)
+                                            if (!d->spectrum(i).name.startsWith(QLatin1String("reaction"))) rows.push_back(i);
+                                        if (!rows.empty()) d->removeRows(rows);
+                                        d->setStackStyle(12, 30, true);   // a one-colour waterfall
+                                        d->setView(DataPage::View::Stacked);
+                                    }
+                                    const int data = int(pageAreas().indexOf(QStringLiteral("Data")));
+                                    if (data >= 0) win.showArea(data);
+                                });
+                            }
                         });
-                        m->intervalUnitBox()->setCurrentText(QStringLiteral("s"));
-                        m->intervalBox()->setValue(std::max(1.0, m->minInterval()));   // 20 s for the 40 min reaction
-                        m->countBox()->setValue(n);
-                        m->startSeries();
+                        const int meas = int(pageAreas().indexOf(QStringLiteral("Measure")));
+                        if (meas >= 0) win.showArea(meas);
+                        QTimer::singleShot(1500, m, [m] { m->measureOnce(); });   // once the window is up
                     } else if (demo == QLatin1String("series")) {
                         m->intervalUnitBox()->setCurrentText(QStringLiteral("s"));
                         m->intervalBox()->setValue(std::max(2.5, std::ceil(m->minInterval() * 10) / 10));

@@ -10,6 +10,7 @@
 #include "core/pyformat.h"
 #include "core/response.h"
 
+#include <QHash>
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QClipboard>
@@ -234,15 +235,15 @@ void DataPage::build() {
     bar->addSpacing(6);
     bar->addWidget(new QLabel(tr("Baseline")));
     m_baseline = new QComboBox;
-    m_baseline->addItem(tr("as Measure page"), QStringLiteral("measure"));
+    m_baseline->addItem(tr("as Measure page"), QStringLiteral("measure"));   // text: the method in use (redraw())
     for (const auto& [key, desc] : processing::baselines()) {
-        m_baseline->addItem(key == QLatin1String("none") ? tr("none") : desc, key);
+        m_baseline->addItem(baselineShortName(key), key);
         m_baseline->setItemData(m_baseline->count() - 1, desc, Qt::ToolTipRole);
     }
     m_baseline->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_baseline->setMinimumContentsLength(14);
-    m_baseline->setToolTip(tr("<p>Baseline correction. <i>as Measure page</i>: the Measure page's method and "
-                              "strength.</p>"));
+    m_baseline->setToolTip(tr("<p>Baseline correction. <i>… (Measure)</i>: the Measure page's method and "
+                              "strength, whatever they are set to there.</p>"));
     m_strength = new QDoubleSpinBox;
     m_strength->setRange(0.0, 10.0);
     m_strength->setSingleStep(0.5);
@@ -294,6 +295,9 @@ void DataPage::build() {
     m_offset->setToolTip(tr("<p>Vertical offset between stacked spectra</p>"));
     connect(m_offset, &QSlider::valueChanged, this, &DataPage::redraw);
     bar2->addWidget(m_offset);
+    bar2->addWidget(linkedSpin(m_offset, QStringLiteral(" %"),
+                               tr("<p>Offset between stacked spectra, in % of the tallest spectrum: type a value to "
+                                  "draw figures the same way each time.</p>")));
     bar2->addSpacing(8);
     bar2->addWidget(new QLabel(tr("angle")));
     m_angle = new QSlider(Qt::Horizontal);
@@ -304,6 +308,9 @@ void DataPage::build() {
     m_angle->setToolTip(tr("<p>Stacked view: shift each spectrum sideways (waterfall). Double-click for 0.</p>"));
     connect(m_angle, &QSlider::valueChanged, this, &DataPage::redraw);
     bar2->addWidget(m_angle);
+    bar2->addWidget(linkedSpin(m_angle, QStringLiteral("°"),
+                               tr("<p>Waterfall angle in degrees (0: straight up): type a value to draw figures the "
+                                  "same way each time.</p>")));
     bar2->addSpacing(8);
     m_mono = new QCheckBox(tr("one colour"));
     m_mono->setToolTip(tr("<p>Stacked view: draw all spectra in one colour</p>"));
@@ -405,15 +412,19 @@ void DataPage::build() {
     m_plot->setLegendVisible(true);
     m_plot->setHeadroom(0.08);              // Python rescale_y(0.08)
     m_plot->setToolTip(PlotWidget::navigationHelp() +
-                       tr("<p>Click: add a peak to the current spectrum. Right-click: add/remove a peak, fit.</p>"));
+                       tr("<p>Ctrl+click (⌘+click on a Mac): add a peak to the current spectrum. Right-click: add/remove a "
+                          "peak, fit.</p>"));
     m_stack->addWidget(m_plot);
-    // A click adds a peak once it is clear it was not the first half of a double-click (zoom out).
+    // Ctrl+click adds a peak (on purpose only: a plain click does nothing), once it is clear it was not the first
+    // half of a double-click (zoom out).
     m_clickTimer = new QTimer(this);
     m_clickTimer->setSingleShot(true);
     m_clickTimer->setInterval(QApplication::doubleClickInterval());
     connect(m_clickTimer, &QTimer::timeout, this, [this] { addPeakAt(m_clickX); });
     connect(m_plot, &PlotWidget::clicked, this,
-            [this](const QPointF& d, Qt::MouseButton b, Qt::KeyboardModifiers) { plotClicked(d, b); });
+            [this](const QPointF& d, Qt::MouseButton b, Qt::KeyboardModifiers mods) {
+                if (mods & Qt::ControlModifier) plotClicked(d, b);
+            });
     connect(m_plot, &PlotWidget::autoRangeRequested, m_clickTimer, &QTimer::stop);
     connect(m_plot, &PlotWidget::rightClicked, this, &DataPage::plotMenu);
     m_heat = new PlotWidget;
@@ -426,7 +437,7 @@ void DataPage::build() {
 
     auto* prow = new QHBoxLayout;
     auto* ptitle = new QLabel(tr("<b>Peaks</b>"));
-    ptitle->setToolTip(tr("<p>Peaks of the current spectrum (≥ 100 cm⁻¹). <b>Click</b> the plot to add a peak, "
+    ptitle->setToolTip(tr("<p>Peaks of the current spectrum (≥ 100 cm⁻¹). <b>Ctrl+click</b> the plot to add a peak, "
                           "<b>right-click</b> near a peak to remove it.</p>"));
     prow->addWidget(ptitle);
     prow->addSpacing(6);
@@ -747,6 +758,15 @@ std::vector<int> DataPage::tickedRows() const {
 
 // =================================================================================== view and processing
 void DataPage::setView(View v) { m_mode->setCurrentIndex(int(v)); }
+
+void DataPage::setStackStyle(int offsetPct, int angleDeg, bool oneColour) {
+    ++m_batch;   // one redraw
+    m_offset->setValue(offsetPct);
+    m_angle->setValue(angleDeg);
+    m_mono->setChecked(oneColour);
+    --m_batch;
+    redraw();
+}
 DataPage::View DataPage::view() const { return View(m_mode->currentIndex()); }
 void DataPage::setNormalisation(const QString& mode) { m_norm->setCurrentText(mode); }
 QString DataPage::normalisation() const { return m_norm->currentText(); }
@@ -860,7 +880,44 @@ void DataPage::updateSwatches() {
     for (int i = 0; i < m_list->count(); ++i) m_list->item(i)->setIcon(swatch(colorOf(i)));
 }
 
+QSpinBox* DataPage::linkedSpin(QSlider* slider, const QString& suffix, const QString& tip) {
+    // a number box next to a slider, both ways: the slider for a quick look, the box for an exact value
+    auto* box = new QSpinBox;
+    box->setRange(slider->minimum(), slider->maximum());
+    box->setValue(slider->value());
+    box->setSuffix(suffix);
+    box->setToolTip(tip);
+    box->setKeyboardTracking(false);
+    connect(box, qOverload<int>(&QSpinBox::valueChanged), slider, &QSlider::setValue);
+    connect(slider, &QSlider::valueChanged, box, [box](int v) {
+        const QSignalBlocker b(box);
+        box->setValue(v);
+    });
+    return box;
+}
+
+QString DataPage::baselineShortName(const QString& key) {
+    static const QHash<QString, QString> names{
+        {QStringLiteral("none"), QStringLiteral("none")},       {QStringLiteral("als"), QStringLiteral("ALS")},
+        {QStringLiteral("arpls"), QStringLiteral("arPLS")},     {QStringLiteral("polynomial"), QStringLiteral("polynomial")},
+        {QStringLiteral("rolling_ball"), QStringLiteral("rolling ball")}, {QStringLiteral("snip"), QStringLiteral("SNIP")},
+        {QStringLiteral("snip4"), QStringLiteral("SNIP, 4th order")}, {QStringLiteral("airpls"), QStringLiteral("airPLS")}};
+    return names.value(key, key);
+}
+
+void DataPage::showMeasureBaseline() {   // the "as Measure page" entry names the method in use, and its strength
+    if (!m_baseline || m_baseline->count() == 0) return;
+    const processing::Settings st = m_settingsFn();
+    const QString text = baselineShortName(st.baseline) + tr(" (Measure)");
+    if (m_baseline->itemText(0) != text) m_baseline->setItemText(0, text);
+    if (m_baseline->currentIndex() == 0 && m_strength && m_strength->value() != st.strength) {
+        const QSignalBlocker b(m_strength);
+        m_strength->setValue(st.strength);
+    }
+}
+
 void DataPage::redraw() {
+    showMeasureBaseline();
     m_addLibBtn->setEnabled(count() > 0);
     m_matchBtn->setEnabled(count() > 0);
     if (m_batch) {
@@ -975,6 +1032,11 @@ void DataPage::redraw() {
             m_heatItem = m_heat->addHeatMap();
             m_heatItem->setData(int(data.size()), cols, std::move(img));
             m_heatItem->setExtent(lo, hi, 0, double(data.size()));
+            // colours from the bulk of the data: a few cosmic spikes or baseline noise below zero don't set the scale;
+            // a baseline-corrected spectrum starts at 0 (its background dark), a derivative keeps its negative side
+            const double hiL = percentile(img, 99.8), loP = percentile(img, 1);
+            const double loL = loP < 0 && hiL > 0 && m_settingsFn().derivative == 0 ? 0.0 : loP;
+            if (hiL > loL) m_heatItem->setLevels(loL, hiL);
             m_heatItem->setColorMap(ColorMap::Viridis);
             m_heatItem->setColorBarVisible(true);
             m_heatItem->setColorBarLabel(tr("intensity"));

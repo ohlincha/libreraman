@@ -177,7 +177,7 @@ Open spectra (CSV, TXT, SPC, JCAMP-DX, Cora text exports) and compare them: over
   the signal, and that edge would otherwise pull the baseline down beside low-wavenumber bands (ZnS 256/348
   cm⁻¹). For imported spectra from other instruments with real bands below 150 cm⁻¹, set it to 0. The page's
   baseline method, strength and *fit from* are kept for the next start of the program.
-- **Peaks:** peaks are picked automatically; click the plot to add one, right-click near one to remove it.
+- **Peaks:** peaks are picked automatically; Ctrl+click (⌘+click on a Mac) the plot to add one, right-click near one to remove it.
 - **Fitting:** zoom in on the bands of interest and press **Fit peaks in view**. The fitted window is shaded;
   drag it or its edges to fit another range. The table gives position, height, FWHM and area per band.
 - **Carbon D/G** (**Tools ▸ Carbon D/G analysis…**, or right-click the plot): D and G bands of carbons (anodes,

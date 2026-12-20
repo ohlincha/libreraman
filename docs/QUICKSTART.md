@@ -106,7 +106,7 @@ A series is saved as its own folder (one CSV per spectrum plus `series.csv`) ins
    list) adds saved ones (CSV, TXT, SPC, JCAMP-DX, Cora text exports).
 2. Tick the spectra to show. **Show:** *Overlay*, *Stacked* or *Heat map*; **Normalise:** *none*, *max* or *area*.
 3. The baseline is removed as on the Measure page (*as Measure page*; arPLS by default). Peaks are picked
-   automatically and listed in the **Peaks** table; click the plot to add a peak, right-click near one to
+   automatically and listed in the **Peaks** table; Ctrl+click (⌘+click on a Mac) the plot to add a peak, right-click near one to
    remove it. Zoom in on bands and press **Fit peaks in view** for position, height, width (FWHM) and area.
 4. **Export ▾:** the ticked spectra as CSV, JCAMP-DX, SPC or one table on a common axis; the peak table as CSV;
    the plot as PNG or SVG (for reports).

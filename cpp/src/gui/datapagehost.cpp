@@ -37,6 +37,8 @@ DataPageHost::DataPageHost(const PageContext& ctx, QWidget* parent) : Page(paren
     });
 }
 
+void DataPageHost::flushPending() { m_batcher->flush(); }
+
 lr::Spectrum DataPageHost::toSpectrum(const fileio::DataSpectrum& d) {
     lr::Spectrum sp;
     sp.shift = d.x;

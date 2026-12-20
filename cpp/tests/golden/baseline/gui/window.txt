@@ -356,12 +356,14 @@ combo [Overlay | Stacked | Heat map]
 label "Normalise"
 combo [none | max | area]
 label "Baseline"
-combo [as Measure page | none | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
+combo [arPLS (Measure) | none | ALS | arPLS | polynomial | rolling ball | SNIP | SNIP, 4th order | airPLS]
 spin QDoubleSpinBox 0..10 
 spin QSpinBox 0..1000  cm⁻¹
 button "difference A − B" checkable
 label "Stacked:  offset"
+spin QSpinBox 0..100  %
 label "angle"
+spin QSpinBox -60..60 °
 button "one colour" checkable
 label "Band help:"
 button "organic" checkable
@@ -587,12 +589,14 @@ combo [Overlay | Stacked | Heat map]
 label "Normalise"
 combo [none | max | area]
 label "Baseline"
-combo [as Measure page | none | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
+combo [arPLS (Measure) | none | ALS | arPLS | polynomial | rolling ball | SNIP | SNIP, 4th order | airPLS]
 spin QDoubleSpinBox 0..10 
 spin QSpinBox 0..1000  cm⁻¹
 button "difference A − B" checkable
 label "Stacked:  offset"
+spin QSpinBox 0..100  %
 label "angle"
+spin QSpinBox -60..60 °
 button "one colour" checkable
 label "Band help:"
 button "organic" checkable
@@ -1210,12 +1214,14 @@ combo [Overlay | Stacked | Heat map]
 label "Normalise"
 combo [none | max | area]
 label "Baseline"
-combo [as Measure page | none | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
+combo [arPLS (Measure) | none | ALS | arPLS | polynomial | rolling ball | SNIP | SNIP, 4th order | airPLS]
 spin QDoubleSpinBox 0..10 
 spin QSpinBox 0..1000  cm⁻¹
 button "difference A − B" checkable
 label "Stacked:  offset"
+spin QSpinBox 0..100  %
 label "angle"
+spin QSpinBox -60..60 °
 button "one colour" checkable
 label "Band help:"
 button "organic" checkable
