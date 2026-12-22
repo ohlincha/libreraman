@@ -80,7 +80,7 @@ Installers are attached to each
 
 Every package contains the program `LibreRaman` and the command line `LibreRamanCLI`
 (Windows: both in the installation folder; macOS: `LibreRaman.app/Contents/MacOS/LibreRamanCLI`;
-Linux: `/usr/bin`). `LibreRaman --sim` starts with the simulator instead of the instrument.
+Linux: `/usr/bin`). `LibreRaman --sim` starts with the simulator (else *Files only*, or the Cora found on USB, and **Connect**).
 
 ### Windows
 

@@ -694,7 +694,7 @@ void MainWindow::leaveInstrument() {
 // starts at once.
 bool MainWindow::onInstrumentChosen(const QString& to) {
     if (const QString why = changeRefusal(); !why.isEmpty()) {
-        onError(why);
+        QTimer::singleShot(0, this, [this, why] { onError(why); });   // (a dialog: once the menu shows the old one again)
         return false;
     }
     leaveInstrument();
@@ -722,6 +722,7 @@ void MainWindow::updateInstrument() {
     m_instrument->setEnabled(!m_ctl->isBusy());
     m_connect->setVisible(instrument);                // files and the simulator have nothing to connect
     m_connect->setEnabled(!m_ctl->isBusy());
+    if (m_simKind) m_simKind->setEnabled(!m_ctl->isBusy());
     m_connect->setText(m_ctl->connection() == Controller::Connection::Connected && m_ctl->instrument() ? QStringLiteral("Disconnect")
                                                                                                        : QStringLiteral("Connect"));
 }
@@ -761,9 +762,7 @@ MollyConnectDialog* MainWindow::openMollyConnect() {
     connect(d, &MollyConnectDialog::stored, this, [this](const QString& ns) {
         addLog(ns == lr::molly::kPlaceholderNs ? QStringLiteral("Molly connection stored")
                                                : QStringLiteral("Molly connection stored (namespace from the device)"));
-        if (m_ctl->isBusy()) return;
-        if (m_ctl->kind() != Controller::Kind::Molly) m_ctl->setKind(Controller::Kind::Molly);
-        connectInstrument(false);
+        if (!m_ctl->isBusy() && m_instrument->key() == kindKey(Controller::Kind::Molly)) connectInstrument(false);
     });
     connect(d, &QDialog::finished, this, [this](int r) {
         if (r != MollyConnectDialog::kLoadFile)
@@ -943,6 +942,8 @@ void MainWindow::onStatus(const StatusView& status) {
 
 void MainWindow::onConnected(const InstrumentInfo& info) {
     m_info = info;
+    m_instrument->select(info.simulated ? InstrumentMenu::simulatorKey() : kindKey(m_ctl->kind()));   // also connected another way
+    m_connectTried = true;
     m_measure->setReady(true);
     if (info.simulated && m_simSample)
         m_ctl->simSetSample(m_simSample->currentText());
@@ -957,6 +958,7 @@ void MainWindow::onConnectFailed(const QString& msg) {
     addLog(QStringLiteral("No instrument: ") + msg.section(QLatin1Char('\n'), 0, 0));
     if (m_instrument->simulator()) {                  // nothing to connect again: files only
         m_instrument->select(InstrumentMenu::filesKey());
+        m_connectTried = false;
         updateInstrument();
         if (dialogsEnabled())
             QTimer::singleShot(0, this, [this, msg] { QMessageBox::warning(this, QStringLiteral("Simulator"), msg); });
@@ -1000,9 +1002,9 @@ void MainWindow::connectInstrument(bool simulate) {
     if (!m_ctl->isBusy()) {                           // (busy: the controller says so)
         m_instrument->select(simulate ? InstrumentMenu::simulatorKey() : kindKey(m_ctl->kind()));
         m_connectTried = true;
+        m_measure->setReady(false);
+        m_info = {};
     }
-    m_measure->setReady(false);
-    m_info = {};
     m_ctl->connectInstrument(simulate);
 }
 
@@ -1052,8 +1054,9 @@ void MainWindow::repairDrivers() {
     // connected again afterwards only when the Cora was connected, or Connect had failed for want of the driver
     const auto coraWanted = [this] { return m_instrument->key() == kindKey(Controller::Kind::Cora) && m_connectTried; };
     const bool again = coraWanted();
-    if (m_ctl->instrument() && !m_ctl->simulated()) {
+    if (m_ctl->instrument() && !m_ctl->simulated() && !m_ctl->connectedToMolly()) {   // (Molly: the network, no USB driver)
         m_measure->setReady(false);
+        m_info = {};
         m_ctl->disconnectInstrument();                // release the USB devices while their driver changes
     }
     std::shared_ptr<lr::windrivers::ElevatedProcess> proc;
@@ -1076,7 +1079,7 @@ void MainWindow::repairDrivers() {
         addLog(QStringLiteral("USB driver set-up finished (code %1)").arg(*code));
         if (!again) return;
         QTimer::singleShot(3000, this, [this, coraWanted] {
-            if (coraWanted()) connectInstrument(false);
+            if (coraWanted() && !m_ctl->instrument() && !m_ctl->isBusy()) connectInstrument(false);
         });   // let Windows re-enumerate
     });
     timer->start(500);

@@ -1,5 +1,5 @@
 #pragma once
-// Instrument > Molly connection… (also shown when Molly is chosen and there is no connection file): address,
+// Instrument > Molly connection… (also shown when Connect finds no connection file for Molly): address,
 // user name and password; Connect finds the service namespace (molly::discoverNamespace, off the GUI thread) and
 // stores molly.conf (owner-only) with the certificate seen on that connection. "Load connection file…" is the
 // alternative (MainWindow::importMollyConnection).

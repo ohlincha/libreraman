@@ -185,7 +185,7 @@ private:
 
     std::unique_ptr<lr::Instrument> m_inst;
     bool m_closed = false;                    // shutdown() closed m_inst
-    std::atomic<Connection> m_conn{Connection::Searching};
+    std::atomic<Connection> m_conn{Connection::NotFound};
     bool m_connectJob = false;   // the job running is a connection (search, initialisation), not a measurement
     Kind m_kind = Kind::Cora;
     bool m_simulated = false;
