@@ -499,12 +499,14 @@ void GuiTestMolly::backToCora() {
 void GuiTestMolly::startsWithMolly() {
     // Molly chosen last time: a new window shows Molly's tiles and settings from the start
     QSettings().setValue(QStringLiteral("instrument/kind"), QStringLiteral("molly"));
+    QSettings().setValue(QStringLiteral("gui/instrument_menu"), QStringLiteral("molly"));
     Controller ctl;
     QCOMPARE(ctl.kind(), Controller::Kind::Molly);
     MainWindow win(&ctl);
     QCOMPARE(win.statusStrip()->compartmentTile()->title(), QStringLiteral("TIP"));
     QVERIFY(win.measurePage()->isMolly());
-    QVERIFY(menu(&win)->filesOnly());
+    QCOMPARE(menu(&win)->key(), QStringLiteral("molly"));   // selected again, not connected
+    QVERIFY(!ctl.instrument());
     QSignalSpy connected(&ctl, &Controller::connected);
     win.connectInstrument(true);
     QVERIFY(connected.wait(10000));

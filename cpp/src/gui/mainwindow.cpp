@@ -97,6 +97,12 @@ MainWindow::MainWindow(Controller* ctl, QWidget* parent) : QMainWindow(parent), 
     m_instrument = new InstrumentMenu({{kindKey(Controller::Kind::Cora), Controller::kindName(Controller::Kind::Cora)},
                                        {kindKey(Controller::Kind::Molly), Controller::kindName(Controller::Kind::Molly)}});
     m_instrument->chosen = [this](const QString& to, const QString&) { return onInstrumentChosen(to); };
+    m_instrument->remember = [](const QString& key) { QSettings().setValue(QStringLiteral("gui/instrument_menu"), key); };
+    m_instrument->restore(QSettings().value(QStringLiteral("gui/instrument_menu")).toString());
+    if (!m_instrument->filesOnly()) {                 // the kind follows what the menu shows
+        const auto k = m_instrument->key() == kindKey(Controller::Kind::Molly) ? Controller::Kind::Molly : Controller::Kind::Cora;
+        if (k != m_ctl->kind()) m_ctl->setKind(k);
+    }
     m_connect = new QPushButton(QStringLiteral("Connect"));
     m_connect->setObjectName(QStringLiteral("connectBtn"));
     connect(m_connect, &QPushButton::clicked, this, [this] {
@@ -713,7 +719,8 @@ void MainWindow::detectInstrument() {
     if (!m_instrument->following()) return m_detect->stop();
     if (!m_detect->isActive()) m_detect->start(3000);
     if (!m_instrument->setDetected(Controller::coraOnUsb() ? kindKey(Controller::Kind::Cora) : QString())) return;
-    if (!m_instrument->filesOnly()) m_ctl->setKind(Controller::Kind::Cora);
+    if (!m_instrument->filesOnly())
+        m_ctl->setKind(m_instrument->key() == kindKey(Controller::Kind::Molly) ? Controller::Kind::Molly : Controller::Kind::Cora);
     onStatus(m_status);
 }
 
