@@ -297,7 +297,8 @@ void GuiTestDataPage::heatMap() {
     QCOMPARE(hm->xBounds().lo, 154.0);
     QCOMPARE(hm->xBounds().hi, 1846.0);
     QCOMPARE(hm->yBounds(0, 1).hi, 5.0);
-    QVERIFY(std::abs(hm->levels().hi - 500) < 30);
+    // the top after a 3-point median: with points 1.4 cm-1 apart on a 10 cm-1 band, up to 8 % below the band's 500
+    QVERIFY2(hm->levels().hi > 450 && hm->levels().hi < 510, qPrintable(QString::number(hm->levels().hi)));
     QCOMPARE(p.heatPlot()->label(Axis::Left), QStringLiteral("spectrum #"));
     QVERIFY(!p.heatPlot()->renderImage(QSize(600, 400)).isNull());
     // difference overrides the heat map and shows the plot
