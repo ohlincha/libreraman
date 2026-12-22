@@ -743,7 +743,7 @@ QString MainWindow::mollyFileRefusal() const {
 }
 
 void MainWindow::reconnectMolly() {
-    if (m_instrument->key() == kindKey(Controller::Kind::Molly) && !m_ctl->isBusy())   // (never from files only)
+    if (m_instrument->key() == kindKey(Controller::Kind::Molly) && m_connectTried && !m_ctl->isBusy())   // (never the first connection)
         connectInstrument(false);
 }
 
@@ -955,8 +955,13 @@ void MainWindow::onConnected(const InstrumentInfo& info) {
 
 void MainWindow::onConnectFailed(const QString& msg) {
     addLog(QStringLiteral("No instrument: ") + msg.section(QLatin1Char('\n'), 0, 0));
-    if (m_instrument->simulator())                    // nothing to connect again: files only
+    if (m_instrument->simulator()) {                  // nothing to connect again: files only
         m_instrument->select(InstrumentMenu::filesKey());
+        updateInstrument();
+        if (dialogsEnabled())
+            QTimer::singleShot(0, this, [this, msg] { QMessageBox::warning(this, QStringLiteral("Simulator"), msg); });
+        return;
+    }
     updateInstrument();
     if (!dialogsEnabled())
         return;
@@ -1044,6 +1049,9 @@ void MainWindow::repairDrivers() {
             QMessageBox::information(this, QStringLiteral("LibreRaman"), QStringLiteral("Stop the running measurement first."));
         return;
     }
+    // connected again afterwards only when the Cora was connected, or Connect had failed for want of the driver
+    const auto coraWanted = [this] { return m_instrument->key() == kindKey(Controller::Kind::Cora) && m_connectTried; };
+    const bool again = coraWanted();
     if (m_ctl->instrument() && !m_ctl->simulated()) {
         m_measure->setReady(false);
         m_ctl->disconnectInstrument();                // release the USB devices while their driver changes
@@ -1059,16 +1067,16 @@ void MainWindow::repairDrivers() {
     }
     addLog(QStringLiteral("Installing USB drivers…"));
     auto* timer = new QTimer(this);
-    connect(timer, &QTimer::timeout, this, [this, timer, proc] {
+    connect(timer, &QTimer::timeout, this, [this, timer, proc, again, coraWanted] {
         const std::optional<int> code = proc->poll();
         if (!code)
             return;
         timer->stop();
         timer->deleteLater();
         addLog(QStringLiteral("USB driver set-up finished (code %1)").arg(*code));
-        if (m_instrument->filesOnly() || m_instrument->simulator()) return;
-        QTimer::singleShot(3000, this, [this] {
-            if (!m_instrument->filesOnly() && !m_instrument->simulator()) connectInstrument(false);
+        if (!again) return;
+        QTimer::singleShot(3000, this, [this, coraWanted] {
+            if (coraWanted()) connectInstrument(false);
         });   // let Windows re-enumerate
     });
     timer->start(500);
