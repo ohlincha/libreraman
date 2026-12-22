@@ -5,7 +5,7 @@ for installation, the [README](../README.md). In the program both documents are 
 
 ## The window
 
-![The Measure area: an ethanol spectrum with picked peaks](manual-measure.png)
+![The Measure area: a carbon tetrachloride spectrum (simulator) with picked peaks](manual-measure.png)
 
 **Status bar (top).** Always visible:
 
@@ -26,7 +26,7 @@ extension.
 **Instrument menu (top left).** *Files only* at the start: opening and analysing spectra, nothing is connected.
 Choose *Cora 5000* or *Molly* and press **Connect** (a Cora found on USB is already selected; connecting switches it
 on), or the *Simulator*, which is ready at once; its bar chooses the instrument it plays. The choice is locked while
-a measurement runs. **Disconnect** ends the connection and leaves the instrument on.
+a measurement runs, and the last instrument chosen is selected again at the next start (not connected). **Disconnect** ends the connection and leaves the instrument on.
 
 **Areas (left).** Measure, Data, Library, Analysis and Calibration. The log at the bottom shows what the
 program and the instrument did; the **Instrument** menu has *Shut down instrument…* and what to do with the

@@ -211,6 +211,7 @@ int main(int argc, char** argv) {
     QApplication::processEvents();
     Controller ctl;
     if (liveDemo) {   // the reaction sample is the Cora simulator's; start-up at demo speed too
+        QSettings().remove(QStringLiteral("gui/instrument_menu"));   // (the demo's own settings)
         ctl.setKind(Controller::Kind::Cora);
         ctl.setSimulatorSpeed(100);
     }
