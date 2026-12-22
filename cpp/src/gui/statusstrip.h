@@ -13,7 +13,7 @@ namespace lr::gui {
 
 // What the strip shows; filled by the controller from the instrument status (GUI-side, no core types).
 struct StatusView {
-    QString connection;         // "connected", "initialising", "lost", "not found", other: searching
+    QString connection;         // "connected", "initialising", "lost", "not found", "files only", "not connected", other: searching
     bool simulated = false;
     bool armed = false;
     bool compartmentOpen = false;
@@ -55,6 +55,7 @@ public:
     explicit StatusStrip(QWidget* parent = nullptr);
     using QWidget::update;
     void update(const StatusView& st);      // Python update_status
+    void addFirst(QWidget* w);              // left of the tiles
     void setBusy(bool busy);                // STOP is red while a measurement runs or a laser is on
     const StatusView& status() const { return m_status; }
     Tile* instrumentTile() const { return m_conn; }

@@ -29,6 +29,8 @@ class QCheckBox;
 class QPlainTextEdit;
 class QLabel;
 class QMenu;
+class QPushButton;
+class InstrumentMenu;
 class QStackedWidget;
 class QTimer;
 class QToolButton;
@@ -104,9 +106,8 @@ public slots:
     void showHelp(lr::gui::HelpWindow::Doc d);         // Help > Quick start / Manual (one help window)
     void showNetworkHelp();                            // Help > Molly network set-up (section of the manual)
 
-    // ---- Molly (Instrument menu). Instrument > Cora 5000 / Molly: stores the choice (Controller::setKind) and
-    // reconnects (simulator stays simulator). Refused while a measurement runs.
-    void chooseInstrument(lr::gui::Controller::Kind k);
+    // At the start without --sim: selects an instrument found on USB in the instrument menu (never connects).
+    void detectInstrument();
     // Instrument > Molly connection… (and when connecting to Molly finds no connection file): the window-modal
     // MollyConnectDialog; after it stored the connection, connects to Molly; its "Load connection file…" asks for
     // the file and imports it. nullptr when refused (busy).
@@ -118,7 +119,7 @@ public slots:
     bool setMollyAddress(const QString& host);
     void forgetMollyCertificate();                     // Instrument > Forget Molly's certificate
 private slots:
-    void onStatus(const lr::gui::StatusView& st);
+    void onStatus(const lr::gui::StatusView& status);
     void onError(const QString& msg);
     void onConnected(const lr::gui::InstrumentInfo& info);
     void onConnectFailed(const QString& msg);
@@ -131,6 +132,11 @@ protected:
 private:
     void buildMenus();
     QWidget* buildSimulatorBar();
+    static QString kindKey(Controller::Kind k);
+    QString changeRefusal() const;
+    void leaveInstrument();
+    bool onInstrumentChosen(const QString& to);
+    void updateInstrument();                          // the instrument menu and Connect
     void updateForKind();                             // menus, simulator bar, title of the instrument choice
     QString mollyFileRefusal() const;                 // why the connection file can't change now ("": it can)
     void reconnectMolly();                            // after a change of the connection file (real Molly)
@@ -180,8 +186,12 @@ private:
     std::vector<QWidget*> m_simCoraOnly;              // ARM, compartment, lid accessory
     std::vector<QWidget*> m_simMollyOnly;             // laser armed, tip
     std::vector<QAction*> m_coraOnly, m_mollyOnly;    // Instrument menu entries of one instrument
-    QAction* m_kindCora = nullptr;
-    QAction* m_kindMolly = nullptr;
+    InstrumentMenu* m_instrument = nullptr;           // top left: files only, Cora 5000, Molly, simulator
+    QPushButton* m_connect = nullptr;
+    QComboBox* m_simKind = nullptr;                   // the instrument the simulator plays
+    QTimer* m_detect = nullptr;
+    StatusView m_status;                              // the last status of the controller
+    bool m_connectTried = false;                      // since the instrument was chosen
     QAction* m_snrAction = nullptr;
     QAction* m_mollyAddress = nullptr;
     QAction* m_mollyForget = nullptr;

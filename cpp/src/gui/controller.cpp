@@ -12,6 +12,8 @@
 #include "core/errors.h"
 #include "core/molly.h"
 #include "core/simulator.h"
+#include "core/hw/discovery.h"
+#include "core/hw/usb.h"
 #include "core/watchdog.h"
 
 namespace lr::gui {
@@ -157,6 +159,21 @@ InstrumentInfo Controller::makeInfo(const QString& serial) const {
         cal << QStringLiteral("%1 nm: %2").arg(kv.first).arg(kv.second.date);
     i.calibration = cal.isEmpty() ? QStringLiteral("factory") : cal.join(QStringLiteral(", "));
     return i;
+}
+
+// The BaySpec spectrometers, or (before they are switched on) the ARM status chip and the I/O board's serial chip.
+bool Controller::coraOnUsb() {
+    const auto there = [](uint16_t vid, uint16_t pid) {
+        const auto devs = lr::hw::UsbHandle::list(vid, pid);
+        lr::hw::UsbHandle::unref(devs);
+        return !devs.empty();
+    };
+    try {
+        return there(0xBA8C, 0x1688) || (there(lr::hw::MCP2200.vid, lr::hw::MCP2200.pid) &&
+                                         there(lr::hw::PROLIFIC.vid, lr::hw::PROLIFIC.pid));
+    } catch (const std::exception&) {
+        return false;
+    }
 }
 
 void Controller::connectInstrument(bool simulate) {

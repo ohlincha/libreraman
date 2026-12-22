@@ -411,8 +411,12 @@ int main(int argc, char** argv) {
         const int port = argValue(args, QStringLiteral("--api-port")).toInt(&ok);
         win.startApi(ok ? port : -1);
     }
-    splash.message(QStringLiteral("Searching for instrument…"));
-    QTimer::singleShot(200, &ctl, [&] { win.connectInstrument(simulate); });
+    QTimer::singleShot(200, &ctl, [&] {
+        if (simulate) return win.connectInstrument(true);
+        win.detectInstrument();                             // files only, or the instrument found on USB (not connected)
+        if (!win.isVisible()) showWin();
+        splash.finish(&win);
+    });
     const int rc = app.exec();
     ctl.shutdown(false);                                    // (already done by closeEvent unless quit otherwise)
     return rc;

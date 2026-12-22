@@ -85,6 +85,7 @@ public:
     bool isPaused() const { return m_pause.load(); }
     const InstrumentInfo& info() const { return m_info; }
     Kind kind() const { return m_kind; }
+    static bool coraOnUsb();                  // a Cora 5000 among the USB devices (listed only: nothing is sent to them)
     void setKind(Kind k);                     // stored; used from the next connectInstrument(); kindChanged()
     static QString kindName(Kind k);          // "Cora 5000", "Molly"
     bool connectedToMolly() const;            // the connected instrument is Molly (real or simulated)

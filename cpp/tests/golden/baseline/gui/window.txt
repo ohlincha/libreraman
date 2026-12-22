@@ -9,11 +9,6 @@ Measure
   Acquire until S/N…
   Repeated measurements…
 Instrument
-  Cora 5000 checkable
-  Molly checkable
-  ----
-  Use simulator
-  Reconnect
   Load factory calibration…
   Shut down instrument…
   Molly connection…
@@ -51,7 +46,7 @@ edit placeholder "Type to find your name" #userSearch
 button "Start" #start
 button "New user…"
 label "INSTRUMENT"
-label "○ SEARCHING…"
+label "○ FILES ONLY"
 label "LASER"
 label "—"
 label "COMPARTMENT"
@@ -62,7 +57,11 @@ label "REMOTE"
 label "READ-ONLY"
 label "127.0.0.1:<port>"
 button "■  STOP"
-label "<b>Simulator:</b> sample"
+combo [Files only | Cora 5000 | Molly | Simulator] #instrumentMenu
+button "Connect" #connectBtn
+label "<b>Simulator:</b>"
+combo [Cora 5000 | Molly] #simKind
+label "sample"
 combo [ethanol | chloroform | carbon tetrachloride | water | zinc sulfide | demo: sample changing under the laser (ethanol) | reaction: ethanol evaporating from water | reaction: A → B → C (ethanol → chloroform → CCl4, demo)]
 button "Press ARM"
 button "Open compartment"
@@ -919,7 +918,11 @@ label "REMOTE"
 label "READ-ONLY"
 label "127.0.0.1:<port>"
 button "■  STOP"
-label "<b>Simulator:</b> sample"
+combo [Files only | Cora 5000 | Molly | Simulator] #instrumentMenu
+button "Disconnect" #connectBtn
+label "<b>Simulator:</b>"
+combo [Cora 5000 | Molly] #simKind
+label "sample"
 combo [ethanol | chloroform | carbon tetrachloride | water | zinc sulfide | demo: sample changing under the laser (ethanol) | reaction: ethanol evaporating from water | reaction: A → B → C (ethanol → chloroform → CCl4, demo)]
 button "Press ARM"
 button "Open compartment"

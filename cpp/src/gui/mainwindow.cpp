@@ -7,6 +7,7 @@
 #include "apiserver.h"
 #include "desktopentry.h"
 #include "helpwindow.h"
+#include "instrumentmenu.h"
 
 #include "measurepage.h"
 #include "spectrumbrowser.h"
@@ -92,7 +93,33 @@ MainWindow::MainWindow(Controller* ctl, QWidget* parent) : QMainWindow(parent), 
         m_ctl->stop();
     });
     outer->addWidget(m_strip);
-    connect(m_ctl, &Controller::busyChanged, m_strip, [this](bool) { m_strip->setBusy(m_ctl->isMeasuring()); });
+    // at the top left, before the tiles: the instrument menu and, for an instrument, Connect
+    m_instrument = new InstrumentMenu({{kindKey(Controller::Kind::Cora), Controller::kindName(Controller::Kind::Cora)},
+                                       {kindKey(Controller::Kind::Molly), Controller::kindName(Controller::Kind::Molly)}});
+    m_instrument->chosen = [this](const QString& to, const QString&) { return onInstrumentChosen(to); };
+    m_connect = new QPushButton(QStringLiteral("Connect"));
+    m_connect->setObjectName(QStringLiteral("connectBtn"));
+    connect(m_connect, &QPushButton::clicked, this, [this] {
+        if (m_ctl->connection() != Controller::Connection::Connected)
+            connectInstrument(false);
+        else if (const QString why = changeRefusal(); !why.isEmpty())
+            onError(why);
+        else
+            leaveInstrument();
+    });
+    auto* choice = new QWidget;
+    auto* cl = new QVBoxLayout(choice);
+    cl->setContentsMargins(0, 0, 0, 0);
+    cl->setSpacing(4);
+    cl->addWidget(m_instrument);
+    cl->addWidget(m_connect);
+    m_strip->addFirst(choice);
+    m_detect = new QTimer(this);                      // is a Cora on USB? (listing devices sends nothing to them)
+    connect(m_detect, &QTimer::timeout, this, &MainWindow::detectInstrument);
+    connect(m_ctl, &Controller::busyChanged, m_strip, [this](bool) {
+        m_strip->setBusy(m_ctl->isMeasuring());
+        updateInstrument();
+    });
     m_simBar = buildSimulatorBar();
     m_simBar->hide();
     outer->addWidget(m_simBar);
@@ -211,13 +238,15 @@ MainWindow::MainWindow(Controller* ctl, QWidget* parent) : QMainWindow(parent), 
 
     updateRemoteTile();
     updateForKind();
+    updateInstrument();
     connect(ctl, &Controller::kindChanged, this, &MainWindow::updateForKind);
 
     connect(ctl, &Controller::status, this, &MainWindow::onStatus);
-    if (ctl->kind() == Controller::Kind::Molly) {      // Molly's tiles from the start (before the first poll)
+    {                                                  // the tiles from the start (before the first poll)
         StatusView v;
-        v.molly = true;
-        m_strip->update(v);
+        v.connection = QStringLiteral("not found");
+        v.molly = ctl->kind() == Controller::Kind::Molly;
+        onStatus(v);
     }
     connect(ctl, &Controller::log, this, &MainWindow::addLog);
     connect(ctl, &Controller::error, this, &MainWindow::onError);
@@ -225,12 +254,9 @@ MainWindow::MainWindow(Controller* ctl, QWidget* parent) : QMainWindow(parent), 
     connect(ctl, &Controller::connected, this, &MainWindow::onConnected);
     connect(ctl, &Controller::connectFailed, this, &MainWindow::onConnectFailed);
     connect(m_measure, &MeasurePage::addToLibraryRequested, this, &MainWindow::addToLibrary);
-    // the instrument tile's context menu: Reconnect, Shut down
+    // the instrument tile's context menu: Shut down
     Tile* inst = m_strip->instrumentTile();
     inst->setContextMenuPolicy(Qt::ActionsContextMenu);
-    auto* reconnect = new QAction(QStringLiteral("Reconnect"), inst);
-    connect(reconnect, &QAction::triggered, this, [this] { connectInstrument(false); });
-    inst->addAction(reconnect);
     inst->addAction(m_shutDownAction);
 }
 
@@ -317,6 +343,8 @@ void MainWindow::finishShutDown() {
     const bool sim = m_ctl->simulated();
     m_measure->setReady(false);
     m_info = {};
+    m_connectTried = false;
+    if (sim) m_instrument->select(InstrumentMenu::filesKey());
     m_ctl->disconnectInstrument(!sim);                // real instrument: vendor power-down sequence
     addLog(sim ? QStringLiteral("Instrument shut down (simulator disconnected)") : QStringLiteral("Instrument shut down"));
     if (m_shutDownAction)
@@ -327,7 +355,23 @@ QWidget* MainWindow::buildSimulatorBar() {
     auto* bar = new QWidget;
     auto* sl = new QHBoxLayout(bar);
     sl->setContentsMargins(10, 0, 10, 0);
-    sl->addWidget(new QLabel(QStringLiteral("<b>Simulator:</b> sample")));
+    sl->addWidget(new QLabel(QStringLiteral("<b>Simulator:</b>")));
+    m_simKind = new QComboBox;                        // which instrument it plays
+    m_simKind->setObjectName(QStringLiteral("simKind"));
+    for (const auto k : {Controller::Kind::Cora, Controller::Kind::Molly}) m_simKind->addItem(Controller::kindName(k), kindKey(k));
+    connect(m_simKind, &QComboBox::activated, this, [this] {
+        const auto k = m_simKind->currentData().toString() == kindKey(Controller::Kind::Molly) ? Controller::Kind::Molly
+                                                                                               : Controller::Kind::Cora;
+        if (k == m_ctl->kind()) return;
+        if (const QString why = changeRefusal(); !why.isEmpty()) {
+            onError(why);
+            return updateForKind();                   // back to the one in use
+        }
+        m_ctl->setKind(k);
+        connectInstrument(true);
+    });
+    sl->addWidget(m_simKind);
+    sl->addWidget(new QLabel(QStringLiteral("sample")));
     m_simSample = new QComboBox;
     QStringList names;
     try {
@@ -430,23 +474,6 @@ void MainWindow::buildMenus() {
 
     m = menuBar()->addMenu(QStringLiteral("&Instrument"));
     QMenu* instMenu = m;
-    {
-        auto* kinds = new QActionGroup(m);
-        m_kindCora = m->addAction(Controller::kindName(Controller::Kind::Cora), this,
-                                  [this] { chooseInstrument(Controller::Kind::Cora); });
-        m_kindMolly = m->addAction(Controller::kindName(Controller::Kind::Molly), this,
-                                   [this] { chooseInstrument(Controller::Kind::Molly); });
-        m_kindCora->setObjectName(QStringLiteral("instrumentCora"));
-        m_kindMolly->setObjectName(QStringLiteral("instrumentMolly"));
-        m_kindMolly->setToolTip(QStringLiteral("Handheld Raman spectrometer, 785 + 852 nm, over the network"));
-        for (QAction* k : {m_kindCora, m_kindMolly}) {
-            k->setCheckable(true);
-            kinds->addAction(k);
-        }
-        m->addSeparator();
-    }
-    m->addAction(QStringLiteral("Use simulator"), this, [this] { connectInstrument(true); });
-    m->addAction(QStringLiteral("Reconnect"), this, [this] { connectInstrument(false); });
     QAction* fac = m->addAction(QStringLiteral("Load factory calibration…"), this, &MainWindow::loadFactoryCalibration);
     fac->setToolTip(QStringLiteral("Load the wavelength calibration from BS_Device_Settings.ini (BS_System folder)"));
     m_shutDownAction = m->addAction(QStringLiteral("Shut down instrument…"), this, &MainWindow::shutDownInstrument);
@@ -615,9 +642,9 @@ void MainWindow::showNetworkHelp() {
 
 void MainWindow::updateForKind() {
     const bool molly = m_ctl->kind() == Controller::Kind::Molly;
-    if (m_kindCora) {
-        m_kindCora->setChecked(!molly);
-        m_kindMolly->setChecked(molly);
+    if (m_simKind) {
+        const QSignalBlocker b(m_simKind);
+        m_simKind->setCurrentIndex(m_simKind->findData(kindKey(m_ctl->kind())));
     }
     for (QAction* a : m_coraOnly) a->setVisible(!molly);
     for (QAction* a : m_mollyOnly) a->setVisible(molly);
@@ -636,25 +663,67 @@ void MainWindow::updateForKind() {
     }
 }
 
-void MainWindow::chooseInstrument(Controller::Kind k) {
-    if (k == m_ctl->kind()) {
-        updateForKind();
-        return;
+QString MainWindow::kindKey(Controller::Kind k) {
+    return k == Controller::Kind::Molly ? QStringLiteral("molly") : QStringLiteral("cora");
+}
+
+// why the instrument can't be changed now ("": it can)
+QString MainWindow::changeRefusal() const {
+    if (m_ctl->isBusy())
+        return QStringLiteral("Busy: stop the current measurement first.");
+    if (const RepeatDialog* r = m_measure->repeatDialog(); r && r->running())   // one group, one instrument
+        return QStringLiteral("Finish the repeated measurements first.");
+    if (const lr::Instrument* i = m_ctl->instrument(); i && i->laserOn())
+        return QStringLiteral("The laser is on: press STOP first.");
+    return {};
+}
+
+// The connection there is ends (laser off); a Cora stays switched on (Instrument > Shut down switches it off).
+void MainWindow::leaveInstrument() {
+    m_measure->setReady(false);
+    m_info = {};
+    m_connectTried = false;
+    if (m_ctl->instrument()) {
+        addLog(m_ctl->simulated() ? QStringLiteral("Simulator disconnected") : QStringLiteral("Instrument disconnected"));
+        m_ctl->disconnectInstrument();
     }
-    if (m_ctl->isBusy()) {
-        onError(QStringLiteral("Busy: stop the current measurement first."));
-        updateForKind();                                 // back to the instrument in use
-        return;
+    onStatus(m_status);
+}
+
+// The instrument menu: files only and an instrument just end the connection there is (Connect connects), the simulator
+// starts at once.
+bool MainWindow::onInstrumentChosen(const QString& to) {
+    if (const QString why = changeRefusal(); !why.isEmpty()) {
+        onError(why);
+        return false;
     }
-    if (const RepeatDialog* r = m_measure->repeatDialog(); r && r->running()) {   // one group, one instrument
-        onError(QStringLiteral("Finish the repeated measurements first."));
-        updateForKind();
-        return;
+    leaveInstrument();
+    if (to == InstrumentMenu::simulatorKey()) {
+        connectInstrument(true);
+    } else if (to != InstrumentMenu::filesKey()) {
+        const auto k = to == kindKey(Controller::Kind::Molly) ? Controller::Kind::Molly : Controller::Kind::Cora;
+        if (k != m_ctl->kind()) m_ctl->setKind(k);
+        addLog(QStringLiteral("Instrument: %1").arg(Controller::kindName(k)));
     }
-    const bool sim = m_ctl->simulated();
-    m_ctl->setKind(k);
-    addLog(QStringLiteral("Instrument: %1").arg(Controller::kindName(k)));
-    connectInstrument(sim);
+    updateInstrument();
+    return true;
+}
+
+void MainWindow::detectInstrument() {
+    if (!m_instrument->following()) return m_detect->stop();
+    if (!m_detect->isActive()) m_detect->start(3000);
+    if (!m_instrument->setDetected(Controller::coraOnUsb() ? kindKey(Controller::Kind::Cora) : QString())) return;
+    if (!m_instrument->filesOnly()) m_ctl->setKind(Controller::Kind::Cora);
+    onStatus(m_status);
+}
+
+void MainWindow::updateInstrument() {
+    const bool instrument = !m_instrument->filesOnly() && !m_instrument->simulator();
+    m_instrument->setEnabled(!m_ctl->isBusy());
+    m_connect->setVisible(instrument);                // files and the simulator have nothing to connect
+    m_connect->setEnabled(!m_ctl->isBusy());
+    m_connect->setText(m_ctl->connection() == Controller::Connection::Connected && m_ctl->instrument() ? QStringLiteral("Disconnect")
+                                                                                                       : QStringLiteral("Connect"));
 }
 
 void MainWindow::mollyMessage(const QString& text, bool warning) {
@@ -674,7 +743,7 @@ QString MainWindow::mollyFileRefusal() const {
 }
 
 void MainWindow::reconnectMolly() {
-    if (m_ctl->kind() == Controller::Kind::Molly && !m_ctl->simulated() && !m_ctl->isBusy())
+    if (m_instrument->key() == kindKey(Controller::Kind::Molly) && !m_ctl->isBusy())   // (never from files only)
         connectInstrument(false);
 }
 
@@ -692,10 +761,9 @@ MollyConnectDialog* MainWindow::openMollyConnect() {
     connect(d, &MollyConnectDialog::stored, this, [this](const QString& ns) {
         addLog(ns == lr::molly::kPlaceholderNs ? QStringLiteral("Molly connection stored")
                                                : QStringLiteral("Molly connection stored (namespace from the device)"));
-        if (m_ctl->kind() != Controller::Kind::Molly)
-            chooseInstrument(Controller::Kind::Molly);
-        else if (!m_ctl->isBusy())
-            connectInstrument(false);
+        if (m_ctl->isBusy()) return;
+        if (m_ctl->kind() != Controller::Kind::Molly) m_ctl->setKind(Controller::Kind::Molly);
+        connectInstrument(false);
     });
     connect(d, &QDialog::finished, this, [this](int r) {
         if (r != MollyConnectDialog::kLoadFile)
@@ -721,10 +789,7 @@ bool MainWindow::importMollyConnection(const QString& path) {
         return false;
     }
     mollyMessage(QStringLiteral("Molly connection file stored"));
-    if (m_ctl->kind() != Controller::Kind::Molly)
-        chooseInstrument(Controller::Kind::Molly);
-    else
-        reconnectMolly();
+    reconnectMolly();
     return true;
 }
 
@@ -859,8 +924,15 @@ void MainWindow::updateTitle(bool laserOn) {
     setWindowTitle((laserOn ? QStringLiteral("● LASER ON – ") : QString()) + kTitle);
 }
 
-void MainWindow::onStatus(const StatusView& st) {
+void MainWindow::onStatus(const StatusView& status) {
+    m_status = status;
+    StatusView st = status;
+    if (!m_ctl->instrument() && !m_ctl->isBusy()) {   // nothing connected, and nothing being looked for
+        if (m_instrument->filesOnly()) st.connection = QStringLiteral("files only");
+        else if (!m_connectTried) st.connection = QStringLiteral("not connected");
+    }
     m_strip->update(st);
+    updateInstrument();
     if (st.connection != QLatin1String("connected"))
         m_measure->setReady(false);
     updateTitle(st.laserOn);
@@ -883,6 +955,9 @@ void MainWindow::onConnected(const InstrumentInfo& info) {
 
 void MainWindow::onConnectFailed(const QString& msg) {
     addLog(QStringLiteral("No instrument: ") + msg.section(QLatin1Char('\n'), 0, 0));
+    if (m_instrument->simulator())                    // nothing to connect again: files only
+        m_instrument->select(InstrumentMenu::filesKey());
+    updateInstrument();
     if (!dialogsEnabled())
         return;
     // after the other receivers (main(): show this window and close the splash screen)
@@ -903,14 +978,11 @@ void MainWindow::onConnectFailed(const QString& msg) {
                                             "<br><br>")) +
                              msg.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>")));
         QPushButton* retry = r.addButton(QStringLiteral("Try again"), QMessageBox::AcceptRole);
-        QPushButton* sim = r.addButton(QStringLiteral("Use simulator"), QMessageBox::ActionRole);
-        r.addButton(QStringLiteral("Offline (analysis only)"), QMessageBox::RejectRole);
+        r.addButton(QMessageBox::Close);
         r.setDefaultButton(retry);
         r.exec();
         if (r.clickedButton() == retry)
             connectInstrument(false);
-        else if (r.clickedButton() == sim)
-            connectInstrument(true);
     });
 }
 
@@ -920,6 +992,10 @@ void MainWindow::onSpectrum(const lr::Spectrum& sp) {
 }
 
 void MainWindow::connectInstrument(bool simulate) {
+    if (!m_ctl->isBusy()) {                           // (busy: the controller says so)
+        m_instrument->select(simulate ? InstrumentMenu::simulatorKey() : kindKey(m_ctl->kind()));
+        m_connectTried = true;
+    }
     m_measure->setReady(false);
     m_info = {};
     m_ctl->connectInstrument(simulate);
@@ -989,8 +1065,11 @@ void MainWindow::repairDrivers() {
             return;
         timer->stop();
         timer->deleteLater();
-        addLog(QStringLiteral("USB driver set-up finished (code %1); reconnecting").arg(*code));
-        QTimer::singleShot(3000, this, [this] { connectInstrument(false); });   // let Windows re-enumerate
+        addLog(QStringLiteral("USB driver set-up finished (code %1)").arg(*code));
+        if (m_instrument->filesOnly() || m_instrument->simulator()) return;
+        QTimer::singleShot(3000, this, [this] {
+            if (!m_instrument->filesOnly() && !m_instrument->simulator()) connectInstrument(false);
+        });   // let Windows re-enumerate
     });
     timer->start(500);
 }

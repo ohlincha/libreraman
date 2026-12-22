@@ -7,6 +7,7 @@
 #include "core/fileio.h"
 #include "gui/datapage.h"
 #include "gui/datapagehost.h"
+#include "gui/instrumentmenu.h"
 #include "gui/mainwindow.h"
 #include "gui/measurepage.h"
 #include "gui/page.h"
@@ -92,6 +93,7 @@ private slots:
     void connectSimulator();
     void measureOnce();
     void busyRefusesSecondJob();
+    void instrumentMenu();
     void damageNote();
     void acquireUntilSnr();
     void repeatedMeasurements();
@@ -179,7 +181,17 @@ void GuiTestMainWindow::windowAndPages() {
 void GuiTestMainWindow::connectSimulator() {
     QSignalSpy connected(m_ctl, &Controller::connected);
     QSignalSpy progress(m_ctl, &Controller::initProgress);
-    m_win->connectInstrument(true);
+    auto* menu = static_cast<InstrumentMenu*>(m_win->findChild<QComboBox*>(QStringLiteral("instrumentMenu")));
+    auto* connectBtn = m_win->findChild<QPushButton*>(QStringLiteral("connectBtn"));
+    QVERIFY(menu->filesOnly());                          // the start: nothing chosen, nothing looked for
+    QVERIFY(!connectBtn->isVisible());
+    QCOMPARE(m_win->statusStrip()->instrumentTile()->mainText(), QStringLiteral("○ FILES ONLY"));
+    menu->choose(QStringLiteral("cora"));                // chosen, not connected
+    QVERIFY(connectBtn->isVisible());
+    QVERIFY(!m_ctl->isBusy() && !m_ctl->instrument());
+    QCOMPARE(m_win->statusStrip()->instrumentTile()->mainText(), QStringLiteral("○ NOT CONNECTED"));
+    menu->choose(InstrumentMenu::simulatorKey());        // ready by itself
+    QVERIFY(!connectBtn->isVisible());
     QVERIFY(connected.wait(10000));
     const auto info = connected.at(0).at(0).value<InstrumentInfo>();
     QVERIFY(info.simulated);
@@ -274,6 +286,30 @@ QAction* menuAction(QMainWindow* w, const QString& name) {
 }
 
 // #9: the damage check runs on every multi-scan spectrum; the note appears only when it fires.
+void GuiTestMainWindow::instrumentMenu() {       // locked while measuring; files only ends the connection
+    auto* menu = static_cast<InstrumentMenu*>(m_win->findChild<QComboBox*>(QStringLiteral("instrumentMenu")));
+    QSignalSpy spectra(m_ctl, &Controller::spectrum);
+    QTest::mouseClick(m_win->measurePage()->measureButton(), Qt::LeftButton);
+    QVERIFY(m_ctl->isBusy());
+    QVERIFY(!menu->isEnabled());
+    menu->choose(InstrumentMenu::filesKey());
+    QVERIFY(menu->simulator());
+    QVERIFY(m_ctl->instrument());
+    QTRY_VERIFY_WITH_TIMEOUT(!m_ctl->isBusy(), 15000);
+    QTRY_VERIFY(menu->isEnabled());
+    QTRY_VERIFY(!m_win->statusStrip()->status().laserOn);
+    menu->choose(InstrumentMenu::filesKey());
+    QVERIFY(menu->filesOnly());
+    QVERIFY(!m_ctl->instrument());
+    QVERIFY(!m_win->measurePage()->measureButton()->isEnabled());
+    QCOMPARE(m_win->statusStrip()->instrumentTile()->mainText(), QStringLiteral("○ FILES ONLY"));
+    QSignalSpy connected(m_ctl, &Controller::connected);
+    menu->choose(InstrumentMenu::simulatorKey());
+    QVERIFY(connected.wait(10000));
+    m_ctl->simPressArm();                                // (a new simulated instrument: not armed)
+    m_ctl->simCloseCompartment();
+}
+
 void GuiTestMainWindow::damageNote() {
     MeasurePage* m = m_win->measurePage();
     QVERIFY(!m->damageNoteVisible());

@@ -6,6 +6,7 @@
 #include "gui/calibrationpage.h"
 #include "gui/controller.h"
 #include "gui/helpwindow.h"
+#include "gui/instrumentmenu.h"
 #include "gui/mainwindow.h"
 #include "gui/spectrumbrowser.h"
 #include "gui/measurepage.h"
@@ -97,6 +98,11 @@ void GuiTestMolly::initTestCase() {
     m_win->measurePage()->setFolder(m_tmp.filePath(QStringLiteral("data")));
 }
 
+static InstrumentMenu* menu(MainWindow* w) {
+    return static_cast<InstrumentMenu*>(w->findChild<QComboBox*>(QStringLiteral("instrumentMenu")));
+}
+static QPushButton* connectButton(MainWindow* w) { return w->findChild<QPushButton*>(QStringLiteral("connectBtn")); }
+
 void GuiTestMolly::cleanupTestCase() {
     m_win->close();
     delete m_win;
@@ -112,8 +118,7 @@ void GuiTestMolly::cleanup() {
 
 void GuiTestMolly::coraByDefault() {
     QCOMPARE(m_ctl->kind(), Controller::Kind::Cora);
-    QVERIFY(action("instrumentCora")->isChecked());
-    QVERIFY(!action("instrumentMolly")->isChecked());
+    QVERIFY(menu(m_win)->filesOnly());                  // nothing chosen, nothing connected
     QVERIFY(!action("mollyConnection")->isVisible());
     QVERIFY(!action("mollyAddress")->isVisible());
     QVERIFY(!action("mollyForgetCertificate")->isVisible());
@@ -126,15 +131,19 @@ void GuiTestMolly::coraByDefault() {
 void GuiTestMolly::missingConnectionFile() {
     QVERIFY(!QFile::exists(lr::molly::defaultConnectionPath()));
     QSignalSpy failed(m_ctl, &Controller::connectFailed);
-    action("instrumentMolly")->trigger();
+    menu(m_win)->choose(QStringLiteral("molly"));
     QCOMPARE(m_ctl->kind(), Controller::Kind::Molly);
+    QTest::qWait(300);
+    QCOMPARE(failed.size(), 0);                         // chosen, not connected
+    QCOMPARE(m_win->statusStrip()->instrumentTile()->mainText(), QStringLiteral("○ NOT CONNECTED"));
+    connectButton(m_win)->click();
     QCOMPARE(QSettings().value(QStringLiteral("instrument/kind")).toString(), QStringLiteral("molly"));
     QVERIFY(failed.wait(10000));
     const QString msg = failed.at(0).at(0).toString();
     QVERIFY2(msg.contains(QStringLiteral("Instrument > Molly connection…")), qPrintable(msg));
     QVERIFY(log().contains(QStringLiteral("No instrument: No connection file for Molly")));
     // menus follow the choice
-    QVERIFY(action("instrumentMolly")->isChecked());
+    QCOMPARE(menu(m_win)->key(), QStringLiteral("molly"));
     QVERIFY(action("mollyConnection")->isVisible());
     QVERIFY(action("mollyAddress")->isVisible());
     QVERIFY(!m_win->shutDownAction()->isVisible());
@@ -304,9 +313,9 @@ void GuiTestMolly::noSwitchDuringRepeats() {
     // the connection file can't change in the middle of a group either
     QVERIFY(!m_win->setMollyAddress(QStringLiteral("10.10.0.9")));
     QVERIFY(log().contains(QStringLiteral("Molly address not changed: Finish the repeated measurements first")));
-    action("instrumentCora")->trigger();
+    menu(m_win)->choose(QStringLiteral("cora"));
     QCOMPARE(m_ctl->kind(), Controller::Kind::Molly);
-    QVERIFY(action("instrumentMolly")->isChecked());
+    QVERIFY(menu(m_win)->simulator());                  // refused: the simulator (of Molly) stays
     QVERIFY(log().contains(QStringLiteral("Finish the repeated measurements first")));
     r->finish();
     QVERIFY(!r->running());
@@ -470,7 +479,9 @@ void GuiTestMolly::networkHelp() {
 
 void GuiTestMolly::backToCora() {
     QSignalSpy connected(m_ctl, &Controller::connected);
-    action("instrumentCora")->trigger();
+    auto* kind = m_win->findChild<QComboBox*>(QStringLiteral("simKind"));   // the simulator plays the Cora
+    kind->setCurrentIndex(kind->findData(QStringLiteral("cora")));
+    emit kind->activated(kind->currentIndex());
     QVERIFY(connected.wait(10000));
     QCOMPARE(connected.at(0).at(0).value<InstrumentInfo>().model, QStringLiteral("Cora 5000"));
     QVERIFY(!m_ctl->connectedToMolly());
@@ -493,7 +504,7 @@ void GuiTestMolly::startsWithMolly() {
     MainWindow win(&ctl);
     QCOMPARE(win.statusStrip()->compartmentTile()->title(), QStringLiteral("TIP"));
     QVERIFY(win.measurePage()->isMolly());
-    QVERIFY(win.findChild<QAction*>(QStringLiteral("instrumentMolly"))->isChecked());
+    QVERIFY(menu(&win)->filesOnly());
     QSignalSpy connected(&ctl, &Controller::connected);
     win.connectInstrument(true);
     QVERIFY(connected.wait(10000));

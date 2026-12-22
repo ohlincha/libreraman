@@ -23,8 +23,13 @@ the first time it starts; **File → Put an icon on the desktop** makes one at a
 adds LibreRaman to the applications menu). On GNOME the desktop shows icons only with the *Desktop Icons NG*
 extension.
 
+**Instrument menu (top left).** *Files only* at the start: opening and analysing spectra, nothing is connected.
+Choose *Cora 5000* or *Molly* and press **Connect** (a Cora found on USB is already selected; connecting switches it
+on), or the *Simulator*, which is ready at once; its bar chooses the instrument it plays. The choice is locked while
+a measurement runs. **Disconnect** ends the connection and leaves the instrument on.
+
 **Areas (left).** Measure, Data, Library, Analysis and Calibration. The log at the bottom shows what the
-program and the instrument did; the **Instrument** menu has *Reconnect*, *Use simulator*, *Shut down instrument…* and what to do with the
+program and the instrument did; the **Instrument** menu has *Shut down instrument…* and what to do with the
 instrument when LibreRaman closes; **Help** has *Quick start* (F1), this *Manual*, and *Methods and references* (what each calculation does,
 when to trust it, and the literature; [METHODS.md](METHODS.md)).
 
@@ -49,7 +54,7 @@ log); **Tools → Sign out when idle** sets the time.
    spectra at a fixed interval (or *as fast as possible*, laser stays on; the background is then measured once
    at the start, or not at all with *background: none*, and a pre-bleach runs once before the first spectrum).
    **❚❚ Pause** / **■ Stop** control the series.
-4. To try a series without the instrument: **Instrument → Use simulator**, choose a *reaction:* sample in the
+4. To try a series without the instrument: choose **Simulator** at the top left, then a *reaction:* sample in the
    simulator bar (its spectra change with time), press *Press ARM* and *Close compartment*. The sample
    *demo: sample changing under the laser* fades and shifts while the laser is on (to try the damage check).
 5. During a series the *Trend* plot follows one peak; right-click a peak and choose *Use peak … for the trend*.
@@ -320,7 +325,7 @@ Molly is a handheld Raman spectrometer with two lasers (785 and 852 nm) that is 
 removes fluorescence and background itself and returns a finished spectrum from 300 to 3200 cm⁻¹. LibreRaman's
 Molly support has not been tested on the instrument yet.
 
-**Choosing it.** **Instrument → Molly** (and back with **Instrument → Cora 5000**); the choice is kept. The first
+**Choosing it.** **Molly** in the menu at the top left, then **Connect**. The first
 time, LibreRaman asks for Molly's **Address** (10.10.0.1 in the dock), **User name** and **Password**
 (**Connect to Molly**; later **Instrument → Molly connection…**). It then asks Molly for its service namespace and
 stores everything in a file that only your user account can read (on Windows this relies on the file permissions
@@ -329,7 +334,7 @@ Qt sets, which an administrator can still read). If Molly does not reveal its na
 LibreRaman remembers Molly's certificate (the log shows its SHA-256 fingerprint) and from then on refuses any
 other; loading a connection file again keeps it. Make the first connection through the dock's cable rather than a
 shared Wi-Fi network. **Instrument → Forget Molly's certificate** is for a repaired or replaced instrument.
-**Instrument → Use simulator** gives a simulated Molly.
+**Simulator** at the top left, with *Molly* in its bar, gives a simulated Molly.
 
 **Connection test.** **Help → Molly connection test…** (Address, User name, Password, **Run**) sends Molly two
 reading requests (its service description, `GET /soap/Info?wsdl`, and one status request) and shows the TLS
@@ -378,7 +383,7 @@ background, pre-bleach, Focus, *Acquire until S/N* or *as fast as possible* for 
 settings too (HTTP 400). Over the API, `exposure_s` 0 with `averages` 0 means automatic. While a repeated-measurement group is open the instrument cannot be switched.
 
 **Connection.** While idle, LibreRaman asks Molly for its status every 30 s; when Molly no longer answers, or a
-measurement's answer is lost, the connection is shown as lost (**Instrument → Reconnect**). If a measurement's
+measurement's answer is lost, the connection is shown as lost (press **Connect** again). If a measurement's
 answer is lost, LibreRaman cancels the measurement; if that fails too, the log says that the lasers' state is
 unknown and the status bar shows *LASER ON*, also while the connection is lost, until a cancel succeeds (LibreRaman
 retries every 30 s). The status bar shows both lasers under CHANNEL, *LASER ON* while
@@ -423,7 +428,7 @@ Connect the cable from the dock to the computer, then:
   sudo nmcli connection up molly
   ```
 
-Check with `ping 10.10.0.1` (Molly switched on and in its dock), then **Instrument → Reconnect**.
+Check with `ping 10.10.0.1` (Molly switched on and in its dock), then press **Connect**.
 
 **Wi-Fi.** Molly can also join a Wi-Fi network. Then no fixed address is needed on the computer; enter the address
 set on Molly under **Instrument → Molly address…** (for the dock again: `10.10.0.1`).

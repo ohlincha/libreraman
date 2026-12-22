@@ -91,6 +91,8 @@ StatusStrip::StatusStrip(QWidget* parent) : QWidget(parent) {
     update(StatusView{});
 }
 
+void StatusStrip::addFirst(QWidget* w) { qobject_cast<QHBoxLayout*>(layout())->insertWidget(0, w); }
+
 void StatusStrip::setBusy(bool busy) {
     m_busy = busy;
     styleStop();
@@ -125,6 +127,10 @@ void StatusStrip::update(const StatusView& st) {
                     st.molly ? QStringLiteral("check the network cable") : QStringLiteral("check the USB cable"), true);
     else if (c == QLatin1String("not found"))
         m_conn->set(Tone::Grey, QStringLiteral("○ NOT FOUND"), QStringLiteral("no instrument"));
+    else if (c == QLatin1String("files only"))
+        m_conn->set(Tone::Grey, QStringLiteral("○ FILES ONLY"), QString());
+    else if (c == QLatin1String("not connected"))
+        m_conn->set(Tone::Grey, QStringLiteral("○ NOT CONNECTED"), QString());
     else
         m_conn->set(Tone::Grey, QStringLiteral("○ SEARCHING…"), QString());
     if (c != QLatin1String("connected")) {

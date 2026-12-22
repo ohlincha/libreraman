@@ -21,8 +21,9 @@ Details are in the [README](../README.md#install).
 ## 2. Start and connect
 
 1. Switch the instrument on and connect its USB cable.
-2. Start **LibreRaman**. It finds the instrument by itself and switches it on (this can take about a minute;
-   meanwhile the INSTRUMENT tile shows *INITIALISING…*).
+2. Start **LibreRaman**. The menu at the top left shows *Cora 5000* when the instrument is found (else choose it);
+   press **Connect**. LibreRaman switches the instrument on (this can take about a minute; meanwhile the INSTRUMENT
+   tile shows *INITIALISING…*).
 3. Read the **status strip** at the top. It is always visible:
 
 | Tile | What you want to see | If not |
@@ -35,7 +36,7 @@ Details are in the [README](../README.md#install).
 
 While the laser is on, the LASER tile turns red: **✹ LASER ON**.
 
-To practise without the instrument: **Instrument → Use simulator** (or start `LibreRaman --sim`). The simulator
+To practise without the instrument: **Simulator** at the top left (or start `LibreRaman --sim`). The simulator
 bar below the status strip has *Press ARM*, *Open/Close compartment* and a choice of samples.
 
 ## 3. Laser safety
@@ -128,8 +129,8 @@ The Raman-shift axis should be checked now and then (the program reminds you; de
 
 | Problem | What to do |
 |---|---|
-| INSTRUMENT: *NOT FOUND* | Is the instrument on and the USB cable in? **Instrument → Reconnect**. Windows: **Instrument → Repair USB drivers…**. Linux (AppImage): install the udev rule (README); serial port: `dialout` group, then log in again |
-| INSTRUMENT: *CONNECTION LOST* | Check the USB cable, then **Instrument → Reconnect** |
+| INSTRUMENT: *NOT FOUND* | Is the instrument on and the USB cable in? Press **Connect** again. Windows: **Instrument → Repair USB drivers…**. Linux (AppImage): install the udev rule (README); serial port: `dialout` group, then log in again |
+| INSTRUMENT: *CONNECTION LOST* | Check the USB cable, then press **Connect** |
 | MEASURE does nothing / laser won't switch on | LASER must read *ARMED* (press ARM) and COMPARTMENT *CLOSED* |
 | *Saturation* in the Detector box, flat-topped peaks | Shorter exposure, or lower laser power on the instrument |
 | Weak or no peaks | Focus (section 5); longer exposure, more scans; is the vial in place? |
