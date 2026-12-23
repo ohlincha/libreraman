@@ -60,6 +60,13 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "drivers"; Description: "Install the USB drivers for the instrument (WinUSB)"; GroupDescription: "Instrument:"
 
 [InstallDelete]
+; the program under its old name (LibreRamen, until 0.3.9): its icons went on starting the old version
+Type: files; Name: "{app}\LibreRamen.exe"
+Type: files; Name: "{app}\LibreRamenCLI.exe"
+Type: files; Name: "{app}\LibreRamenMCP.exe"
+Type: files; Name: "{autodesktop}\LibreRamen.lnk"
+Type: files; Name: "{group}\LibreRamen.lnk"
+Type: files; Name: "{autoprograms}\LibreRamen\LibreRamen.lnk"
 #ifdef Cpp
 ; files of the Python build
 Type: filesandordirs; Name: "{app}\_internal"
