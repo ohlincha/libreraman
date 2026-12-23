@@ -1076,6 +1076,9 @@ void LibraryPage::fillResults() {
                                  : QStringLiteral("Non-negative least squares on the top hits; fractions refer to "
                                                   "normalised reference spectra.");
         info += QStringLiteral(" Searched %1 entries.").arg(m_matcher.size());
+        if (m_hitsMethod == Method::Spectrum && !m_hits.empty() && m_hits.front().score < 0.6)
+            info += QStringLiteral(" No good match: the best hit has %1 of 100. Do not name a compound from it.")
+                        .arg(100 * m_hits.front().score, 0, 'f', 0);
         if (match::carbonDominates(m_qx, m_qy))
             info += QStringLiteral(" The strongest bands are the D and G bands of carbon: the search ranks the carbon; "
                                    "weaker compounds beside it are not judged.");

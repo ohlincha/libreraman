@@ -200,6 +200,8 @@ Open spectra (CSV, TXT, SPC, JCAMP-DX, Cora text exports) and compare them: over
     laser, 532 nm is used and the result says so.
     Valid for nanocrystalline graphite (L_a ≳ 2 nm); for amorphous carbon it is meaningless.
   - For a series, use the *Carbon* quantities in **Analysis ▸ Peak trends**.
+  If the D and G bands describe less than half of the signal there is no ratio and no L_a; below 85 % a note asks to
+  check the fit by eye.
 - **Band help:** tick *organic*, *inorganic* or both (mixed samples) to show the typical Raman ranges of
   functional groups, ions, minerals and oxides above the spectrum (about 290 entries; zoom in to see more, hover
   a bar for details). The peak table then lists possible assignments for every peak, most specific first, and

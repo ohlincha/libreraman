@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 #include <limits>
 
 #include "errors.h"
@@ -164,6 +165,13 @@ Result analyse(const Vec& x, const Vec& y, const Options& opt) {
         r.d = 1;
         r.dPrime = 2;
     }
+    // no ratio from a spectrum without these bands: electrodes gave R² above 0.85 with carbon bands, below 0.55 without
+    if (!(r.fit.r2 >= kNoCarbonR2))
+        throw Error("carbon D/G: the D and G bands describe only " + std::to_string(int(std::lround(100 * std::max(0.0, r.fit.r2)))) +
+                    " % of the signal: no D/G ratio and no L_a from this spectrum");
+    if (r.fit.r2 < kPoorCarbonR2)
+        r.notes << QStringLiteral("the D and G bands describe only %1 % of the signal: check the fit by eye before using the ratio")
+                       .arg(std::lround(100 * r.fit.r2));
     const Band& D = r.bands[size_t(r.d)];
     const Band& G = r.bands[size_t(r.g)];
     r.idigHeight = G.height != 0 ? D.height / G.height : kNaN;

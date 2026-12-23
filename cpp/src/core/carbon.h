@@ -47,6 +47,9 @@ QString modelKey(Model m);                   // "lorentz-bwf", "sadezky"
 // L_a (nm) from the integrated-area ratio I_D/I_G (Cançado); NaN for a ratio <= 0.
 double crystalliteSize(double idigArea, double laserNm = kLaserNm);
 
+constexpr double kNoCarbonR2 = 0.5;     // below: analyse() throws, the spectrum has no usable D and G bands
+constexpr double kPoorCarbonR2 = 0.85;  // below: a note
+
 struct Options {
     Model model = Model::LorentzBwf;
     double lo = 950, hi = 1800;              // first-order fit region (cm⁻¹)

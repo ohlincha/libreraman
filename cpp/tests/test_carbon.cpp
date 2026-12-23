@@ -273,6 +273,17 @@ private slots:
         COMPARE_NUM(la405, r.la * std::pow(405.0 / 532.0, 4), 0.0, 1e-9, "trend L_a at 405 nm");
         const bandtrend::Measure unknown = bandtrend::measure(x, y, b, true);
         QVERIFY(std::isnan(unknown.la) && std::isnan(unknown.laErr) && unknown.idigArea == m.idigArea);
+        // no D and G bands: no ratio, neither here nor in a trend
+        Vec flat(x.size());
+        for (size_t i = 0; i < x.size(); ++i) flat[i] = 1000 + 40 * std::sin(0.9 * double(i)) + 300 * std::exp(-std::pow((x[i] - 1086) / 6, 2));
+        bool thrown = false;
+        try {
+            carbon::analyse(x, flat);
+        } catch (const std::exception& e) {
+            thrown = QString::fromUtf8(e.what()).contains(QStringLiteral("no D/G ratio"));
+        }
+        QVERIFY(thrown);
+        QVERIFY(std::isnan(bandtrend::measure(x, flat, b, true, 532).value(bandtrend::Quantity::CarbonIdIgArea)));
         // without fitting: NaN
         QVERIFY(std::isnan(bandtrend::measure(x, y, b, false).value(bandtrend::Quantity::CarbonIdIgArea)));
     }
