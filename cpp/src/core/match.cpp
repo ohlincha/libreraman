@@ -308,7 +308,8 @@ void Matcher::setBandWidth(double fwhm) const {
 
 void Matcher::load(const library::Library& lib, const Filter& f) {
     refs_.clear();
-    for (const Entry& e : lib.find(f, true)) add(e);
+    for (const Entry& e : lib.find(f, true))
+        if (!e.tags.contains(QStringLiteral("withdrawn"))) add(e);   // not the named material (addReferenceEntries)
 }
 
 void Matcher::add(const Entry& e) {

@@ -5,7 +5,7 @@
   make_spectra.py polymers Data2_processed.csv     > ../polymers.json     (OSF osf.io/7cqv4, CC BY 4.0)
   make_spectra.py rod <folder of .rod files>        > ../rod.json          (Raman Open Database, CC0)
 
-Needs openpyxl for the .xlsx. The notes and the cut of Gd2O3 at 1700 cm-1 were added by hand. Output entries have the reference format of battery.json plus
+Needs openpyxl for the .xlsx. Some notes were added by hand. Output entries have the reference format of battery.json plus
 "spectrum": {"label", "processed", "x": [...], "y": [...]}; peak tables are picked by LibreRaman on import.
 """
 import csv
@@ -214,15 +214,17 @@ def rod(folder):
                 best[key] = (score, f, meta, pts, name.strip(), bool(mineral))
     out = []
     for key, (_, f, meta, pts, name, is_mineral) in best.items():
+        code = meta.get("_rod_database.code", f[:-4])
         # 2 cm-1 grid at most (size), intensity 0..1
         xs, ys = [], []
         for xv, yv in pts:
             if xs and xv - xs[-1] < 2.0:
                 continue
             xs.append(xv); ys.append(yv)
+        if code == "3500050":   # Gd2O3: luminescence of an impurity at 2436
+            xs, ys = zip(*[p for p in zip(xs, ys) if p[0] < 1700])
         lo, hi = min(ys), max(ys)
         ys = [(v - lo) / (hi - lo or 1) for v in ys]
-        code = meta.get("_rod_database.code", f[:-4])
         laser = meta.get("_raman_measurement_device.excitation_laser_wavelength", "")
         try:
             laser_nm = float(laser)

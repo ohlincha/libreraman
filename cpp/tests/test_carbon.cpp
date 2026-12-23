@@ -220,6 +220,9 @@ private slots:
         QVERIFY(!carbon::laserOf(sp));
         sp.name = "powder";
         QVERIFY(!carbon::laserOf(sp));
+        sp.source = "/data/powder_632.8nm.csv";                 // a title replaced the file name
+        QCOMPARE(carbon::laserOf(sp).value_or(0), 632.8);
+        sp.source.clear();
         sp.name = "powder_405nm";
         sp.setMeta("laser_nm", "532.1");                        // the metadata come first
         QCOMPARE(carbon::laserOf(sp).value_or(0), 532.1);

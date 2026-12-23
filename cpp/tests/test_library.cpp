@@ -846,6 +846,15 @@ private slots:
                 QVERIFY(e.notes.startsWith("Withdrawn reference: ") && e.notes.endsWith("my note"));
                 QCOMPARE(int(e.spectra.size()), 1);
             }
+            match::Matcher wm;   // marked entries are not searched
+            wm.load(was);
+            Filter own3;
+            own3.text = "my note";
+            const int shown = int(was.find(own3).size());
+            match::Matcher wo;
+            wo.load(was, own3);
+            QCOMPARE(shown, 3);
+            QCOMPARE(int(wo.size()), 1);
             QCOMPARE(was.get(own)->notes, QString("my note"));
             QVERIFY(!was.get(own)->tags.contains("withdrawn"));
             QCOMPARE(addReferenceEntries(was), 0);

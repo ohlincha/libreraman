@@ -13,7 +13,7 @@ not included: RRUFF's terms forbid redistribution (RRUFF IDs are listed so users
 | battery.json | 33 battery materials: cathodes, anodes and carbons, binders and cellulose, electrolyte salts and anions, SEI products | 2026-11-23 (research agent, sources opened and read; spot-checked) |
 | solvents.json | 26 solvents, ASTM E1840 shift standards and PET; several solvents positions only (intensity 0, from Flanagan & Glavin, Sci. Data 2025) | 2026-11-23 (Sonnet research agent; spot-checked; formic acid and C–H-only PE/PP/PMMA dropped) |
 | interphase.json | 7 measured spectra (488 nm): Li2CO3, LiPF6, Li2O, lithium acetate, MnF2, NiF2, PEO. Dryad doi:10.5061/dryad.v15dv421w, **CC0**; Karapin-Springorum et al., Sci. Data 2025. LiF (no first-order Raman) and LiH left out | 2026-11-23 (tools/make_spectra.py) |
-| polymers.json | 24 measured spectra (532 nm): polymers incl. PE/HDPE/UHMWPE, PP, PTFE, PVDF, nylon/PA, PET, PMMA, EPS, PI, PEEK, ABS. OSF osf.io/7cqv4, **CC BY 4.0**; Miller et al., Sci. Data 9, 780 (2022), doi:10.1038/s41597-022-01883-5. One spectrum per polymer (most typical replicate). PEEK, PI and PEI were measured at 780 nm; their axis is corrected by +7 cm-1. Withdrawn spectra: see below | 2026-11-23 (tools/make_spectra.py) |
+| polymers.json | 24 measured spectra (21 at 532 nm, 3 at 780 nm): polymers incl. PE/HDPE/LDPE, PP, PTFE, PVDF, nylon/PA, PET, PMMA, EPS, PI, PEEK, ABS. OSF osf.io/7cqv4, **CC BY 4.0**; Miller et al., Sci. Data 9, 780 (2022), doi:10.1038/s41597-022-01883-5. One spectrum per polymer (most typical replicate). PEEK, PI and PEI were measured at 780 nm; their axis is corrected by +7 cm-1. Withdrawn spectra: see below | 2026-11-23 (tools/make_spectra.py) |
 | electrolyte.json | 15 electrolyte entries: EC, PC, DMC, EMC, DEC, FEC, VC; EC and PC coordinated to Li+; LP30; [Li(G4)]+; BF4- free/aggregated and ClO4- contact ion pairs; BOB- in solution; solid LiDFOB. Literature band lists; EMC, DEC (SERS) and FEC (SERS) low confidence | 2026-11-23 (Opus research agent, then papers read directly: Allen 2014, Henderson 2020, Holomb 2006, Han 2013, Dorris 1967) |
 | rod.json | 415 measured spectra, mostly minerals and inorganic compounds (quartz, fused silica, corundum, calcite, gypsum, TiO2 polymorphs, iron/cobalt/manganese oxides, Li2CO3, Li3PO4, SiC, ZrO2, CeO2, glasses). Raman Open Database, **CC0**; one spectrum per compound (532 nm preferred, then 514/488, 633, 780/785), at most one point per 2 cm-1, intensity scaled 0-1, as deposited (calibration varies: a few are 4-8 cm-1 off). Depositor and ROD code in each entry. Left out: ROD 3500085 ("cobalt(II) oxide", actually a polystyrene spectrum) | 2026-11-23 (tools/make_spectra.py, full ROD zip, 1133 files) |
 
@@ -37,7 +37,7 @@ The minerals were checked automatically (D and G pair, no bands, broad or high m
 band of well-known minerals), not one by one.
 
 `withdrawn.json` lists the spectra taken out. On an update LibreRaman removes them from a library; an entry the user has edited
-stays, gets the tag "withdrawn" and the reason in its notes.
+stays, is no longer used in searches, gets the tag "withdrawn" and the reason in its notes.
 
 | Entry | Sample | Reason |
 |---|---|---|

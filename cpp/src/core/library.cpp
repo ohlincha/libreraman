@@ -1400,7 +1400,7 @@ int addReferenceEntries(Library& lib) {
             if (wrong) {
                 if (!full->tags.contains(QStringLiteral("withdrawn"))) {
                     full->tags << QStringLiteral("withdrawn");
-                    full->notes = QStringLiteral("Withdrawn reference: %1.\n").arg(w->reason) + full->notes;
+                    full->notes = QStringLiteral("Withdrawn reference: %1. Not used in searches while it has the tag \"withdrawn\".\n").arg(w->reason) + full->notes;
                     lib.update(*full, true);
                 }
                 continue;

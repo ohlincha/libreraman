@@ -1,5 +1,6 @@
 #include "carbon.h"
 
+#include <QFileInfo>
 #include <QRegularExpression>
 
 #include <algorithm>
@@ -98,13 +99,16 @@ std::optional<double> laserOf(const fileio::DataSpectrum& sp) {
     }
     // only usual laser lines: a "500 nm film" is not an excitation wavelength; two different lines say nothing
     static const QRegularExpression named(
-        QStringLiteral("(?<![\\d.])(325|405|442|457|458|473|488|514|515|532|633|638|660|785|830|1064)(?:\\.\\d+)?\\s?nm(?![a-z])"),
+        QStringLiteral("(?<![\\d.])(325|405|442|457|458|473|488|514|515|532|632|633|638|660|785|830|1064)((?:\\.\\d+)?)\\s?nm(?![a-z])"),
         QRegularExpression::CaseInsensitiveOption);
     std::optional<double> found;
-    for (auto it = named.globalMatch(sp.name); it.hasNext();) {
-        const double v = it.next().captured(1).toDouble();
-        if (found && *found != v) return std::nullopt;
-        found = v;
+    for (const QString& text : {sp.name, QFileInfo(sp.source).fileName()}) {   // a title may have replaced the file name
+        for (auto it = named.globalMatch(text); it.hasNext();) {
+            const QRegularExpressionMatch m = it.next();
+            const double v = (m.captured(1) + m.captured(2)).toDouble();
+            if (found && std::abs(*found - v) > 1) return std::nullopt;        // 514 and 514.5 are the same line
+            found = v;
+        }
     }
     return found;
 }
