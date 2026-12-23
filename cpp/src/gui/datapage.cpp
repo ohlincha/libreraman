@@ -70,9 +70,9 @@ constexpr char kFitMinKey[] = "data/baseline_fit_min";
 namespace {
 
 const char* OPEN_FILTER =
-    "Spectra (*.csv *.txt *.spc *.jdx *.dx *.dat);;LibreRaman / Cora CSV (*.csv);;"
+    "Spectra (*.csv *.txt *.spc *.wdf *.jdx *.dx *.dat);;LibreRaman / Cora CSV (*.csv);;"
     "Cora text export (*.txt);;Galactic SPC (*.spc);;JCAMP-DX (*.jdx *.dx);;All files (*)";
-const QStringList FOLDER_SUFFIXES = {".csv", ".txt", ".spc", ".jdx", ".dx"};
+const QStringList FOLDER_SUFFIXES = {".csv", ".txt", ".spc", ".wdf", ".jdx", ".dx"};
 constexpr double NaN = std::numeric_limits<double>::quiet_NaN();
 constexpr int MAX_TICKED_ON_OPEN = 12;          // files opened later are added unticked (Python)
 

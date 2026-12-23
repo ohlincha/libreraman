@@ -34,7 +34,7 @@ namespace {
 
 constexpr int kModifiedRole = Qt::UserRole + 1;
 const char* const kOpenFilter =
-    "Spectra (*.csv *.txt *.spc *.jdx *.dx *.dat);;LibreRaman CSV (*.csv);;Galactic SPC (*.spc);;"
+    "Spectra (*.csv *.txt *.spc *.wdf *.jdx *.dx *.dat);;LibreRaman CSV (*.csv);;Galactic SPC (*.spc);;"
     "JCAMP-DX (*.jdx *.dx);;All files (*)";
 
 // Colour swatch, and for a processed spectrum a pencil beside it.

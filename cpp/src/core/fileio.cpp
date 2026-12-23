@@ -297,6 +297,77 @@ double zSeconds(int fztype) {               // factor to seconds of a time z axi
 
 QString gNum(double v) { return QString::number(v, 'g', 7); }   // float32 values, shortest useful form
 
+// ---- WDF (Renishaw microscopes): blocks of a 16-byte header (4 letters, uid, length with the header); WDF1 is the
+// file header, XLST the Raman shifts, DATA the counts of all spectra, ORGN the stage positions of a map. Layout checked
+// against 40 text exports of the same spectra (all points equal).
+std::vector<DataSpectrum> readWdf(const QString& path, const QByteArray& b, const QString& base) {
+    const auto* u = reinterpret_cast<const uchar*>(b.constData());
+    const quint64 size = quint64(b.size());
+    auto u32 = [&](quint64 o) { return qFromLittleEndian<quint32>(u + o); };
+    auto u64 = [&](quint64 o) { return qFromLittleEndian<quint64>(u + o); };
+    auto f32 = [&](quint64 o) {
+        const quint32 w = u32(o);
+        float f;
+        std::memcpy(&f, &w, 4);
+        return double(f);
+    };
+    auto f64 = [&](quint64 o) {
+        const quint64 w = u64(o);
+        double f;
+        std::memcpy(&f, &w, 8);
+        return f;
+    };
+    if (size < 512) fail(QString("%1: truncated WDF file").arg(path));
+    struct Block { quint64 at = 0, len = 0; };
+    Block xl, data, org;
+    for (quint64 o = 0; o + 16 <= size;) {
+        const quint64 len = u64(o + 8);
+        if (len < 16 || len > size - o) fail(QString("%1: truncated WDF file").arg(path));
+        const QByteArray id = b.mid(qsizetype(o), 4);
+        if (id == "XLST" && !xl.len) xl = {o, len};
+        else if (id == "DATA" && !data.len) data = {o, len};
+        else if (id == "ORGN" && !org.len) org = {o, len};
+        o += len;
+    }
+    const quint64 n = u32(60), capacity = u64(64), nx = u32(88);
+    quint64 count = u64(72);                              // spectra measured; fewer than the capacity if stopped early
+    if (!xl.len || !data.len || n < 2 || nx != n || count < 1 || count > capacity || (xl.len - 16) / 4 < n + 2 ||
+        (data.len - 16) / 4 / n < count)
+        fail(QString("%1: not a WDF file with Raman spectra that can be read").arg(path));
+    if (u32(xl.at + 16) != 1 || u32(xl.at + 20) != 1)     // axis: Raman shift in cm-1
+        fail(QString("%1: the x axis of this WDF file is not a Raman shift in cm⁻¹").arg(path));
+    Vec x(static_cast<std::size_t>(n));
+    for (quint64 i = 0; i < n; ++i) x[i] = f32(xl.at + 24 + 4 * i);
+    Meta meta = {{"format", "WDF"}};
+    if (const double k = f32(156); k > 9000 && k < 50000) setMetaIn(meta, "laser_nm", QString::number(1e7 / k, 'f', 1));
+    if (const quint32 acc = u32(80); acc > 0 && acc < 1000000) setMetaIn(meta, "accumulations", QString::number(acc));
+    // stage positions: the number of entries, then per entry type (bit 31 = primary), unit, 16 letters, one double per place of the capacity
+    struct Origin { const char* key; quint64 at; };
+    std::vector<Origin> places;
+    if (org.len >= 20 && count > 1 && capacity <= (org.len - 20) / 8) {
+        const quint64 step = 24 + 8 * capacity, entries = std::min<quint64>(u32(org.at + 16), (org.len - 20) / step);
+        for (quint64 k = 0; k < entries; ++k) {
+            const quint64 at = org.at + 20 + k * step;
+            const quint32 type = u32(at) & 0x7fffffffu;
+            if (type == 3 || type == 4) places.push_back({type == 3 ? "stage_x_um" : "stage_y_um", at + 24});
+        }
+    }
+    std::vector<DataSpectrum> out;
+    for (quint64 k = 0; k < count; ++k) {
+        DataSpectrum d;
+        d.name = count == 1 ? base : QString("%1 #%2").arg(base).arg(k + 1);
+        d.x = x;
+        d.y.resize(static_cast<std::size_t>(n));
+        for (quint64 i = 0; i < n; ++i) d.y[i] = f32(data.at + 16 + 4 * (k * n + i));
+        d.meta = meta;
+        for (const Origin& p : places) setMetaIn(d.meta, p.key, gNum(f64(p.at + 8 * k)));
+        d.source = path;
+        d.sorted();
+        out.push_back(std::move(d));
+    }
+    return out;
+}
+
 std::vector<DataSpectrum> readSpc(const QString& path, const QString& base) {
     const QByteArray b = readAll(path);
     const auto* u = reinterpret_cast<const uchar*>(b.constData());
@@ -587,6 +658,7 @@ std::vector<DataSpectrum> read(const QString& path) {
     const QString base = QFileInfo(path).completeBaseName();
     const QByteArray raw = readAll(path);
     const QByteArray head = raw.left(4);
+    if (head == "WDF1") return readWdf(path, raw, base);
     // SPC by extension, or by content: version byte 0x4B/0x4C/0x4D and a binary header (text has no NUL bytes;
     // "WL,counts" or "#Laser" would otherwise look like one)
     if (path.toLower().endsWith(".spc") ||
@@ -881,7 +953,7 @@ void writeSpcMulti(const QString& path, const std::vector<DataSpectrum>& spectra
 std::pair<int, std::vector<std::pair<QString, QString>>> selftest(const QString& folder) {
     int ok = 0;
     std::vector<std::pair<QString, QString>> bad;
-    const QStringList ext = {".csv", ".txt", ".spc", ".jdx", ".dx"};
+    const QStringList ext = {".csv", ".txt", ".spc", ".wdf", ".jdx", ".dx"};
     for (QDirIterator it(folder, QDir::Files, QDirIterator::Subdirectories); it.hasNext();) {
         const QString p = it.next();
         if (std::none_of(ext.begin(), ext.end(), [&](const QString& e) { return p.toLower().endsWith(e); })) continue;

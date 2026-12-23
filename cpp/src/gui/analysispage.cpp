@@ -320,7 +320,7 @@ QWidget* AnalysisPage::buildDataPanel() {
     open->setToolTip(QStringLiteral("Spectra or a time series (series.csv, series.jdx, series.spc); any format the Data area reads"));
     connect(open, &QPushButton::clicked, this, [this] {
         const QStringList files = QFileDialog::getOpenFileNames(this, QStringLiteral("Add spectra"), QString(),
-            QStringLiteral("Spectra (*.csv *.txt *.spc *.jdx *.dx *.jcamp);;All files (*)"));
+            QStringLiteral("Spectra (*.csv *.txt *.spc *.wdf *.jdx *.dx *.jcamp);;All files (*)"));
         for (const QString& f : files)
             if (!addFile(f)) emit statusMessage(m_error);
     });
@@ -665,7 +665,7 @@ QWidget* AnalysisPage::buildMcrTab() {
     knownBtn->setToolTip(QStringLiteral("Spectra of known components; they are kept fixed (the first components)"));
     connect(knownBtn, &QPushButton::clicked, this, [this] {
         const QStringList files = QFileDialog::getOpenFileNames(this, QStringLiteral("Known spectra"), QString(),
-            QStringLiteral("Spectra (*.csv *.txt *.spc *.jdx *.dx *.jcamp);;All files (*)"));
+            QStringLiteral("Spectra (*.csv *.txt *.spc *.wdf *.jdx *.dx *.jcamp);;All files (*)"));
         if (files.isEmpty()) return;
         std::vector<fileio::DataSpectrum> sp;
         try {
@@ -784,7 +784,7 @@ QWidget* AnalysisPage::buildNnlsTab() {
     auto* refs = new QPushButton(QStringLiteral("Reference spectra…"));
     connect(refs, &QPushButton::clicked, this, [this] {
         const QStringList files = QFileDialog::getOpenFileNames(this, QStringLiteral("Reference spectra"), QString(),
-            QStringLiteral("Spectra (*.csv *.txt *.spc *.jdx *.dx *.jcamp);;All files (*)"));
+            QStringLiteral("Spectra (*.csv *.txt *.spc *.wdf *.jdx *.dx *.jcamp);;All files (*)"));
         if (files.isEmpty()) return;
         std::vector<fileio::DataSpectrum> sp;
         try {

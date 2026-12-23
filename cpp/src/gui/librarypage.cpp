@@ -1278,7 +1278,7 @@ void LibraryPage::importFiles() {
     if (!requireWritable()) return;
     const QStringList files = QFileDialog::getOpenFileNames(
         this, QStringLiteral("Import spectra"), QDir::homePath(),
-        QStringLiteral("Spectra (*.csv *.txt *.spc *.jdx *.dx);;All files (*)"));
+        QStringLiteral("Spectra (*.csv *.txt *.spc *.wdf *.jdx *.dx);;All files (*)"));
     if (files.isEmpty()) return;
     QStringList errors;
     int n = 0;
@@ -1451,7 +1451,7 @@ void LibraryPage::deleteEntries() {
 
 void LibraryPage::loadQueryFile() {
     const QString f = QFileDialog::getOpenFileName(this, QStringLiteral("Query spectrum"), QDir::homePath(),
-                                                   QStringLiteral("Spectra (*.csv *.txt *.spc *.jdx *.dx);;All files (*)"));
+                                                   QStringLiteral("Spectra (*.csv *.txt *.spc *.wdf *.jdx *.dx);;All files (*)"));
     if (f.isEmpty()) return;
     try {
         if (library::isRruffFile(f)) {

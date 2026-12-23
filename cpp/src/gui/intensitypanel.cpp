@@ -129,7 +129,7 @@ IntensityPanel::IntensityPanel(Host host, QWidget* parent) : QWidget(parent), m_
     m_btnLoad = new QPushButton(QStringLiteral("Use a saved spectrum…"));
     connect(m_btnLoad, &QPushButton::clicked, this, [this] {
         const QString p = QFileDialog::getOpenFileName(this, QStringLiteral("Spectrum of the reference"), QString(),
-                                                       QStringLiteral("Spectra (*.csv *.txt *.spc *.jdx);;All files (*)"));
+                                                       QStringLiteral("Spectra (*.csv *.txt *.spc *.wdf *.jdx);;All files (*)"));
         if (!p.isEmpty()) loadFile(p);
     });
     v->addWidget(m_btnMeasure);

@@ -267,6 +267,55 @@ private slots:
         QCOMPARE(one.size(), size_t(1));
     }
 
+    void wdf() {   // microscope file made here: falling axis, a stopped map with stage positions, damaged files
+        const int n = 40, cap = 4, done = 3;
+        auto put32 = [](QByteArray& b, qsizetype o, quint32 v) { qToLittleEndian(v, reinterpret_cast<uchar*>(b.data()) + o); };
+        auto put64 = [](QByteArray& b, qsizetype o, quint64 v) { qToLittleEndian(v, reinterpret_cast<uchar*>(b.data()) + o); };
+        auto putF = [&](QByteArray& b, qsizetype o, float v) { quint32 w; std::memcpy(&w, &v, 4); put32(b, o, w); };
+        auto putD = [&](QByteArray& b, qsizetype o, double v) { quint64 w; std::memcpy(&w, &v, 8); put64(b, o, w); };
+        auto block = [&](const char* id, qsizetype body) {
+            QByteArray b(16 + body, '\0');
+            b.replace(0, 4, id);
+            put64(b, 8, quint64(b.size()));
+            return b;
+        };
+        QByteArray h = block("WDF1", 496);
+        put32(h, 60, n), put64(h, 64, cap), put64(h, 72, done), put32(h, 80, 5), put32(h, 88, n);
+        putF(h, 156, float(1e7 / 405.0));
+        QByteArray d = block("DATA", 4 * n * cap), x = block("XLST", 8 + 4 * n), o = block("ORGN", 4 + 2 * (24 + 8 * cap));
+        put32(x, 16, 1), put32(x, 20, 1);
+        for (int i = 0; i < n; ++i) putF(x, 24 + 4 * i, float(1000 - 2 * i));
+        for (int k = 0; k < cap; ++k)
+            for (int i = 0; i < n; ++i) putF(d, 16 + 4 * (k * n + i), float(100 * k + i));
+        put32(o, 16, 2), put32(o, 20, 0x80000000u | 3), put32(o, 20 + 24 + 8 * cap, 0x80000000u | 4);
+        for (int k = 0; k < cap; ++k) putD(o, 20 + 24 + 8 * k, 10.0 * k), putD(o, 20 + 24 + 8 * cap + 24 + 8 * k, -5.0);
+        QTemporaryDir dir;
+        auto file = [&](const QByteArray& b) {
+            const QString p = dir.filePath("map.wdf");
+            QFile f(p);
+            if (f.open(QIODevice::WriteOnly)) f.write(b);
+            return p;
+        };
+        const auto s = fileio::read(file(h + d + x + o));
+        QCOMPARE(s.size(), size_t(done));
+        QCOMPARE(s[1].name, QStringLiteral("map #2"));
+        QCOMPARE(s[1].x.front(), 922.0);                   // rising axis
+        QCOMPARE(s[1].y.front(), 139.0);
+        QCOMPARE(s[1].y.back(), 100.0);
+        QCOMPARE(s[2].metaValue("laser_nm"), QStringLiteral("405.0"));
+        QCOMPARE(s[2].metaValue("stage_x_um"), QStringLiteral("20"));
+        QCOMPARE(s[2].metaValue("stage_y_um"), QStringLiteral("-5"));
+        const QByteArray whole = h + d + x + o;
+        for (qsizetype cut : {qsizetype(100), qsizetype(600), whole.size() - 1})
+            QVERIFY_THROWS_EXCEPTION(lr::Error, fileio::read(file(whole.left(cut))));
+        QByteArray many = h;                               // more spectra stated than stored
+        put64(many, 64, quint64(1) << 60), put64(many, 72, quint64(1) << 60);
+        QVERIFY_THROWS_EXCEPTION(lr::Error, fileio::read(file(many + d + x + o)));
+        QByteArray nm = x;                                 // axis in another unit
+        put32(nm, 20, 2);
+        QVERIFY_THROWS_EXCEPTION(lr::Error, fileio::read(file(h + d + nm + o)));
+    }
+
     void spcMultiLayout() {
         QTemporaryDir dir;
         const auto in = series3(50);

@@ -70,7 +70,7 @@ width and with its own processing. Right-click either plot for **Copy plot** (an
 wide) or **Save plot…** (PNG 2000 px wide, or SVG for article figures).
 
 **Spectra list and Details (left, under the areas).** Every spectrum measured in this session is added; **Open…**
-adds files (LibreRaman CSV, SPC, JCAMP-DX, two-column text). Select a spectrum to see its *Details*: the
+adds files (LibreRaman CSV, SPC, WDF, JCAMP-DX, two-column text). Select a spectrum to see its *Details*: the
 processing applied to it, then how it was recorded (sample, comment, time, instrument, laser, exposure or
 integration time, scans, tip, calibration, …) and its file. Right-click a spectrum for:
 
@@ -160,7 +160,7 @@ assumes that ARM works and stays on with the lid open.
 
 ## Data
 
-Open spectra (CSV, TXT, SPC, JCAMP-DX, Cora text exports) and compare them: overlay, waterfall or heat map.
+Open spectra (CSV, TXT, SPC, WDF files of Renishaw microscopes with single spectra or maps, JCAMP-DX, Cora text exports) and compare them: overlay, waterfall or heat map.
 
 - **Processing:** baseline correction, normalisation, derivative, *difference A − B*, and a **Calculator…**
   for arbitrary expressions.
