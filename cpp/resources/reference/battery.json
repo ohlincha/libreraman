@@ -1090,13 +1090,13 @@
    {
     "position": 1350,
     "intensity": 1.0,
-    "width": 0,
+    "width": 180,
     "label": "D (broad)"
    },
    {
     "position": 1580,
     "intensity": 0.89,
-    "width": 0,
+    "width": 90,
     "label": "G (broad)"
    },
    {
@@ -1114,7 +1114,7 @@
    }
   ],
   "rruff_id": "",
-  "notes": "laser_nm 0 = excitation wavelength not stated in the main text (probably in SI, not checked). G intensity derived from stated ID/IG = 1.12 (1/1.12 = 0.89). Positions are the source's approximate values. No FWHM found in an opened source; source says D and G are broad. ID/IG of carbon blacks depends strongly on laser wavelength and fitting method. Super P / acetylene black not separately verified.",
+  "notes": "laser_nm 0 = excitation wavelength not stated in the main text (probably in SI, not checked). G intensity derived from stated ID/IG = 1.12 (1/1.12 = 0.89). Positions are the source's approximate values. No FWHM found in an opened source; the source says D and G are broad. The widths here (180 and 90 cm-1) are estimates of typical spectra of disordered carbon, not values from the source: without them the bands were drawn as narrow as those of a crystal. D moves up with the laser energy (about 1350 at 532 nm, about 1380 at 405 nm). ID/IG of carbon blacks depends strongly on laser wavelength and fitting method. Super P / acetylene black not separately verified.",
   "confidence": "low"
  },
  {

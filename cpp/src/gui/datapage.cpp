@@ -1625,6 +1625,7 @@ bool DataPage::carbonAnalysis(carbon::Model model, QString* error) {
     try {
         carbon::Options o;
         o.model = model;
+        o.laserNm = carbon::laserOf(sp);
         r = carbon::analyse(sp.x, shownY(row), o);
     } catch (const std::exception& e) {
         const QString msg = tr("no carbon D/G analysis: %1").arg(QString::fromUtf8(e.what()));
@@ -1652,9 +1653,11 @@ bool DataPage::carbonAnalysis(carbon::Model model, QString* error) {
         auto* it = new QTableWidgetItem(b.name + QStringLiteral(" (carbon)"));
         m_table->setItem(m_table->rowCount() - 1, 6, it);
     }
-    m_fitLabel->setText(QStringLiteral("Carbon D/G (%1): I_D/I_G = %2 (area), %3 (height); L_a = %4 nm; R² = %5")
+    m_fitLabel->setText(QStringLiteral("Carbon D/G (%1): I_D/I_G = %2 (area), %3 (height); L_a = %4 nm (λ = %6 nm%7); R² = %5")
                             .arg(carbon::modelName(model), py::fixed(r.idigArea, 3), py::fixed(r.idigHeight, 3),
-                                 py::fixed(r.la, 1), py::fixed(r.fit.r2, 5)));
+                                 py::fixed(r.la, 1), py::fixed(r.fit.r2, 5))
+                            .arg(r.laserNm, 0, 'g', 5)
+                            .arg(carbon::laserOf(sp) ? QString() : tr(", assumed")));
     m_carbon = std::move(r);
     m_carbonSpectrum = sp.name;
     setNote({});
@@ -1722,7 +1725,8 @@ void DataPage::carbonDialog() {
         auto* help = new QLabel(tr("<small>Spectrum as shown (baseline-corrected); fit region 950–1800 cm⁻¹ with a "
                                    "linear baseline. G (BWF): position = maximum ω0 + Γ/(2q), q &lt; 0 = tail to low "
                                    "shift. L_a = 2.4·10⁻¹⁰ λ⁴ / (I_D/I_G) nm from the <b>area</b> ratio (Cançado 2006, "
-                                   "λ = 532 nm), valid for nanocrystalline graphite (L_a ≳ 2 nm).</small>"));
+                                   "λ = the laser named in the file or its name, else 532 nm), valid for nanocrystalline "
+                                   "graphite (L_a ≳ 2 nm).</small>"));
         help->setWordWrap(true);
         v->addWidget(help);
         auto* bb = new QDialogButtonBox(QDialogButtonBox::Close);

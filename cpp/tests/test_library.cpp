@@ -684,6 +684,25 @@ private slots:
         const auto hd = m.searchPeaks(df, {}, 3);
         QVERIFY(!hd.empty());
         QVERIFY2(hd[0].name.contains("LiDFOB"), qPrintable(hd[0].name));
+        // disordered carbon (D 1382, G 1595, broad, on a sloping background, 405 nm) is found as carbon, and no
+        // rubber, cellulose or chitin: their deposited spectra were carbon D and G bands and are left out
+        // (SBS too: it was polyethylene)
+        {
+            for (const char* name : {"Butadiene rubber (BR)", "Cellulose (measured spectrum)", "Chitin",
+                                     "SBS (styrene butadiene styrene)"})
+                for (const Entry& e : lib.find(Filter{})) QVERIFY2(e.name != QLatin1String(name), name);
+            Vec cx, cy2;
+            for (int i = 180; i <= 2456; i += 2) {
+                const double d = (i - 1382.0) / 95.0, g = (i - 1595.0) / 42.0, p = (i - 949.0) / 6.0;
+                cx.push_back(i);
+                cy2.push_back(100 + 0.05 * i + 180 / (1 + d * d) + 260 / (1 + g * g) + 60 / (1 + p * p) +
+                              4 * std::sin(1.7 * i));
+            }
+            const auto hcb = m.search(cx, cy2, 2);
+            QCOMPARE(int(hcb.size()), 2);
+            QVERIFY2(hcb[0].name.contains("Carbon black") || hcb[0].name.contains("Charcoal"), qPrintable(hcb[0].name));
+            for (const auto& h : hcb) QVERIFY2(h.formula == "C", qPrintable(h.name));
+        }
         // a one-band entry (crystalline silicon, 520 cm-1) takes part in full-spectrum search: its drawn
         // spectrum is wide enough for the minimum overlap
         {

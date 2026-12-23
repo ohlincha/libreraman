@@ -1,7 +1,7 @@
 #pragma once
 // Carbon D/G analysis (issue #12): first-order D and G bands of carbons (anodes, conductive carbons, chars),
 // the I_D/I_G ratio, the in-plane crystallite size L_a and the 2D band. No widgets: used by the Data page,
-// band trends (bandtrend.h carbon quantities) and usable from the API/CLI. 532 nm only (the Cora 5000).
+// band trends (bandtrend.h carbon quantities) and usable from the API/CLI. The laser is 532 nm unless given.
 //
 // Models (peaks::fitComponents() with its linear baseline, on a baseline-corrected spectrum):
 //   LorentzBwf: D Lorentzian (~1350) + G Breit-Wigner-Fano (~1580, see peaks.h for the profile and the q
@@ -16,6 +16,8 @@
 //   L_a (nm) = 2.4e-10 · λ⁴ · (I_D/I_G)⁻¹ with λ in nm and the AREA ratio (Cançado et al., Appl. Phys. Lett. 88
 //   (2006) 163106): 19.2 nm / (I_D/I_G) at 532 nm. Valid for nanocrystalline graphite (L_a ≳ 2 nm, stage 1 of
 //   Ferrari-Robertson); for amorphous carbon the ratio rises with L_a instead and the value is meaningless.
+//   λ is Options::laserNm. A spectrum from another instrument (405 nm, 785 nm) needs its own λ: with 532 nm a
+//   405 nm spectrum gives an L_a three times too large. laserOf() finds it in the metadata or the file name.
 //   2D (~2700 cm⁻¹): one Lorentzian in 2500-2850 cm⁻¹ if the spectrum covers it; reported when its height
 //   exceeds 3 standard errors and 3× the noise; I_2D/I_G by height (graphitisation).
 #include <QString>
@@ -25,12 +27,17 @@
 #include <utility>
 #include <vector>
 
+#include "fileio.h"
 #include "peaks.h"
 #include "spectrum.h"
 
 namespace lr::carbon {
 
 constexpr double kLaserNm = 532.0;
+
+// The excitation wavelength (nm) of a spectrum: metadata "laser_nm", "laser", "laser wavelength" or "excitation", else
+// a usual laser line written with its unit in the name ("cathode_405nm_10s"); nothing when neither says it.
+std::optional<double> laserOf(const fileio::DataSpectrum& sp);
 
 enum class Model { LorentzBwf, Sadezky };
 QString modelName(Model m);                  // "D Lorentzian + G BWF", "Sadezky five-band"
@@ -43,6 +50,7 @@ struct Options {
     Model model = Model::LorentzBwf;
     double lo = 950, hi = 1800;              // first-order fit region (cm⁻¹)
     bool secondOrder = true;                 // fit the 2D band if covered
+    std::optional<double> laserNm;           // excitation for L_a; not given: 532 nm, and a note says so
 };
 
 struct Band {
@@ -59,7 +67,8 @@ struct Result {
     std::vector<Band> bands;                 // LorentzBwf: D, G[, D′]; Sadezky: G, D1, D2, D3, D4
     int d = -1, g = -1, dPrime = -1;         // indices into bands (dPrime -1: not resolved)
     double idigHeight = 0, idigHeightErr = 0, idigArea = 0, idigAreaErr = 0;
-    double la = 0, laErr = 0;                // nm, from idigArea
+    double la = 0, laErr = 0;                // nm, from idigArea and laserNm
+    double laserNm = kLaserNm;
     std::optional<Band> band2d;              // resolved 2D band
     std::optional<peaks::FitResult> fit2d;   // its fit (also when not resolved)
     double i2dIg = 0;                        // I_2D/I_G by height (when band2d)

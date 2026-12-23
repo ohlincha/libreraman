@@ -196,6 +196,8 @@ Open spectra (CSV, TXT, SPC, JCAMP-DX, Cora text exports) and compare them: over
     ω₀ + Γ/(2q), not ω₀ (also listed). q < 0 puts the tail on the low-shift side (Ferrari & Robertson); a large
     |q| is a Lorentzian. The BWF area is taken above its asymptote I₀/q²: π I₀ Γ (1 − 1/q²)/2.
   - L_a (nm) = 2.4·10⁻¹⁰ λ⁴ / (I_D/I_G) from the **area** ratio (Cançado et al. 2006), λ = 532 nm: 19.2 nm / (I_D/I_G).
+    For spectra from other instruments λ is taken from the file, or from its name (`..._405nm_...`); if neither names the
+    laser, 532 nm is used and the result says so.
     Valid for nanocrystalline graphite (L_a ≳ 2 nm); for amorphous carbon it is meaningless.
   - For a series, use the *Carbon* quantities in **Analysis ▸ Peak trends**.
 - **Band help:** tick *organic*, *inorganic* or both (mixed samples) to show the typical Raman ranges of
@@ -230,8 +232,8 @@ ASTM E1840 shift standards (cyclohexane, paracetamol, naphthalene, polystyrene, 
 entries come with their sources (DOIs), the excitation laser, notes on composition and phase, and a confidence. Most bands carry a
 relative intensity; where the source gave none, it is an estimate of typical published spectra (noted in the
 entry); class *Literature*, tag *reference*. The default library also
-has measured spectra from open data sets, usable with full-spectrum search: 42 polymers at 532 nm (PE, PP, PTFE, PVDF,
-nylon, PET, PMMA, polyimide, cellulose and more; Miller et al. 2022, CC BY 4.0), 421 minerals and inorganic compounds from the Raman Open Database (quartz, glass,
+has measured spectra from open data sets, usable with full-spectrum search: 38 polymers at 532 nm (PE, PP, PTFE, PVDF,
+nylon, PET, PMMA, polyimide and more; Miller et al. 2022, CC BY 4.0), 421 minerals and inorganic compounds from the Raman Open Database (quartz, glass,
 sapphire, calcite, gypsum, TiO₂, metal oxides and more; CC0, mostly 532 nm) and 7 battery-interphase compounds at
 488 nm (Li₂CO₃, LiPF₆, Li₂O, lithium acetate, MnF₂, NiF₂, PEO; Karapin-Springorum et al. 2025, CC0). The licence
 and citation are in each entry. New versions of

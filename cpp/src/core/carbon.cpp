@@ -1,5 +1,7 @@
 #include "carbon.h"
 
+#include <QRegularExpression>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -83,6 +85,30 @@ double crystalliteSize(double idigArea, double laserNm) {
     return 2.4e-10 * std::pow(laserNm, 4) / idigArea;
 }
 
+std::optional<double> laserOf(const fileio::DataSpectrum& sp) {
+    static const QRegularExpression number(QStringLiteral("(\\d{3,4}(?:\\.\\d+)?)"));
+    for (const char* key : {"laser_nm", "laser", "laser wavelength", "excitation"}) {
+        const QString text = sp.metaValue(QLatin1String(key));
+        if (text.contains('+')) return std::nullopt;                      // two lasers (shifted excitation)
+        const QRegularExpressionMatch m = number.match(text);
+        if (m.hasMatch()) {
+            const double v = m.captured(1).toDouble();
+            if (v >= 200 && v <= 1100) return v;
+        }
+    }
+    // only usual laser lines: a "500 nm film" is not an excitation wavelength; two different lines say nothing
+    static const QRegularExpression named(
+        QStringLiteral("(?<![\\d.])(325|405|442|457|458|473|488|514|515|532|633|638|660|785|830|1064)(?:\\.\\d+)?\\s?nm(?![a-z])"),
+        QRegularExpression::CaseInsensitiveOption);
+    std::optional<double> found;
+    for (auto it = named.globalMatch(sp.name); it.hasNext();) {
+        const double v = it.next().captured(1).toDouble();
+        if (found && *found != v) return std::nullopt;
+        found = v;
+    }
+    return found;
+}
+
 Result analyse(const Vec& x, const Vec& y, const Options& opt) {
     if (x.size() < 10 || x.size() != y.size()) throw Error("carbon D/G: no spectrum");
     const double lo = std::min(opt.lo, opt.hi), hi = std::max(opt.lo, opt.hi);
@@ -138,7 +164,9 @@ Result analyse(const Vec& x, const Vec& y, const Options& opt) {
     r.idigHeightErr = ratioErr(r.idigHeight, D.height, D.heightErr, G.height, G.heightErr);
     r.idigArea = G.area != 0 ? D.area / G.area : kNaN;
     r.idigAreaErr = ratioErr(r.idigArea, D.area, D.areaErr, G.area, G.areaErr);
-    r.la = crystalliteSize(r.idigArea);
+    r.laserNm = opt.laserNm.value_or(kLaserNm);
+    r.la = crystalliteSize(r.idigArea, r.laserNm);
+    if (!opt.laserNm) r.notes << QStringLiteral("laser not known: L_a calculated for 532 nm");
     r.laErr = std::isfinite(r.la) ? r.la * relErr(r.idigArea, r.idigAreaErr) : kNaN;
 
     if (opt.secondOrder) {
@@ -219,7 +247,7 @@ std::vector<QStringList> Result::rows() const {
                    model == Model::Sadezky ? QStringLiteral("D1/G") : QString()});
     out.push_back({QStringLiteral("I_D/I_G (height)"), num(idigHeight, 3), num(idigHeightErr, 3),
                    model == Model::Sadezky ? QStringLiteral("D1/G") : QString()});
-    out.push_back({QStringLiteral("L_a (Cançado, from the area ratio, λ = 532 nm)"), num(la, 2), num(laErr, 2),
+    out.push_back({QStringLiteral("L_a (Cançado, from the area ratio, λ = %1 nm)").arg(laserNm, 0, 'g', 5), num(la, 2), num(laErr, 2),
                    QStringLiteral("nm")});
     auto addBand = [&](const Band& b) {
         out.push_back({b.name + QStringLiteral(" position"), num(b.position, 1), num(b.positionErr, 2), cm});

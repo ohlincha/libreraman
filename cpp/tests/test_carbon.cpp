@@ -197,6 +197,36 @@ private slots:
         QVERIFY(std::isnan(carbon::crystalliteSize(-1.0)));
     }
 
+    void laser() {
+        // L_a goes with λ⁴: a 405 nm spectrum must not be calculated with 532 nm (three times too large)
+        const Vec x = axis();
+        const Vec y = make(x, Spec{});
+        carbon::Options o;
+        const carbon::Result assumed = carbon::analyse(x, y, o);
+        QCOMPARE(assumed.laserNm, 532.0);
+        QVERIFY(assumed.notes.join(' ').contains("laser not known"));
+        o.laserNm = 405;
+        const carbon::Result r = carbon::analyse(x, y, o);
+        COMPARE_NUM(r.la, assumed.la * std::pow(405.0 / 532.0, 4), 0.0, 1e-9, "L_a at 405 nm");
+        QVERIFY(!r.notes.join(' ').contains("laser not known"));
+        QVERIFY(r.table().contains(QStringLiteral("λ = 405 nm")));
+
+        fileio::DataSpectrum sp;
+        sp.name = "cathode_405nm_10s_5percent";
+        QCOMPARE(carbon::laserOf(sp).value_or(0), 405.0);
+        sp.name = "film 500 nm thick";                          // not a laser line
+        QVERIFY(!carbon::laserOf(sp));
+        sp.name = "405nm and 532nm";                            // which one?
+        QVERIFY(!carbon::laserOf(sp));
+        sp.name = "powder";
+        QVERIFY(!carbon::laserOf(sp));
+        sp.name = "powder_405nm";
+        sp.setMeta("laser_nm", "532.1");                        // the metadata come first
+        QCOMPARE(carbon::laserOf(sp).value_or(0), 532.1);
+        sp.setMeta("laser_nm", "785 + 852 (shifted excitation)");
+        QVERIFY(!carbon::laserOf(sp));
+    }
+
     void errors() {
         const Vec x = axis(100, 1200);
         QVERIFY(golden::throws<Error>([&] { carbon::analyse(x, Vec(x.size(), 1.0)); }));

@@ -47,13 +47,9 @@ OSF_REF = {
 OSF = {
     "ABS": ("ABS (acrylonitrile butadiene styrene)", "", "9003-56-9", "polymer", ["ABS"]),
     "algin": ("Alginate", "", "9005-38-3", "biopolymer", ["alginate", "binder"]),
-    "BR": ("Butadiene rubber (BR)", "", "9003-17-2", "polymer", ["rubber"]),
     "calcium carbonate": ("Calcium carbonate (biogenic)", "CaCO3", "471-34-1", "mineral", ["calcite", "aragonite"]),
     "CA": ("Cellulose acetate (CA)", "", "9004-35-7", "polymer", ["cellulose"]),
-    "cellulose": ("Cellulose (measured spectrum)", "(C6H10O5)n", "9004-34-6", "biopolymer",
-                  ["cellulose", "fibre"]),
     "charcoal": ("Charcoal", "C", "", "carbon", ["carbon", "amorphous carbon"]),
-    "chitin": ("Chitin", "", "1398-61-4", "biopolymer", ["chitin"]),
     "EPS": ("Expanded polystyrene (EPS)", "", "9003-53-6", "polymer", ["PS", "foam"]),
     "FEP": ("FEP (fluorinated ethylene propylene)", "", "25067-11-2", "polymer", ["fluoropolymer"]),
     "FPM": ("Fluoroelastomer (FPM/FKM)", "", "", "polymer", ["fluoropolymer", "rubber", "O-ring"]),
@@ -86,10 +82,12 @@ OSF = {
     "PVA": ("Poly(vinyl alcohol) (PVA)", "", "9002-89-5", "polymer", ["binder"]),
     "PVC": ("Poly(vinyl chloride) (PVC)", "", "9002-86-2", "polymer", []),
     "PVDF": ("PVDF (measured spectrum)", "(C2H2F2)n", "24937-79-9", "polymer", ["binder", "fluoropolymer"]),
-    "SBS": ("SBS (styrene butadiene styrene)", "", "9003-55-8", "polymer", ["rubber", "SBR-like"]),
     "UHMW": ("Polyethylene, ultra-high molecular weight (UHMWPE)", "(C2H4)n", "9002-88-4", "polymer",
              ["PE", "separator"]),
 }
+# left out: BR (PLAS226), cellulose (BIOL005) and chitin (BIOL022): the spectra are carbon D and G bands (filler or burnt
+#   by the laser), without the bands of the polymer: every carbon black was identified as rubber or cellulose
+# left out: SBS (PLAS113): the spectrum is polyethylene (no styrene 1001 and 3060, no butadiene 1665)
 # left out: unidentified field samples, bone/dentin/proteins, and ambiguous labels (P, BPF, PSA, PPE)
 
 
