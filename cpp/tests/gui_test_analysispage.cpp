@@ -10,6 +10,7 @@
 #include <QComboBox>
 #include <QDir>
 #include <QFile>
+#include <QLabel>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -237,6 +238,43 @@ private slots:
         const auto& c = page.nnlsResult()->coefficients;
         QVERIFY2(std::abs(c[0] - 1.0) < 0.02 && c[1] < 0.02 && c[2] < 0.02,
                  qPrintable(QString("%1 %2 %3").arg(c[0]).arg(c[1]).arg(c[2])));
+    }
+
+    // L_a in a set with two lasers and one spectrum whose laser is not known
+    void carbonTrendLaser() {
+        using namespace lr::bandtrend;
+        std::vector<fileio::DataSpectrum> all;
+        for (int k = 0; k < 3; ++k) {
+            fileio::DataSpectrum d;
+            d.name = QStringLiteral("spot %1").arg(k);
+            for (double x = 800; x < 2000; x += 2) {
+                auto lor = [x](double p, double w) { return 1 / (1 + std::pow((x - p) / (w / 2), 2)); };
+                d.x.push_back(x);
+                d.y.push_back(900 * lor(1350, 150) + 1000 * lor(1585, 80));
+            }
+            all.push_back(d);
+        }
+        all[0].setMeta("laser_nm", "532");
+        all[1].name = "spot 1 405nm";
+        AnalysisPage page;
+        page.resize(1400, 900);
+        page.show();
+        page.setSpectra(all);
+        chemo::Preprocess p;
+        p.baseline = "none";
+        page.setPreprocess(p);
+        page.showMethod(AnalysisPage::Method::Trends);
+        const int b = page.addTrendBand(1200, 1700);
+        page.setTrendQuantity(b, Quantity::CarbonLa);
+        page.runTrends(true);
+        const Series s = page.trendSeries(b);
+        QCOMPARE(int(s.value.size()), 3);
+        QVERIFY(std::isfinite(s.value[0]) && std::isnan(s.value[2]));
+        QVERIFY(std::abs(s.value[1] / s.value[0] / std::pow(405.0 / 532.0, 4) - 1) < 1e-6);
+        bool told = false;
+        for (const QLabel* l : page.findChildren<QLabel*>())
+            told = told || (l->text().contains("no L_a for 1 of 3 spectra") && l->text().contains("405, 532 nm"));
+        QVERIFY(told);
     }
 
     void peakTrends() {

@@ -838,7 +838,31 @@ private slots:
                          own = put("Poly(vinyl alcohol) (PVA)", "our film");
             for (qint64 id : {pc, oldPet, own}) edit(id);
             was.setInfo("reference_version", "9");
-            QCOMPARE(addReferenceEntries(was), referenceCount());
+            // before the update, and in a library that cannot be updated, the wrong spectra are not searched either
+            match::Matcher before;
+            before.load(was);
+            QCOMPARE(int(before.size()), 1);                 // "our film"
+            // a failure half way (here: one insert refused) leaves the library as it was
+            const auto sql = [&](const QString& s) {
+                {
+                    QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "trigger");
+                    db.setDatabaseName(file("reference-withdrawn.sqlite"));
+                    QVERIFY(db.open());
+                    QSqlQuery q(db);
+                    QVERIFY2(q.exec(s), qPrintable(q.lastError().text()));
+                }
+                QSqlDatabase::removeDatabase("trigger");
+            };
+            sql("CREATE TRIGGER full BEFORE INSERT ON entries WHEN NEW.name = 'Benzene' BEGIN SELECT RAISE(ABORT, 'disk full'); END");
+            QVERIFY_THROWS_EXCEPTION(Error, addReferenceEntries(was));
+            QCOMPARE(was.count(), 4);
+            QCOMPARE(was.info("reference_version"), QString("9"));
+            QCOMPARE(was.get(pc)->notes, QString("my note"));
+            sql("DROP TRIGGER full");
+            ReferenceUpdate report;
+            QCOMPARE(addReferenceEntries(was, &report), referenceCount());
+            QCOMPARE(report.removed, QStringList{"Poly(lactic acid) (PLA)"});
+            QCOMPARE(report.kept.size(), 2);
             QCOMPARE(was.count(), referenceCount() + 3);
             for (qint64 id : {pc, oldPet}) {
                 const Entry e = *was.get(id);
@@ -859,6 +883,40 @@ private slots:
             QVERIFY(!was.get(own)->tags.contains("withdrawn"));
             QCOMPARE(addReferenceEntries(was), 0);
             QCOMPARE(was.get(pc)->notes.count("Withdrawn"), 1);
+            // an own spectrum added to such an entry is searched, with its own bands; the wrong one is not
+            Entry both = *was.get(pc);
+            SpectrumData mine;
+            mine.label = "our PC sheet";
+            for (int i = 0; i < 600; ++i) {
+                const double u = (200 + 3.0 * i - 889) / 8;
+                mine.x.push_back(200 + 3.0 * i);
+                mine.y.push_back(1000 * std::exp(-u * u) + i % 3);
+            }
+            both.spectra.push_back(mine);
+            both.peaks = {{1615, 1, 10, {}}};
+            was.update(both);
+            const auto hits = [&] {
+                match::Matcher m;
+                m.load(was);
+                return m.search(mine.x, mine.y, 1);
+            }();
+            QVERIFY(!hits.empty() && hits[0].id == pc && hits[0].score > 0.99);
+            // unedited by its dates, but with a second spectrum: not the shipped entry any more, stays
+            Entry extra;
+            extra.name = "Chitin";
+            extra.source = Source::Literature;
+            extra.provenance["reference_key"] = "polymers:Chitin";
+            extra.spectra = {mine, mine};
+            extra.spectra[0].label = "OSF BIOL022 (532 nm)";
+            const qint64 chitin = was.add(extra);
+            was.setInfo("reference_version", "9");
+            addReferenceEntries(was);
+            QVERIFY(was.get(chitin) && was.get(chitin)->spectra.size() == 2);
+            QVERIFY(was.get(pc) && was.get(pc)->spectra.size() == 2);
+            // a library of a newer version is left alone
+            was.setInfo("reference_version", QString::number(referenceVersion() + 1));
+            QVERIFY_THROWS_EXCEPTION(Error, addReferenceEntries(was));
+            QCOMPARE(was.info("reference_version").toInt(), referenceVersion() + 1);
         }
     }
 
@@ -895,6 +953,35 @@ private slots:
                                      [w](const PeakEntry& p) { return std::abs(p.position - w) <= 8; }),
                          qPrintable(QString("%1: no band at %2").arg(name).arg(w)));
         }
+    }
+
+    // The remark beside the hits: only for carbon, also with another compound beside it, never for the shipped spectra
+    // of other materials.
+    void carbonRemark() {
+        Library lib;
+        lib.open(file("carbon-remark.sqlite"));
+        addReferenceEntries(lib);
+        for (const Entry& e : lib.find(Filter{}, true))
+            if (const SpectrumData* s = e.preferredSpectrum(); s && e.formula != "C")
+                QVERIFY2(!match::carbonDominates(s->x, s->y), qPrintable(e.name));
+        const auto make = [](double d, double g, double gw, double lfp, unsigned seed) {
+            std::pair<Vec, Vec> out;
+            auto lor = [](double x, double p, double w) { return 1 / (1 + std::pow((x - p) / (w / 2), 2)); };
+            for (double x = 100; x < 3200; x += 2) {
+                seed = seed * 1103515245u + 12345u;
+                const double noise = double((seed >> 16) & 0x7fff) / 32768.0 - 0.5;
+                out.first.push_back(x);
+                out.second.push_back(500 + 0.05 * x + d * lor(x, 1348, gw * 2) + g * lor(x, 1585, gw) +
+                                     lfp * lor(x, 950, 12) + 20 * noise);
+            }
+            return out;
+        };
+        const auto test = [&](const std::pair<Vec, Vec>& s) { return match::carbonDominates(s.first, s.second); };
+        QVERIFY(test(make(950, 1000, 80, 0, 1)));      // carbon black
+        QVERIFY(test(make(950, 1000, 80, 150, 2)));    // with LiFePO4 beside it
+        QVERIFY(test(make(200, 1000, 25, 0, 3)));      // graphite
+        QVERIFY(!test(make(300, 300, 80, 1500, 4)));   // LiFePO4 stronger
+        QVERIFY(!test(make(0, 0, 80, 0, 5)));          // noise
     }
 
     void searchFluorescent() {

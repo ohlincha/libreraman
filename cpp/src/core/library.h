@@ -21,6 +21,7 @@
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -110,6 +111,8 @@ public:
     void update(const Entry& e, bool keepData);
     void remove(qint64 id);
     void remove(const std::vector<qint64>& ids);
+    // Runs f in one transaction: everything it changes is kept, or (f throws) nothing.
+    void transaction(const std::function<void()>& f);
     std::optional<Entry> get(qint64 id, bool withData = true) const;
     std::vector<Entry> find(const Filter& f = {}, bool withData = false) const;   // sorted by name
     int count() const;
@@ -174,8 +177,18 @@ void createDemo(Library& lib, bool withStandards = true);
 // Reference entries shipped with LibreRaman (resources/reference/*.json): literature band positions with
 // citations, as peak lists (source Literature, tag "reference", provenance "reference_key"). Adds the ones not
 // yet in `lib` and records info "reference_version"; returns how many were added. Throws lr::Error if `lib` is
-// read-only.
-int addReferenceEntries(Library& lib);
+// read-only or its entries come from a newer LibreRaman. An older set is brought up to date in one transaction:
+// entries the user never edited are replaced or, if withdrawn, removed; edited ones stay (a withdrawn one with a note
+// and the tag "withdrawn").
+struct ReferenceUpdate {
+    int added = 0;
+    QStringList removed;                        // names of removed entries whose spectrum showed another material
+    QStringList kept;                           // names of edited entries that still hold such a spectrum
+};
+int addReferenceEntries(Library& lib, ReferenceUpdate* report = nullptr);
+// `s` of entry `e` is a shipped reference spectrum that showed another material (resources/reference/withdrawn.json).
+// Never searched, whether or not the library file could be brought up to date.
+bool isWithdrawn(const Entry& e, const SpectrumData& s);
 int referenceVersion();                         // of the shipped set (info "reference_version" in a library)
 int referenceCount();                           // entries in the shipped set
 // The simulator spectrum of `sample` (simulatorData() name) on the factory shift axis, counts per second.

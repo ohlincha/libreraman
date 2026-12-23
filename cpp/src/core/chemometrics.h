@@ -33,6 +33,7 @@ struct DataMatrix {
     QStringList names;               // n names
     Vec times;                       // n values: elapsed seconds since the first spectrum, or 0..n-1
     bool hasTimes = false;           // false: times are the spectrum index
+    Vec lasers;                      // n values: excitation wavelength (nm, carbon::laserOf); 0 = not known
 
     int rows() const { return int(D.rows()); }
     int cols() const { return int(D.cols()); }

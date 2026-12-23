@@ -7,6 +7,7 @@
 #include <numeric>
 #include <set>
 
+#include "carbon.h"
 #include "errors.h"
 #include "peaks.h"
 #include "processing.h"
@@ -283,6 +284,36 @@ Eigen::VectorXd nnls(const Eigen::MatrixXd& A, const Eigen::VectorXd& b, int max
     return x;
 }
 
+bool carbonDominates(const Vec& xIn, const Vec& yIn) {
+    Vec x, y;
+    sortedFinite(xIn, yIn, x, y);
+    if (x.size() < 50 || x.front() > 1250 || x.back() < 1700) return false;
+    const Vec base = processing::baseline(x, y, QStringLiteral("arpls"), 6.0);
+    for (size_t i = 0; i < y.size(); ++i) y[i] -= base[i];
+    carbon::Result r;
+    try {
+        carbon::Options o;
+        o.secondOrder = false;
+        r = carbon::analyse(x, y, o);
+    } catch (const std::exception&) {
+        return false;
+    }
+    if (r.d < 0 || r.g < 0) return false;
+    const carbon::Band &d = r.bands[size_t(r.d)], &g = r.bands[size_t(r.g)];
+    const double noise = peaks::noiseLevel(y);
+    if (d.position < 1310 || d.position > 1420 || g.position < 1550 || g.position > 1620) return false;
+    if (d.fwhm < 25 || d.fwhm > 350 || g.fwhm < 12 || g.fwhm > 200) return false;       // broader than molecular bands
+    if (d.fwhm < 0.6 * g.fwhm) return false;             // D is not much narrower than G (polyimide: 42 and 134)
+    if (g.height < 5 * noise || g.height < 3 * g.heightErr || d.height < 3 * noise || d.height < 3 * d.heightErr) return false;
+    // nothing stronger outside D, G and their overtones, and nothing else strong between them
+    const Vec s = processing::smooth(y, 9);
+    double other = 0;
+    for (size_t i = 10; i + 10 < x.size(); ++i)          // not the ends, where the baseline is uncertain
+        if (x[i] > 150 && (x[i] < 1150 || (x[i] > 1720 && x[i] < 2450) || x[i] > 3000)) other = std::max(other, s[i]);
+    const double top = std::max(d.height, g.height);
+    return other < top && r.fit.rms < 0.12 * top + 1.5 * noise;
+}
+
 // ------------------------------------------------------------------------------------------------ Matcher
 void Matcher::setPreprocess(const Preprocess& p) {
     pre_ = p;
@@ -308,11 +339,21 @@ void Matcher::setBandWidth(double fwhm) const {
 
 void Matcher::load(const library::Library& lib, const Filter& f) {
     refs_.clear();
-    for (const Entry& e : lib.find(f, true))
-        if (!e.tags.contains(QStringLiteral("withdrawn"))) add(e);   // not the named material (addReferenceEntries)
+    for (const Entry& e : lib.find(f, true)) add(e);
 }
 
-void Matcher::add(const Entry& e) {
+void Matcher::add(const Entry& entry) {
+    Entry e = entry;
+    // shipped spectra that showed another material are never compared; a spectrum the user added beside one is, with
+    // its own bands (the entry's band table came from the wrong spectrum)
+    const size_t held = e.spectra.size();
+    e.spectra.erase(std::remove_if(e.spectra.begin(), e.spectra.end(),
+                                   [&](const library::SpectrumData& s) { return library::isWithdrawn(entry, s); }),
+                    e.spectra.end());
+    if (e.spectra.size() < held) {
+        if (e.spectra.empty()) return;
+        e.peaks.clear();
+    }
     Ref r;
     r.meta = e;
     r.meta.spectra.clear();

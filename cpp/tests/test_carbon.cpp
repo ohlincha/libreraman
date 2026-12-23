@@ -228,6 +228,16 @@ private slots:
         QCOMPARE(carbon::laserOf(sp).value_or(0), 532.1);
         sp.setMeta("laser_nm", "785 + 852 (shifted excitation)");
         QVERIFY(!carbon::laserOf(sp));
+        fileio::DataSpectrum own;
+        own.name = "series t=0.0s";
+        own.setMeta("channel", "532 nm");                       // our series tables
+        QCOMPARE(carbon::laserOf(own).value_or(0), 532.0);
+        fileio::DataSpectrum power;
+        power.setMeta("laser", "450 mW");                       // a power, not a wavelength
+        QVERIFY(!carbon::laserOf(power));
+        power.name = "a 632.8 nm";
+        power.source = "a_633nm.txt";
+        QCOMPARE(carbon::laserOf(power).value_or(0), 632.8);
     }
 
     void errors() {
@@ -249,7 +259,7 @@ private slots:
         b.hi = 1700;
         b.quantity = bandtrend::Quantity::CarbonIdIgArea;
         QVERIFY(bandtrend::needsFit(b.quantity));
-        const bandtrend::Measure m = bandtrend::measure(x, y, b, true);
+        const bandtrend::Measure m = bandtrend::measure(x, y, b, true, 532);
         const carbon::Result r = carbon::analyse(x, y);
         COMPARE_NUM(m.value(bandtrend::Quantity::CarbonIdIgArea), r.idigArea, 0.0, 1e-9, "trend I_D/I_G (area)");
         COMPARE_NUM(m.error(bandtrend::Quantity::CarbonIdIgArea), r.idigAreaErr, 0.0, 1e-9, "trend error");
@@ -258,6 +268,11 @@ private slots:
         COMPARE_NUM(m.value(bandtrend::Quantity::CarbonGPosition), r.value("g_position"), 0.0, 1e-9, "trend G position");
         QCOMPARE(bandtrend::quantityUnit(bandtrend::Quantity::CarbonLa), QString("nm"));
         QVERIFY(bandtrend::isPosition(bandtrend::Quantity::CarbonGPosition));
+        // L_a with the laser of the spectrum; not known: no L_a (the ratio stays)
+        const double la405 = bandtrend::measure(x, y, b, true, 405).la;
+        COMPARE_NUM(la405, r.la * std::pow(405.0 / 532.0, 4), 0.0, 1e-9, "trend L_a at 405 nm");
+        const bandtrend::Measure unknown = bandtrend::measure(x, y, b, true);
+        QVERIFY(std::isnan(unknown.la) && std::isnan(unknown.laErr) && unknown.idigArea == m.idigArea);
         // without fitting: NaN
         QVERIFY(std::isnan(bandtrend::measure(x, y, b, false).value(bandtrend::Quantity::CarbonIdIgArea)));
     }

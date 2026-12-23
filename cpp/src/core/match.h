@@ -68,6 +68,9 @@ double hqi(const Vec& a, const Vec& b);                 // equal-length vectors
 // Peaks of a spectrum for peak search: arPLS (strength 6) baseline, peaks::pick(snr) above 50 cm^-1, the maxPeaks highest,
 // relative heights.
 std::vector<library::PeakEntry> pickPeaks(const Vec& x, const Vec& y, double snr = 5.0, int maxPeaks = 40);
+// The strongest bands of a (raw) spectrum are the broad D and G bands of carbon. The correlation then follows the
+// carbon; the hits say nothing about weaker compounds beside it.
+bool carbonDominates(const Vec& x, const Vec& y);
 struct PeakScore {
     double score = 0;
     int matched = 0, libraryPeaks = 0, queryPeaks = 0;  // counted inside the common range

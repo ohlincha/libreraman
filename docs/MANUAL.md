@@ -237,9 +237,41 @@ nylon, PET, PMMA, polyimide and more; Miller et al. 2022, CC BY 4.0), 415 minera
 sapphire, calcite, gypsum, TiO₂, metal oxides and more; CC0, mostly 532 nm) and 7 battery-interphase compounds at
 488 nm (Li₂CO₃, LiPF₆, Li₂O, lithium acetate, MnF₂, NiF₂, PEO; Karapin-Springorum et al. 2025, CC0). The licence
 and citation are in each entry. New versions of
-LibreRaman add new reference entries to the default library; entries you edited are kept. **Library ▸ Add
-reference entries** adds them to any other library. Peak tables picked automatically by an older version (0.3.1 or older) are
+LibreRaman update the reference entries of the default library; your own entries and the ones you edited are kept. **Library ▸ Add
+reference entries** does the same for any other library. Peak tables picked automatically by an older version (0.3.1 or older) are
 re-picked the same way the first time the library is opened for writing; edited peak tables are kept.
+
+**Black samples.** When the D and G bands of carbon are the strongest bands of the spectrum, a sentence below the results
+says so: the search then ranks the carbon, and weaker compounds beside it (binder, active material) are not judged,
+neither by the full-spectrum hits nor by *Mixture*.
+
+### Withdrawn reference spectra
+
+Version 0.7.7 withdrew these measured spectra: they do not show the named material, or cannot be shown to. **Check hits on
+them from earlier versions again.** They came from the open data sets as published; the entries' band lists from the
+literature are not affected.
+
+| Entry | What the spectrum shows |
+|---|---|
+| Butadiene rubber (BR), Cellulose (measured spectrum), Chitin | D and G bands of carbon |
+| SBS | no bands of styrene or butadiene |
+| PFA, fluoroelastomer (FPM/FKM) | polyethylene or similar |
+| Polycarbonate (PC), PBS, poly(vinyl alcohol) (PVA) | a terephthalate polyester, as PET |
+| PBAT | cannot be told from PET |
+| Poly(lactic acid) (PLA) | polypropylene and a foreign band at 835 cm⁻¹ |
+| PVC, natural rubber latex, nitrile rubber (NBR) | a phthalocyanine pigment |
+| Polystyrene (measured spectrum) | a dye beside polystyrene; use *Expanded polystyrene (EPS)* |
+| UHMWPE, cellulose acetate, alginate | fluorescence, no bands of the polymer |
+| PET (measured spectrum) | fluorescence; replaced by the spectrum of another sample |
+| Europium oxide, samarium(III) oxide | luminescence of the ion, not Raman bands |
+| Tungsten dioxide | WO₃ |
+| Vanadium(IV) oxide | V₂O₅ |
+| Lithium metaborate | mostly lithium carbonate |
+| Pyrite | bands at 321, 342 and 362 cm⁻¹ instead of 343, 379 and 430 |
+
+The spectra are removed from the default library at the first start. An entry you edited stays, with the reason in its
+notes and the tag *withdrawn*. In any library, also a read-only one, the withdrawn spectra are no longer used in
+searches; a spectrum of your own in such an entry is.
 
 ## Analysis
 
@@ -247,7 +279,8 @@ Multivariate analysis of a data set (e.g. a time series): **PCA**, **EFA**, **MC
 non-negativity, unimodality and closure constraints), **NNLS fit** against known spectra, and **Peak trends**
 (band areas vs time with kinetic fits). Peak trends also offer the carbon D/G quantities *Carbon I_D/I_G
 (area)*, *(height)*, *Carbon L_a* and *Carbon G position* (D Lorentzian + G BWF as in **Tools ▸ Carbon D/G
-analysis…**; the fit region is the band's range if it spans 1300–1620 cm⁻¹, else 950–1800 cm⁻¹). Computed spectra from Gaussian, ORCA, xtb and others can be loaded for
+analysis…**; the fit region is the band's range if it spans 1300–1620 cm⁻¹, else 950–1800 cm⁻¹). *Carbon L_a* is calculated with the laser of each spectrum, taken from
+the file or its name; a spectrum whose laser is not known gets no L_a, and the note below the plot says so. Computed spectra from Gaussian, ORCA, xtb and others can be loaded for
 comparison.
 
 ## Calibration

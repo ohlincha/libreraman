@@ -87,8 +87,10 @@ double crystalliteSize(double idigArea, double laserNm) {
 }
 
 std::optional<double> laserOf(const fileio::DataSpectrum& sp) {
-    static const QRegularExpression number(QStringLiteral("(\\d{3,4}(?:\\.\\d+)?)"));
-    for (const char* key : {"laser_nm", "laser", "laser wavelength", "excitation"}) {
+    static const QRegularExpression number(
+        QStringLiteral("(?<![\\d.])(\\d{3,4}(?:\\.\\d+)?)(?![\\d.])(?!\\s*[mµu]?W)"));       // not a power: "laser: 450 mW"
+    // "channel: 532 nm" is what our own series tables carry
+    for (const char* key : {"laser_nm", "laser", "laser wavelength", "excitation", "channel"}) {
         const QString text = sp.metaValue(QLatin1String(key));
         if (text.contains('+')) return std::nullopt;                      // two lasers (shifted excitation)
         const QRegularExpressionMatch m = number.match(text);
@@ -107,7 +109,7 @@ std::optional<double> laserOf(const fileio::DataSpectrum& sp) {
             const QRegularExpressionMatch m = it.next();
             const double v = (m.captured(1) + m.captured(2)).toDouble();
             if (found && std::abs(*found - v) > 1) return std::nullopt;        // 514 and 514.5 are the same line
-            found = v;
+            if (!found || !m.captured(2).isEmpty()) found = v;                 // 632.8 rather than 633
         }
     }
     return found;

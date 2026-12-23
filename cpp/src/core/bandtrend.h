@@ -92,7 +92,8 @@ struct Measure {
 
 // One band in one spectrum (x ascending). fit: also the fitted quantities (slower); for a carbon quantity the
 // carbon D/G analysis instead of the band's profile fit.
-Measure measure(const Vec& x, const Vec& y, const Band& band, bool fit);
+// laserNm: excitation wavelength, for L_a only; 0 = not known: L_a is NaN, never calculated with an assumed laser.
+Measure measure(const Vec& x, const Vec& y, const Band& band, bool fit, double laserNm = 0);
 
 // Start values for fitting `band` in every spectrum: peaks picked on `y` (normally the mean spectrum) in the
 // region (pick(snr 4) on the whole spectrum, as peaks::fit); without any, one peak at the region's maximum.
@@ -106,7 +107,8 @@ QString defaultName(double position);                  // "1052 cm⁻¹"
 // result[b][i - from]. stop: checked between spectra (the result is then incomplete).
 std::vector<std::vector<Measure>> measureSeries(const Vec& x, const std::vector<Vec>& rows,
                                                 const std::vector<Band>& bands, size_t from = 0,
-                                                const std::atomic<bool>* stop = nullptr);
+                                                const std::atomic<bool>* stop = nullptr,
+                                                const Vec& lasers = {});   // per row (nm), see measure()
 
 // ---- trends
 struct Series {

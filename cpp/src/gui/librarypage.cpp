@@ -571,11 +571,21 @@ bool LibraryPage::setLibraryPath(const QString& path, bool readOnly) {
         return false;
     }
     // the default library carries the shipped reference entries (literature band lists), new ones included
-    if (!readOnly && QFileInfo(path) == QFileInfo(defaultLibraryPath()) &&
-        m_lib->info(QStringLiteral("reference_version")).toInt() < library::referenceVersion()) {
+    QString note, noteTip;
+    if (!readOnly && QFileInfo(path) == QFileInfo(defaultLibraryPath())) {
         try {
-            if (const int n = library::addReferenceEntries(*m_lib))
-                emit message(QStringLiteral("Reference entries added or updated: %1").arg(n));
+            library::ReferenceUpdate r;
+            if (m_lib->info(QStringLiteral("reference_version")).toInt() < library::referenceVersion() &&
+                library::addReferenceEntries(*m_lib, &r))
+                emit message(QStringLiteral("Reference entries added or updated: %1").arg(r.added));
+            const int wrong = int(r.removed.size() + r.kept.size());
+            if (wrong > 0) {
+                note = (wrong == 1 ? QStringLiteral("1 reference spectrum showed another material and was withdrawn")
+                                   : QStringLiteral("%1 reference spectra showed another material and were withdrawn").arg(wrong)) +
+                       QStringLiteral(": check earlier matches again.");
+                noteTip = (r.removed + r.kept).join('\n');
+                emit message(note + ' ' + (r.removed + r.kept).join(QStringLiteral("; ")));
+            }
         } catch (const Error& e) {
             emit message(QStringLiteral("Reference entries not added: %1").arg(QString::fromUtf8(e.what())));
         }
@@ -584,14 +594,26 @@ bool LibraryPage::setLibraryPath(const QString& path, bool readOnly) {
     m_hits.clear();
     m_mixtures.clear();
     fillResults();
-    updateHeader();
-    updateFilters();
-    fillTable();
+    try {
+        updateHeader(note);
+        m_libInfo->setToolTip(noteTip);
+        updateFilters();
+        fillTable();
+    } catch (const Error& e) {                      // opened, but its tables cannot be read
+        const QString msg = QString::fromUtf8(e.what());
+        m_lib->close();
+        updateHeader(msg);
+        updateFilters();
+        fillTable();
+        emit message(msg);
+        return false;
+    }
     emit libraryChanged(m_lib->path());
     return true;
 }
 
 void LibraryPage::updateHeader(const QString& error) {
+    m_libInfo->setToolTip({});
     const QString muted = theme::mutedText().name();
     if (!m_lib->isOpen()) {
         m_libName->setText(QStringLiteral("No library open"));
@@ -1053,7 +1075,11 @@ void LibraryPage::fillResults() {
                                        .arg(m_tol->value())
                                  : QStringLiteral("Non-negative least squares on the top hits; fractions refer to "
                                                   "normalised reference spectra.");
-        m_resultInfo->setText(info + QStringLiteral(" Searched %1 entries.").arg(m_matcher.size()));
+        info += QStringLiteral(" Searched %1 entries.").arg(m_matcher.size());
+        if (match::carbonDominates(m_qx, m_qy))
+            info += QStringLiteral(" The strongest bands are the D and G bands of carbon: the search ranks the carbon; "
+                                   "weaker compounds beside it are not judged.");
+        m_resultInfo->setText(info);
     }
 }
 

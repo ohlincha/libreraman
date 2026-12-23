@@ -271,6 +271,11 @@ struct Library::Impl {
         if (!q.exec(sql)) fail(QStringLiteral("library database error: %1").arg(q.lastError().text()));
         return q;
     }
+    // After the last next(): a read error ends the rows like their end does. Unnoticed, an entry read in part would
+    // lose the rest when it is saved again.
+    void readAll(const QSqlQuery& q) const {
+        if (q.lastError().isValid()) fail(QStringLiteral("library database error: %1").arg(q.lastError().text()));
+    }
     QVariant scalar(const QString& sql) const {
         QSqlQuery q = exec(sql);
         return q.next() ? q.value(0) : QVariant();
@@ -701,6 +706,13 @@ void Library::update(const Entry& e, bool keepData) {
     tx.commit();
 }
 
+void Library::transaction(const std::function<void()>& f) {
+    d->requireWritable();
+    Impl::Tx tx(*d);
+    f();
+    tx.commit();
+}
+
 void Library::remove(qint64 id) { remove(std::vector<qint64>{id}); }
 
 void Library::remove(const std::vector<qint64>& ids) {
@@ -731,6 +743,7 @@ std::optional<Entry> Library::get(qint64 id, bool withData) const {
         while (qs.next())
             e.spectra.push_back({qs.value(0).toLongLong(), qs.value(1).toString(), qs.value(2).toInt() != 0,
                                  fromBlob(qs.value(3).toByteArray()), fromBlob(qs.value(4).toByteArray())});
+        d->readAll(qs);
         QSqlQuery qp(d->db);
         qp.prepare("SELECT position, intensity, width, label FROM peaks WHERE entry_id = ? ORDER BY position");
         qp.addBindValue(id);
@@ -738,6 +751,7 @@ std::optional<Entry> Library::get(qint64 id, bool withData) const {
         while (qp.next())
             e.peaks.push_back({qp.value(0).toDouble(), qp.value(1).toDouble(), qp.value(2).toDouble(),
                                qp.value(3).toString()});
+        d->readAll(qp);
     }
     return e;
 }
@@ -756,6 +770,7 @@ std::vector<Entry> Library::find(const Filter& f, bool withData) const {
     d->exec(q);
     std::vector<Entry> out;
     while (q.next()) out.push_back(d->readEntry(q));
+    d->readAll(q);
     if (!withData || out.empty()) return out;
 
     std::unordered_map<qint64, size_t> index;
@@ -775,6 +790,7 @@ std::vector<Entry> Library::find(const Filter& f, bool withData) const {
         out[it->second].spectra.push_back({qs.value(1).toLongLong(), qs.value(2).toString(), qs.value(3).toInt() != 0,
                                            fromBlob(qs.value(4).toByteArray()), fromBlob(qs.value(5).toByteArray())});
     }
+    d->readAll(qs);
     QSqlQuery qp(d->db);
     qp.setForwardOnly(true);
     qp.prepare("SELECT entry_id, position, intensity, width, label FROM peaks WHERE entry_id IN (" + sub +
@@ -787,6 +803,7 @@ std::vector<Entry> Library::find(const Filter& f, bool withData) const {
         out[it->second].peaks.push_back({qp.value(1).toDouble(), qp.value(2).toDouble(), qp.value(3).toDouble(),
                                          qp.value(4).toString()});
     }
+    d->readAll(qp);
     return out;
 }
 
@@ -1355,7 +1372,8 @@ std::vector<Entry> referenceSet() {
 struct Withdrawn {
     QString label, reason;   // label: start of the spectrum's label, tells it from a later replacement
 };
-QHash<QString, Withdrawn> withdrawnSet() {
+const QHash<QString, Withdrawn>& withdrawnSet() {
+    static const QHash<QString, Withdrawn> set = [] {
     QFile f(QStringLiteral(":/core/reference/withdrawn.json"));
     if (!f.open(QIODevice::ReadOnly)) throw Error("reference data missing: withdrawn.json");
     QHash<QString, Withdrawn> out;
@@ -1364,59 +1382,79 @@ QHash<QString, Withdrawn> withdrawnSet() {
         out.insert(o["key"].toString(), {o["label"].toString(), o["reason"].toString()});
     }
     return out;
+    }();
+    return set;
 }
 }  // namespace
 
 int referenceVersion() { return kReferenceVersion; }
 int referenceCount() { return int(referenceSet().size()); }
 
-int addReferenceEntries(Library& lib) {
-    if (lib.readOnly()) throw Error("the library is open read-only");
+bool isWithdrawn(const Entry& e, const SpectrumData& s) {
+    const auto& set = withdrawnSet();
+    const auto w = set.constFind(e.provenance.value("reference_key").toString());
+    return w != set.constEnd() && s.label.startsWith(w->label);
+}
+
+namespace {
+void updateReference(Library& lib, ReferenceUpdate& r) {
     // Entries from an older reference set are replaced by the current ones, and entries that were retired (e.g. a
     // mislabelled database spectrum) are removed - but only if the user never edited them: an entry is unedited
-    // while its modified time equals its created time (add() sets both, update() only the modified time).
+    // while its modified time equals its created time (add() sets both, update() only the modified time) and it holds
+    // no more than the one shipped spectrum.
     // An edited entry that still holds a withdrawn spectrum stays, with a note and the tag "withdrawn"; it does not
     // keep out a replacement of the same name.
-    const QHash<QString, Withdrawn> withdrawn = withdrawnSet();
-    const bool upgrade = lib.info(QStringLiteral("reference_version")).toInt() < kReferenceVersion;
+    const int stored = lib.info(QStringLiteral("reference_version")).toInt();
+    if (stored > kReferenceVersion)
+        throw Error("the reference entries of this library come from a newer version of LibreRaman");
+    const bool upgrade = stored < kReferenceVersion;
     std::vector<Entry> current = referenceSet();
-    QSet<QString> currentKeys;
-    for (const Entry& e : current) currentKeys.insert(e.provenance.value("reference_key").toString());
     QSet<QString> have;
     std::vector<qint64> drop;
     for (const Entry& e : lib.find(Filter{})) {
         const QString k = e.provenance.value("reference_key").toString();
         if (k.isEmpty()) continue;
-        const bool unedited = e.created.isValid() && e.created == e.modified;
+        bool wrong = false;
+        std::optional<Entry> full;
+        if (withdrawnSet().contains(k)) {
+            full = lib.get(e.id);
+            wrong = full && std::any_of(full->spectra.begin(), full->spectra.end(),
+                                        [&](const SpectrumData& s) { return isWithdrawn(e, s); });
+        }
+        const bool unedited = e.created.isValid() && e.created == e.modified && e.spectrumCount <= 1;
         if (upgrade && unedited) {                       // replaced below (or retired)
             drop.push_back(e.id);
+            if (wrong) r.removed << e.name;
             continue;
         }
-        if (const auto w = withdrawn.constFind(k); w != withdrawn.constEnd()) {
-            std::optional<Entry> full = lib.get(e.id);
-            const bool wrong = full && std::any_of(full->spectra.begin(), full->spectra.end(), [&](const SpectrumData& s) {
-                return s.label.startsWith(w->label);
-            });
-            if (wrong) {
-                if (!full->tags.contains(QStringLiteral("withdrawn"))) {
-                    full->tags << QStringLiteral("withdrawn");
-                    full->notes = QStringLiteral("Withdrawn reference: %1. Not used in searches while it has the tag \"withdrawn\".\n").arg(w->reason) + full->notes;
-                    lib.update(*full, true);
-                }
-                continue;
+        if (wrong) {
+            r.kept << e.name;
+            if (!full->tags.contains(QStringLiteral("withdrawn"))) {
+                full->tags << QStringLiteral("withdrawn");
+                full->notes = QStringLiteral("Withdrawn reference: %1. The spectrum \"%2\" is not used in searches.\n")
+                                  .arg(withdrawnSet().value(k).reason, withdrawnSet().value(k).label) + full->notes;
+                lib.update(*full, true);
             }
+            continue;
         }
         have.insert(k);                                  // kept as the user left it
     }
     if (!drop.empty()) lib.remove(drop);
-    int added = 0;
     for (Entry& e : current) {
         if (have.contains(e.provenance.value("reference_key").toString())) continue;
         lib.add(std::move(e));
-        ++added;
+        ++r.added;
     }
     lib.setInfo(QStringLiteral("reference_version"), QString::number(kReferenceVersion));
-    return added;
+}
+}  // namespace
+
+int addReferenceEntries(Library& lib, ReferenceUpdate* report) {
+    if (lib.readOnly()) throw Error("the library is open read-only");
+    ReferenceUpdate r;
+    lib.transaction([&] { updateReference(lib, r); });   // all of it or nothing (disk full, power cut)
+    if (report) *report = r;
+    return r.added;
 }
 
 }  // namespace lr::library

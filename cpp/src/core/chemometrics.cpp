@@ -1,5 +1,6 @@
 // Chemometrics (see chemometrics.h for the methods and references).
 #include "chemometrics.h"
+#include "carbon.h"
 
 #include <QDateTime>
 #include <QRegularExpression>
@@ -229,6 +230,7 @@ DataMatrix DataMatrix::subset(const std::vector<int>& rowsIn) const {
         m.D.row(Eigen::Index(r)) = D.row(i);
         m.names << (i < names.size() ? names[i] : QString());
         m.times.push_back(size_t(i) < times.size() ? times[size_t(i)] : double(i));
+        m.lasers.push_back(size_t(i) < lasers.size() ? lasers[size_t(i)] : 0.0);
     }
     return m;
 }
@@ -302,6 +304,7 @@ DataMatrix buildMatrix(const std::vector<fileio::DataSpectrum>& in, double step)
         for (size_t j = 0; j < y.size(); ++j) m.D(Eigen::Index(r), Eigen::Index(j)) = y[j];
         m.names << (sp[r].name.isEmpty() ? QStringLiteral("spectrum %1").arg(r + 1) : sp[r].name);
         times.push_back(timeOf(sp[r]));
+        m.lasers.push_back(carbon::laserOf(sp[r]).value_or(0.0));
     }
     setTimes(m, times);
     return m;
@@ -329,6 +332,7 @@ DataMatrix preprocess(const DataMatrix& data, const Preprocess& p) {
     out.names = data.names;
     out.times = data.times;
     out.hasTimes = data.hasTimes;
+    out.lasers = data.lasers;
     if (data.empty()) {
         out.x = data.x;
         out.D = data.D;

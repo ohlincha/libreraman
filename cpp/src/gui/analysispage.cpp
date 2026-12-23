@@ -1957,6 +1957,9 @@ quint64 fnv(quint64 h, double v) {                // FNV-1a over the bits of one
     return h * 1099511628211ULL;
 }
 
+// Excitation wavelength of row i (nm); 0 = not known.
+double laserAt(const chemo::DataMatrix& d, size_t i) { return i < d.lasers.size() ? d.lasers[i] : 0.0; }
+
 bool intensityLike(bandtrend::Quantity q) {      // ratios and relative values make sense
     using Q = bandtrend::Quantity;
     return q == Q::Height || q == Q::Area || q == Q::FitArea || q == Q::FitHeight;
@@ -2355,6 +2358,7 @@ void AnalysisPage::runTrends(bool wait) {
     for (int i = 0; i < n; ++i) {
         quint64 h = gx;
         for (Eigen::Index j = 0; j < m_data.D.cols(); ++j) h = fnv(h, m_data.D(i, j));
+        h = fnv(h, laserAt(m_data, size_t(i)));        // L_a depends on it
         hashes[size_t(i)] = h;
     }
     const size_t before = m_trendHashes.size();
@@ -2390,7 +2394,8 @@ void AnalysisPage::runTrends(bool wait) {
         if (async && bandtrend::needsFit(band.quantity)) continue;
         TrendCache& c = m_trendCache[b];
         for (int i = int(c.rows.size()); i < n; ++i)
-            c.rows.push_back(bandtrend::measure(m_data.x, m_data.row(i), band, bandtrend::needsFit(band.quantity)));
+            c.rows.push_back(bandtrend::measure(m_data.x, m_data.row(i), band, bandtrend::needsFit(band.quantity),
+                                                laserAt(m_data, size_t(i))));
     }
     if (async) {
         if (m_trendBusy) m_trendAgain = true;     // one at a time: runs again for the newest data afterwards
@@ -2419,12 +2424,14 @@ void AnalysisPage::runTrendsAsync() {
     if (ids.empty()) return;
     std::vector<Vec> rows;
     for (int i = int(from); i < m_data.rows(); ++i) rows.push_back(m_data.row(i));
+    Vec lasers;
+    for (int i = int(from); i < m_data.rows(); ++i) lasers.push_back(laserAt(m_data, size_t(i)));
     std::vector<quint64> hashes(m_trendHashes.begin() + std::ptrdiff_t(from), m_trendHashes.end());
     m_trendBusy = true;
     m_trendAgain = false;
     m_trendStop = false;
     const unsigned run = ++m_trendRun;
-    m_trendThread = std::thread([this, x = m_data.x, rows = std::move(rows), hashes = std::move(hashes), ids, keys,
+    m_trendThread = std::thread([this, x = m_data.x, rows = std::move(rows), lasers, hashes = std::move(hashes), ids, keys,
                                  starts, bands, from, run] {
         constexpr size_t kChunk = 16;
         const size_t end = from + rows.size();
@@ -2440,7 +2447,7 @@ void AnalysisPage::runTrendsAsync() {
                 chunk->starts.push_back(s);
                 std::vector<bandtrend::Measure> m;
                 for (size_t i = s; i < c1 && !m_trendStop; ++i)
-                    m.push_back(bandtrend::measure(x, rows[i - from], bands[b], true));
+                    m.push_back(bandtrend::measure(x, rows[i - from], bands[b], true, lasers[i - from]));
                 chunk->rows.push_back(std::move(m));
             }
             if (m_trendStop) break;
@@ -2592,6 +2599,21 @@ void AnalysisPage::drawTrends() {
             }
         } else if (norm != TrendNormalisation::None) {
             notes << QStringLiteral("%1: %2 not normalised").arg(tb.band.name, quantityNames()[int(tb.band.quantity)].toLower());
+        }
+        if (tb.band.quantity == Quantity::CarbonLa) {
+            Vec known;
+            int unknown = 0;
+            for (int i = 0; i < n; ++i) {
+                const double l = laserAt(m_data, size_t(i));
+                if (l <= 0) ++unknown;
+                else if (std::find(known.begin(), known.end(), l) == known.end()) known.push_back(l);
+            }
+            std::sort(known.begin(), known.end());
+            QStringList nm;
+            for (double l : known) nm << QString::number(l, 'g', 5);
+            if (!nm.isEmpty()) notes << QStringLiteral("L_a calculated for the laser of each spectrum (%1 nm)").arg(nm.join(QStringLiteral(", ")));
+            if (unknown > 0)
+                notes << QStringLiteral("no L_a for %1 of %2 spectra: neither the file nor its name gives the laser wavelength").arg(unknown).arg(n);
         }
         const size_t len = std::min(s.value.size(), tplot.size());
         s.value.resize(len);

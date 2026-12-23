@@ -92,7 +92,7 @@ double Measure::error(Quantity q) const {
 }
 
 // ============================================================================================ measuring
-Measure measure(const Vec& x, const Vec& y, const Band& band, bool fit) {
+Measure measure(const Vec& x, const Vec& y, const Band& band, bool fit, double laserNm) {
     Measure m;
     const size_t np = std::min(x.size(), y.size());
     const Region r = region(x, np, std::min(band.lo, band.hi), std::max(band.lo, band.hi));
@@ -177,14 +177,17 @@ Measure measure(const Vec& x, const Vec& y, const Band& band, bool fit) {
             const double lo = std::min(band.lo, band.hi), hi = std::max(band.lo, band.hi);
             if (lo <= 1300 && hi >= 1620) o.lo = lo, o.hi = hi;
             o.secondOrder = false;
+            if (laserNm > 0) o.laserNm = laserNm;
             const Vec xs(x.begin(), x.begin() + std::ptrdiff_t(np)), ys(y.begin(), y.begin() + std::ptrdiff_t(np));
             const carbon::Result c = carbon::analyse(xs, ys, o);
             m.idigArea = c.idigArea;
             m.idigAreaErr = c.idigAreaErr;
             m.idigHeight = c.idigHeight;
             m.idigHeightErr = c.idigHeightErr;
-            m.la = c.la;
-            m.laErr = c.laErr;
+            if (laserNm > 0) {
+                m.la = c.la;
+                m.laErr = c.laErr;
+            }
             m.gPosition = c.value(QStringLiteral("g_position"));
             m.gPositionErr = c.error(QStringLiteral("g_position"));
             m.fitR2 = c.fit.r2;
@@ -273,12 +276,12 @@ Band bandAround(const peaks::Peak& p, const Vec& x) {
 
 std::vector<std::vector<Measure>> measureSeries(const Vec& x, const std::vector<Vec>& rows,
                                                 const std::vector<Band>& bands, size_t from,
-                                                const std::atomic<bool>* stop) {
+                                                const std::atomic<bool>* stop, const Vec& lasers) {
     std::vector<std::vector<Measure>> out(bands.size());
     for (size_t i = from; i < rows.size(); ++i) {
         if (stop && *stop) break;
         for (size_t b = 0; b < bands.size(); ++b)
-            out[b].push_back(measure(x, rows[i], bands[b], needsFit(bands[b].quantity)));
+            out[b].push_back(measure(x, rows[i], bands[b], needsFit(bands[b].quantity), i < lasers.size() ? lasers[i] : 0.0));
     }
     return out;
 }

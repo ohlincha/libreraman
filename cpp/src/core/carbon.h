@@ -35,7 +35,8 @@ namespace lr::carbon {
 
 constexpr double kLaserNm = 532.0;
 
-// The excitation wavelength (nm) of a spectrum: metadata "laser_nm", "laser", "laser wavelength" or "excitation", else
+// The excitation wavelength (nm) of a spectrum: metadata "laser_nm", "laser", "laser wavelength", "excitation" or
+// "channel", else
 // a usual laser line written with its unit in the name ("cathode_405nm_10s"); nothing when neither says it.
 std::optional<double> laserOf(const fileio::DataSpectrum& sp);
 

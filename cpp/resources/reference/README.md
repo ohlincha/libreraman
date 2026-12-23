@@ -37,7 +37,8 @@ The minerals were checked automatically (D and G pair, no bands, broad or high m
 band of well-known minerals), not one by one.
 
 `withdrawn.json` lists the spectra taken out. On an update LibreRaman removes them from a library; an entry the user has edited
-stays, is no longer used in searches, gets the tag "withdrawn" and the reason in its notes.
+stays and gets the tag "withdrawn" and the reason in its notes. The matcher leaves out these spectra (key and label) in
+every library, updated or not.
 
 | Entry | Sample | Reason |
 |---|---|---|

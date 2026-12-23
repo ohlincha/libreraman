@@ -8,6 +8,9 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QStandardPaths>
 #include <QLabel>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -193,6 +196,49 @@ private slots:
         page.match(measure(sim, "zinc sulfide"));
         savePreview(page, "library-dark-match.png");
         theme::apply(*qApp, theme::Mode::Light);
+    }
+
+    // The default library of an older version: wrong shipped spectra go, the user's entry stays, and the page says so.
+    void withdrawnNote() {
+        QStandardPaths::setTestModeEnabled(true);
+        const QString path = LibraryPage::defaultLibraryPath();
+        QDir().mkpath(QFileInfo(path).path());
+        QFile::remove(path);
+        {
+            library::Library old;
+            old.open(path);
+            library::Entry e;
+            e.name = "Chitin";
+            e.source = library::Source::Literature;
+            e.provenance["reference_key"] = "polymers:Chitin";
+            library::SpectrumData s;
+            s.label = "OSF BIOL022 (532 nm)";
+            s.x = {100, 200, 300};
+            s.y = {1, 2, 1};
+            e.spectra.push_back(s);
+            old.add(e);
+            library::Entry mine;
+            mine.name = "My chitin";
+            old.add(mine);
+            old.setInfo("reference_version", "9");
+        }
+        LibraryPage page;
+        page.resize(1200, 760);
+        page.show();
+        QVERIFY(page.setLibraryPath(path));
+        const auto note = [&]() -> QLabel* {
+            for (QLabel* l : page.findChildren<QLabel*>())
+                if (l->text().contains("1 reference spectrum showed another material")) return l;
+            return nullptr;
+        };
+        QTest::qWait(50);
+        QVERIFY(note() && note()->toolTip() == "Chitin" && note()->height() >= note()->sizeHint().height());
+        QCOMPARE(page.library().count(), library::referenceCount() + 1);
+        QVERIFY(page.setLibraryPath(path));               // said once
+        QVERIFY(!note());
+        page.library().close();
+        QFile::remove(path);
+        QStandardPaths::setTestModeEnabled(false);
     }
 };
 
