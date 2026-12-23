@@ -5,7 +5,7 @@
   make_spectra.py polymers Data2_processed.csv     > ../polymers.json     (OSF osf.io/7cqv4, CC BY 4.0)
   make_spectra.py rod <folder of .rod files>        > ../rod.json          (Raman Open Database, CC0)
 
-Needs openpyxl for the .xlsx. Output entries have the reference format of battery.json plus
+Needs openpyxl for the .xlsx. The notes and the cut of Gd2O3 at 1700 cm-1 were added by hand. Output entries have the reference format of battery.json plus
 "spectrum": {"label", "processed", "x": [...], "y": [...]}; peak tables are picked by LibreRaman on import.
 """
 import csv
@@ -46,48 +46,36 @@ OSF_REF = {
 # sample label -> (name, formula, cas, cls, tags)
 OSF = {
     "ABS": ("ABS (acrylonitrile butadiene styrene)", "", "9003-56-9", "polymer", ["ABS"]),
-    "algin": ("Alginate", "", "9005-38-3", "biopolymer", ["alginate", "binder"]),
     "calcium carbonate": ("Calcium carbonate (biogenic)", "CaCO3", "471-34-1", "mineral", ["calcite", "aragonite"]),
-    "CA": ("Cellulose acetate (CA)", "", "9004-35-7", "polymer", ["cellulose"]),
     "charcoal": ("Charcoal", "C", "", "carbon", ["carbon", "amorphous carbon"]),
     "EPS": ("Expanded polystyrene (EPS)", "", "9003-53-6", "polymer", ["PS", "foam"]),
     "FEP": ("FEP (fluorinated ethylene propylene)", "", "25067-11-2", "polymer", ["fluoropolymer"]),
-    "FPM": ("Fluoroelastomer (FPM/FKM)", "", "", "polymer", ["fluoropolymer", "rubber", "O-ring"]),
     "HDPE": ("Polyethylene, high density (HDPE)", "(C2H4)n", "9002-88-4", "polymer", ["PE", "separator"]),
     "LDPE": ("Polyethylene, low density (LDPE)", "(C2H4)n", "9002-88-4", "polymer", ["PE"]),
-    "Latex": ("Natural rubber latex", "", "9006-04-6", "polymer", ["rubber", "gloves"]),
-    "NBR": ("Nitrile rubber (NBR)", "", "9003-18-3", "polymer", ["rubber", "gloves"]),
     "nylon": ("Nylon", "", "", "polymer", ["polyamide", "PA"]),
     "PA": ("Polyamide (PA)", "", "", "polymer", ["nylon"]),
-    "PBAT": ("PBAT (polybutylene adipate terephthalate)", "", "55231-08-8", "polymer", ["biodegradable"]),
-    "PBS": ("PBS (polybutylene succinate)", "", "25777-14-4", "polymer", ["biodegradable"]),
     "PCL": ("Polycaprolactone (PCL)", "", "24980-41-4", "polymer", ["polyester"]),
-    "PC": ("Polycarbonate (PC)", "", "25037-45-0", "polymer", ["polycarbonate"]),
     "PEEK": ("PEEK (polyether ether ketone)", "", "29658-26-2", "polymer", ["PEEK", "cell parts"]),
     "PEI": ("Polyetherimide (PEI)", "", "61128-46-9", "polymer", ["Ultem"]),
     "PE": ("Polyethylene (PE)", "(C2H4)n", "9002-88-4", "polymer", ["PE", "separator"]),
-    "PETE": ("Poly(ethylene terephthalate) (PET, measured spectrum)", "", "25038-59-9", "polymer", ["PET"]),
     "PETG": ("PETG (glycol-modified PET)", "", "", "polymer", ["PET"]),
     "PEX": ("Cross-linked polyethylene (PEX)", "", "", "polymer", ["PE"]),
-    "PFA": ("PFA (perfluoroalkoxy alkane)", "", "26655-00-5", "polymer", ["fluoropolymer"]),
     "PI": ("Polyimide (PI, Kapton-type)", "", "", "polymer", ["Kapton", "tape"]),
-    "PLA": ("Poly(lactic acid) (PLA)", "", "26100-51-6", "polymer", ["biodegradable"]),
     "PMMA": ("Poly(methyl methacrylate) (PMMA)", "", "9011-14-7", "polymer", ["acrylic", "PMMA"]),
     "POM": ("Polyoxymethylene (POM, acetal)", "", "9002-81-7", "polymer", ["acetal"]),
     "PPO": ("Poly(phenylene oxide) (PPO)", "", "25134-01-4", "polymer", ["PPE"]),
     "PP": ("Polypropylene (PP)", "(C3H6)n", "9003-07-0", "polymer", ["PP", "separator", "Celgard"]),
     "PPS": ("Poly(phenylene sulfide) (PPS)", "", "26125-40-6", "polymer", []),
-    "PS": ("Polystyrene (measured spectrum)", "(C8H8)n", "9003-53-6", "polymer", ["PS"]),
     "PTFE": ("Polytetrafluoroethylene (PTFE)", "(C2F4)n", "9002-84-0", "polymer", ["fluoropolymer", "binder", "Teflon"]),
-    "PVA": ("Poly(vinyl alcohol) (PVA)", "", "9002-89-5", "polymer", ["binder"]),
-    "PVC": ("Poly(vinyl chloride) (PVC)", "", "9002-86-2", "polymer", []),
     "PVDF": ("PVDF (measured spectrum)", "(C2H2F2)n", "24937-79-9", "polymer", ["binder", "fluoropolymer"]),
-    "UHMW": ("Polyethylene, ultra-high molecular weight (UHMWPE)", "(C2H4)n", "9002-88-4", "polymer",
-             ["PE", "separator"]),
+    # labelled "P" (polyester) in the set; the samples labelled PETE are not usable
+    "P": ("Poly(ethylene terephthalate) (PET, measured spectrum)", "", "25038-59-9", "polymer", ["PET"]),
 }
-# left out: BR (PLAS226), cellulose (BIOL005) and chitin (BIOL022): the spectra are carbon D and G bands (filler or burnt
-#   by the laser), without the bands of the polymer: every carbon black was identified as rubber or cellulose
-# left out: SBS (PLAS113): the spectrum is polyethylene (no styrene 1001 and 3060, no butadiene 1665)
+# left out because the spectrum is not the named polymer: see withdrawn.json
+# measured at 780 nm (the raw files show it); that instrument reads 7 cm-1 low: BIOL001, BIOL012, BIOL014, PLAS259 and
+#   PLAS260 were measured at 532 nm too
+OSF_780 = {"PEEK", "PI", "PEI"}
+OSF_780_SHIFT = 7.0
 # left out: unidentified field samples, bone/dentin/proteins, and ambiguous labels (P, BPF, PSA, PPE)
 
 
@@ -143,11 +131,12 @@ def polymers(path):
         best = max(ids, key=lambda p: sum(corr(ys[p], ys[q]) for q in ids if q != p)) if len(ids) > 1 else ids[0]
         pts = sorted(parts[best])
         name, formula, cas, cls, tags = OSF[sample]
-        note = f"Measured spectrum, OSF Raman polymer library sample {best} (532 nm)"
+        laser, shift = (780, OSF_780_SHIFT) if sample in OSF_780 else (532, 0)
+        note = f"Measured spectrum, OSF Raman polymer library sample {best} ({laser} nm)"
         if len(ids) > 1:
             note += f"; most typical of {len(ids)} samples ({', '.join(ids)})"
-        out.append(entry(name, formula, cas, cls, tags, 532, OSF_REF, note + ".",
-                         [p[0] for p in pts], [p[1] for p in pts], f"OSF {best} (532 nm)",
+        out.append(entry(name, formula, cas, cls, tags, laser, OSF_REF, note + ".",
+                         [p[0] + shift for p in pts], [p[1] for p in pts], f"OSF {best} ({laser} nm)",
                          "CC BY 4.0; Miller et al., Sci. Data 9, 780 (2022), osf.io/7cqv4"))
     return sorted(out, key=lambda e: e["name"])
 
@@ -157,6 +146,11 @@ ROD_BAD_NAMES = {"", ",", ";", "co", "phase ii or wii", "phase iii", "phase iv"}
 # deposits whose spectrum is not the named compound (checked against a measured standard)
 ROD_BAD_CODES = {
     "3500085",   # "Cobalt (II) oxide": the spectrum is polystyrene (1002, 1031, 1603, 2905, 3053; no CoO bands)
+    "3500047", "3500097",   # Eu2O3, Sm2O3: luminescence
+    "3500019",   # "WO2": WO3
+    "3500098",   # "VO2": V2O5
+    "3500090",   # lithium metaborate: mostly lithium carbonate
+    "1000267",   # pyrite: bands at 321, 342, 362
 }
 
 

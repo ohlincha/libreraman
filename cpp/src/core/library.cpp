@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
@@ -1287,7 +1288,7 @@ void createDemo(Library& lib, bool withStandards) {
 
 // ------------------------------------------------------------------------------------------- reference set
 namespace {
-constexpr int kReferenceVersion = 10;               // bump when resources/reference changes
+constexpr int kReferenceVersion = 11;               // bump when resources/reference changes
 const char* const kReferenceFiles[] = {":/core/reference/battery.json", ":/core/reference/solvents.json",
                                         ":/core/reference/interphase.json", ":/core/reference/polymers.json",
                                         ":/core/reference/electrolyte.json", ":/core/reference/rod.json"};
@@ -1349,6 +1350,21 @@ std::vector<Entry> referenceSet() {
     }
     return out;
 }
+
+// Shipped spectra that turned out not to be the named material (resources/reference/withdrawn.json).
+struct Withdrawn {
+    QString label, reason;   // label: start of the spectrum's label, tells it from a later replacement
+};
+QHash<QString, Withdrawn> withdrawnSet() {
+    QFile f(QStringLiteral(":/core/reference/withdrawn.json"));
+    if (!f.open(QIODevice::ReadOnly)) throw Error("reference data missing: withdrawn.json");
+    QHash<QString, Withdrawn> out;
+    for (const QJsonValue& v : QJsonDocument::fromJson(f.readAll()).array()) {
+        const QJsonObject o = v.toObject();
+        out.insert(o["key"].toString(), {o["label"].toString(), o["reason"].toString()});
+    }
+    return out;
+}
 }  // namespace
 
 int referenceVersion() { return kReferenceVersion; }
@@ -1359,6 +1375,9 @@ int addReferenceEntries(Library& lib) {
     // Entries from an older reference set are replaced by the current ones, and entries that were retired (e.g. a
     // mislabelled database spectrum) are removed - but only if the user never edited them: an entry is unedited
     // while its modified time equals its created time (add() sets both, update() only the modified time).
+    // An edited entry that still holds a withdrawn spectrum stays, with a note and the tag "withdrawn"; it does not
+    // keep out a replacement of the same name.
+    const QHash<QString, Withdrawn> withdrawn = withdrawnSet();
     const bool upgrade = lib.info(QStringLiteral("reference_version")).toInt() < kReferenceVersion;
     std::vector<Entry> current = referenceSet();
     QSet<QString> currentKeys;
@@ -1369,8 +1388,25 @@ int addReferenceEntries(Library& lib) {
         const QString k = e.provenance.value("reference_key").toString();
         if (k.isEmpty()) continue;
         const bool unedited = e.created.isValid() && e.created == e.modified;
-        if (upgrade && unedited) drop.push_back(e.id);   // replaced below (or retired)
-        else have.insert(k);                             // kept as the user left it
+        if (upgrade && unedited) {                       // replaced below (or retired)
+            drop.push_back(e.id);
+            continue;
+        }
+        if (const auto w = withdrawn.constFind(k); w != withdrawn.constEnd()) {
+            std::optional<Entry> full = lib.get(e.id);
+            const bool wrong = full && std::any_of(full->spectra.begin(), full->spectra.end(), [&](const SpectrumData& s) {
+                return s.label.startsWith(w->label);
+            });
+            if (wrong) {
+                if (!full->tags.contains(QStringLiteral("withdrawn"))) {
+                    full->tags << QStringLiteral("withdrawn");
+                    full->notes = QStringLiteral("Withdrawn reference: %1.\n").arg(w->reason) + full->notes;
+                    lib.update(*full, true);
+                }
+                continue;
+            }
+        }
+        have.insert(k);                                  // kept as the user left it
     }
     if (!drop.empty()) lib.remove(drop);
     int added = 0;

@@ -807,6 +807,85 @@ private slots:
         QCOMPARE(std::find_if(all.begin(), all.end(), [](const Entry& e) { return e.name == "Ethanol"; })->notes,
                  QString("checked on our Cora"));
         QCOMPARE(addReferenceEntries(old), 0);   // up to date: nothing to do
+        // spectra withdrawn since: gone from an old library if unedited, marked (and not blocking the replacement) if
+        // the user edited them; an own spectrum under the same key is left alone
+        {
+            const QString pet = "Poly(ethylene terephthalate) (PET, measured spectrum)";
+            Library was;
+            was.open(file("reference-withdrawn.sqlite"));
+            auto put = [&](const QString& name, const QString& label) {
+                Entry e;
+                e.name = name;
+                e.source = Source::Literature;
+                e.provenance["reference_key"] = "polymers:" + name;
+                SpectrumData s;
+                s.label = label;
+                for (int i = 0; i < 100; ++i) {
+                    s.x.push_back(200 + 10 * i);
+                    s.y.push_back(i % 7);
+                }
+                e.spectra.push_back(s);
+                return was.add(e);
+            };
+            auto edit = [&](qint64 id) {
+                QTest::qWait(5);
+                Entry e = *was.get(id);
+                e.notes = "my note";
+                was.update(e, true);
+            };
+            put("Poly(lactic acid) (PLA)", "OSF PLAS171 (532 nm)");
+            const qint64 pc = put("Polycarbonate (PC)", "OSF PLAS236 (532 nm)"), oldPet = put(pet, "OSF PLAS115 (532 nm)"),
+                         own = put("Poly(vinyl alcohol) (PVA)", "our film");
+            for (qint64 id : {pc, oldPet, own}) edit(id);
+            was.setInfo("reference_version", "9");
+            QCOMPARE(addReferenceEntries(was), referenceCount());
+            QCOMPARE(was.count(), referenceCount() + 3);
+            for (qint64 id : {pc, oldPet}) {
+                const Entry e = *was.get(id);
+                QVERIFY(e.tags.contains("withdrawn"));
+                QVERIFY(e.notes.startsWith("Withdrawn reference: ") && e.notes.endsWith("my note"));
+                QCOMPARE(int(e.spectra.size()), 1);
+            }
+            QCOMPARE(was.get(own)->notes, QString("my note"));
+            QVERIFY(!was.get(own)->tags.contains("withdrawn"));
+            QCOMPARE(addReferenceEntries(was), 0);
+            QCOMPARE(was.get(pc)->notes.count("Withdrawn"), 1);
+        }
+    }
+
+    // Every shipped spectrum is what its name says, as far as this can be tested: only carbons have the pair D and G
+    // as their two strongest bands, and well-known materials have their main bands where the literature has them.
+    void referenceBands() {
+        Library lib;
+        lib.open(file("reference-bands.sqlite"));
+        addReferenceEntries(lib);
+        const auto all = lib.find(Filter{}, true);
+        for (const Entry& e : all) {
+            QVERIFY2(!e.spectra.empty() || !e.peaks.empty() || e.name == "Lithium fluoride", qPrintable(e.name));
+            if (e.spectra.empty() || e.formula == "C") continue;
+            auto p = e.peaks;
+            std::sort(p.begin(), p.end(), [](const PeakEntry& a, const PeakEntry& b) { return a.intensity > b.intensity; });
+            if (p.size() < 2) continue;
+            const double lo = std::min(p[0].position, p[1].position), hi = std::max(p[0].position, p[1].position);
+            QVERIFY2(!(lo >= 1330 && lo <= 1370 && hi >= 1570 && hi <= 1610), qPrintable(e.name + " shows carbon D and G"));
+        }
+        // bands and tolerance (cm-1); sources in resources/reference/README.md
+        const std::vector<std::pair<QString, std::vector<double>>> bands = {
+            {"PEEK", {1146, 1595}}, {"Polytetrafluoroethylene", {291, 385, 733, 1381}}, {"ABS", {1001, 2237}},
+            {"Polycaprolactone", {1110, 1724, 2919}}, {"Poly(methyl methacrylate)", {813, 1725, 2950}},
+            {"Poly(ethylene terephthalate) (PET, measured", {1287, 1614, 1725}}, {"PVDF (measured", {797}},
+            {"Expanded polystyrene", {1001, 1602, 3054}}, {"Polyethylene (PE)", {1062, 1130, 1295, 1440}},
+            {"Lithium hexafluorophosphate (measured", {771}}, {"Lithium carbonate (measured", {1090}}};
+        for (const auto& [name, want] : bands) {
+            const auto it = std::find_if(all.begin(), all.end(), [n = name](const Entry& e) {
+                return e.name.startsWith(n) && !e.spectra.empty();
+            });
+            QVERIFY2(it != all.end(), qPrintable(name));
+            for (double w : want)
+                QVERIFY2(std::any_of(it->peaks.begin(), it->peaks.end(),
+                                     [w](const PeakEntry& p) { return std::abs(p.position - w) <= 8; }),
+                         qPrintable(QString("%1: no band at %2").arg(name).arg(w)));
+        }
     }
 
     void searchFluorescent() {

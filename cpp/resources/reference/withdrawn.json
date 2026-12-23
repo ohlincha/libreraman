@@ -1,0 +1,132 @@
+[
+ {
+  "key": "polymers:Butadiene rubber (BR)",
+  "label": "OSF PLAS226",
+  "reason": "the spectrum shows the D and G bands of carbon, not the polymer"
+ },
+ {
+  "key": "polymers:Cellulose (measured spectrum)",
+  "label": "OSF BIOL005",
+  "reason": "the spectrum shows the D and G bands of carbon, not cellulose"
+ },
+ {
+  "key": "polymers:Chitin",
+  "label": "OSF BIOL022",
+  "reason": "the spectrum shows the D and G bands of carbon, not chitin"
+ },
+ {
+  "key": "polymers:SBS (styrene butadiene styrene)",
+  "label": "OSF PLAS113",
+  "reason": "no bands of styrene (1001 cm-1) or butadiene (1665 cm-1)"
+ },
+ {
+  "key": "polymers:PFA (perfluoroalkoxy alkane)",
+  "label": "OSF PLAS216",
+  "reason": "the spectrum is polyethylene; the CF2 bands (733, 1381 cm-1) are absent"
+ },
+ {
+  "key": "polymers:Fluoroelastomer (FPM/FKM)",
+  "label": "OSF PLAS031",
+  "reason": "the spectrum is polyethylene-like; no bands of a fluoropolymer"
+ },
+ {
+  "key": "polymers:Polycarbonate (PC)",
+  "label": "OSF PLAS236",
+  "reason": "the spectrum is a terephthalate polyester (1615 and 1725 cm-1, as PET); the band of polycarbonate at 889 cm-1 is absent"
+ },
+ {
+  "key": "polymers:PBS (polybutylene succinate)",
+  "label": "OSF PLAS137",
+  "reason": "the spectrum is a terephthalate polyester (1615 and 1725 cm-1, as PET); PBS has no aromatic ring"
+ },
+ {
+  "key": "polymers:PBAT (polybutylene adipate terephthalate)",
+  "label": "OSF PLAS140",
+  "reason": "the spectrum cannot be told from PET: not verified as PBAT"
+ },
+ {
+  "key": "polymers:Poly(vinyl alcohol) (PVA)",
+  "label": "OSF PLAS052",
+  "reason": "the spectrum is a terephthalate polyester (1615 and 1725 cm-1, as PET); PVA has neither ring nor carbonyl"
+ },
+ {
+  "key": "polymers:Poly(lactic acid) (PLA)",
+  "label": "OSF PLAS171",
+  "reason": "the spectrum is polypropylene with a strong foreign band at 835 cm-1; the band of PLA at 872 cm-1 is absent"
+ },
+ {
+  "key": "polymers:Poly(vinyl chloride) (PVC)",
+  "label": "OSF PLAS151",
+  "reason": "the spectrum is that of a phthalocyanine pigment (about 677, 1343 and 1525 cm-1), not of the polymer; the C-Cl bands (636, 695 cm-1) are absent"
+ },
+ {
+  "key": "polymers:Natural rubber latex",
+  "label": "OSF PLAS221",
+  "reason": "the spectrum is that of a phthalocyanine pigment (about 677, 1343 and 1525 cm-1), not of the polymer"
+ },
+ {
+  "key": "polymers:Nitrile rubber (NBR)",
+  "label": "OSF PLAS259",
+  "reason": "the spectrum is that of a phthalocyanine pigment (about 677, 1343 and 1525 cm-1), not of the polymer (only weak bands of the rubber)"
+ },
+ {
+  "key": "polymers:Polystyrene (measured spectrum)",
+  "label": "OSF PLAS187",
+  "reason": "bands of a dye (1224, 1386, 1488 cm-1) beside polystyrene; use the entry Expanded polystyrene (EPS)"
+ },
+ {
+  "key": "polymers:Polyethylene, ultra-high molecular weight (UHMWPE)",
+  "label": "OSF PLAS032",
+  "reason": "fluorescence and foreign bands (1321, 1606 cm-1); none of the bands of polyethylene"
+ },
+ {
+  "key": "polymers:Cellulose acetate (CA)",
+  "label": "OSF PLAS163",
+  "reason": "fluorescence and artefacts; no bands of cellulose acetate"
+ },
+ {
+  "key": "polymers:Alginate",
+  "label": "OSF BIOL006",
+  "reason": "fluorescence only; no bands of alginate"
+ },
+ {
+  "key": "polymers:Poly(ethylene terephthalate) (PET, measured spectrum)",
+  "label": "OSF PLAS115",
+  "reason": "fluorescence and artefacts; replaced by the spectrum of another sample"
+ },
+ {
+  "key": "rod:Europium oxide",
+  "label": "ROD 3500047",
+  "reason": "luminescence of Eu(III), not Raman bands"
+ },
+ {
+  "key": "rod:Samarium (III) oxide",
+  "label": "ROD 3500097",
+  "reason": "luminescence of Sm(III), not Raman bands"
+ },
+ {
+  "key": "rod:Tungsten dioxide",
+  "label": "ROD 3500019",
+  "reason": "the spectrum is WO3 (807, 713, 270 cm-1), not WO2"
+ },
+ {
+  "key": "rod:Vanadium (IV) oxide",
+  "label": "ROD 3500098",
+  "reason": "the spectrum is V2O5 (140, 282, 991 cm-1), not VO2 (194, 224, 613 cm-1)"
+ },
+ {
+  "key": "rod:Lithium metaborate",
+  "label": "ROD 3500090",
+  "reason": "the strongest bands (1089, 94, 192, 155 cm-1) are those of lithium carbonate"
+ },
+ {
+  "key": "rod:Pyrite",
+  "label": "ROD 1000267",
+  "reason": "bands at 321, 342 and 362 cm-1; pyrite has 343, 379 and 430 cm-1"
+ },
+ {
+  "key": "rod:Cobalt (II) oxide",
+  "label": "ROD 3500085",
+  "reason": "the spectrum is polystyrene, not cobalt oxide"
+ }
+]
