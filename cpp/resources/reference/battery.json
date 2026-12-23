@@ -1017,6 +1017,11 @@
     "covers": "all positions, FWHM, I2D1/IG=0.21, I2D2/IG=0.42"
    },
    {
+    "ref": "Recycled-graphite paper, ChemSusChem 2025 (A Green Process for Effective Direct Recycling and Reuse of Graphite from End-of-Life Li-Ion Batteries Black Mass), Table 1",
+    "doi_or_url": "https://doi.org/10.1002/cssc.202500550",
+    "covers": "ID/IG 0.229-0.435 (638 nm); statement that ID/IG 0.2-0.5 is characteristic of commercial graphites"
+   },
+   {
     "ref": "Ferrari et al., Phys. Rev. Lett. 2006, 97, 187401",
     "doi_or_url": "https://arxiv.org/abs/cond-mat/0606284",
     "covers": "assignments; 2D of bulk graphite = 2D1 + 2D2 at ~1/4 and ~1/2 G height (514 nm); D only at defects/edges"
@@ -1066,7 +1071,7 @@
    }
   ],
   "rruff_id": "",
-  "notes": "Approximate band positions only (~ values from Ferrari 2006 at 514 nm). ID/IG depends on laser wavelength and on sampling (edges vs basal planes). No FWHM found in an opened source. Lithiation shifts/splits G (stage formation) and kills the signal at LiC6.",
+  "notes": "Approximate band positions only (~ values from Ferrari 2006 at 514 nm); ID/IG from recycled battery graphite at 638 nm (0.229 flotation, 0.234 leached, 0.435 after heat treatment). ID/IG depends on laser wavelength and on sampling (edges vs basal planes). No FWHM found in an opened source. Lithiation shifts/splits G (stage formation) and kills the signal at LiC6.",
   "confidence": "low"
  },
  {
