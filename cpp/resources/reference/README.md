@@ -27,11 +27,12 @@ tables on import. Attribution for CC BY data is kept in each entry's licence and
 
 ## Check of 2026-12-23 and withdrawn spectra
 
-Every measured spectrum was compared with published bands. Opened sources: PE, PP, PVC, PET, PC, PS, PLA, PMMA
+Every polymer and interphase spectrum was looked at and compared with published bands. Opened sources: PE, PP, PVC, PET, PC, PS, PLA, PMMA
 PMC9637219; PLA, PBS doi:10.3390/coatings11111330; PEEK
 doi:10.3390/ma17153755; PTFE doi:10.1038/s41467-025-67299-y; ABS doi:10.3390/nano13101588; PCL doi:10.1155/ijbm/9230130;
 PE doi:10.3762/bjnano.17.117; NBR doi:10.1155/ijm/7513883; PVDF doi:10.3390/ijms222111373; LiPF6 doi:10.1038/s41597-024-04236-6.
-**Not verified against an opened source** (bands fit the structure): POM, PPS, PPO, PI, PEI, PA, nylon, PETG, FEP.
+**Not verified against an opened source** (bands fit the structure): POM, PPS, PPO, PI, PEI, PA, nylon, PETG, FEP, and of interphase.json
+MnF2, NiF2, lithium acetate, PEO.
 The minerals were checked automatically (D and G pair, no bands, broad or high main band, duplicates, position of the main
 band of well-known minerals), not one by one.
 
