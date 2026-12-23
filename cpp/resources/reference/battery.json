@@ -1060,18 +1060,13 @@
   ],
   "sources": [
    {
-    "ref": "Recycled-graphite paper, ChemSusChem 2025 (A Green Process for Effective Direct Recycling and Reuse of Graphite from End-of-Life Li-Ion Batteries Black Mass), Table 1",
-    "doi_or_url": "https://doi.org/10.1002/cssc.202500550",
-    "covers": "ID/IG 0.229-0.435 (638 nm); statement that ID/IG 0.2-0.5 is characteristic of commercial graphites"
-   },
-   {
     "ref": "Ferrari et al., Phys. Rev. Lett. 2006, 97, 187401",
     "doi_or_url": "https://arxiv.org/abs/cond-mat/0606284",
     "covers": "approximate positions G ~1580, D ~1350, 2D ~2700 cm-1 (514 nm)"
    }
   ],
   "rruff_id": "",
-  "notes": "Approximate band positions only (~ values from Ferrari 2006 at 514 nm); ID/IG from recycled battery graphite at 638 nm (0.229 flotation, 0.234 leached, 0.435 after heat treatment). ID/IG depends on laser wavelength and on sampling (edges vs basal planes). No FWHM found in an opened source. Lithiation shifts/splits G (stage formation) and kills the signal at LiC6.",
+  "notes": "Approximate band positions only (~ values from Ferrari 2006 at 514 nm). ID/IG depends on laser wavelength and on sampling (edges vs basal planes). No FWHM found in an opened source. Lithiation shifts/splits G (stage formation) and kills the signal at LiC6.",
   "confidence": "low"
  },
  {
@@ -1644,7 +1639,6 @@
    "cellulose I",
    "microcrystalline cellulose",
    "Avicel",
-   "separator",
    "polysaccharide"
   ],
   "laser_nm": 1064,
@@ -1909,7 +1903,6 @@
    "cellulose II",
    "regenerated cellulose",
    "mercerized",
-   "separator",
    "polysaccharide"
   ],
   "laser_nm": 1064,
@@ -2712,109 +2705,6 @@
   "rruff_id": "",
   "notes": "Backbone bands from polygalacturonic acid/pectate (Table 2), ester bands from Table 3. The strongest FT-Raman band is the 2941 C-H stretch, then 853. Degree of esterification: ester C=O (1750) and CH3 bands (2960, 1458, 1378, 979) grow with DE; the carboxylate bands (1607, 1405) appear in pectate salts. Sugar-beet pectin also shows sharp ferulate bands at 1630 and 1603. Relative intensities are estimates (the paper gives no intensity table).",
   "confidence": "high"
- },
- {
-  "name": "Lignocellulose, unbleached",
-  "formula": "",
-  "cas": "",
-  "cls": "biopolymer",
-  "tags": [
-   "lignocellulose",
-   "fibre",
-   "lignocellulose",
-   "cellulose",
-   "paper"
-  ],
-  "laser_nm": 1064,
-  "peaks": [
-   {
-    "position": 380,
-    "intensity": 0.3,
-    "width": 0,
-    "label": "cellulose skeletal; crystallinity marker"
-   },
-   {
-    "position": 437,
-    "intensity": 0.25,
-    "width": 0,
-    "label": "cellulose skeletal"
-   },
-   {
-    "position": 898,
-    "intensity": 0.2,
-    "width": 0,
-    "label": "beta-glycosidic"
-   },
-   {
-    "position": 1095,
-    "intensity": 0.6,
-    "width": 0,
-    "label": "nu(C-O-C); crystallinity reference band"
-   },
-   {
-    "position": 1120,
-    "intensity": 0.5,
-    "width": 0,
-    "label": "nu(C-O-C) cellulose"
-   },
-   {
-    "position": 1335,
-    "intensity": 0.2,
-    "width": 0,
-    "label": "delta(C-OH) + lignin ring"
-   },
-   {
-    "position": 1378,
-    "intensity": 0.35,
-    "width": 0,
-    "label": "delta(C-H)"
-   },
-   {
-    "position": 1462,
-    "intensity": 0.3,
-    "width": 0,
-    "label": "delta(CH2)"
-   },
-   {
-    "position": 1597,
-    "intensity": 0.2,
-    "width": 0,
-    "label": "residual lignin aromatic ring (kappa-dependent)"
-   },
-   {
-    "position": 1662,
-    "intensity": 0.1,
-    "width": 0,
-    "label": "residual lignin C=C"
-   },
-   {
-    "position": 2895,
-    "intensity": 1,
-    "width": 0,
-    "label": "nu(C-H) cellulose"
-   },
-   {
-    "position": 2940,
-    "intensity": 0.3,
-    "width": 0,
-    "label": "nu(C-H) lignin OCH3"
-   }
-  ],
-  "sources": [
-   {
-    "ref": "Agarwal, U. P. (2019) Molecules 24, 1659: Analysis of cellulose and lignocellulose materials by Raman spectroscopy: a review of the current status",
-    "doi_or_url": "10.3390/molecules24091659",
-    "covers": "fibre and residual lignin Raman, kappa number correlation with 1600 band; crystallinity index"
-   },
-   {
-    "ref": "Agarwal, U. P.; Ralph, S. A. (1997) Appl. Spectrosc. 51, 1648: FT-Raman spectroscopy of wood: identifying contributions of lignin and carbohydrate polymers in the spectrum of black spruce",
-    "doi_or_url": "",
-    "covers": "Lignin band positions"
-   }
-  ],
-  "rruff_id": "",
-  "notes": "Phase: semicrystalline cellulose I with 2-5% residual lignin plus xylan/glucomannan (kappa number about 20-100). Differs from cellulose mainly by a weak 1597 cm-1 (and 1662) lignin band whose size tracks lignin/kappa number; the carbohydrate bands are cellulose-like. Fluorescence from residual lignin rises strongly at 532 and 785 nm; use 1064 nm. Crystallinity marker: I380/I1096 (lower for less ordered/amorphous content; xylan lowers the effective CrI). Based on reference-literature band positions, not a single measured spectrum. Relative intensities are estimated from published spectra by eye/memory of band shapes, not read from tabulated values. Band list compiled with AI assistance from the cited literature; not checked line by line against the papers.",
-  "confidence": "medium"
  },
  {
   "name": "β-Carotene (carotenoids)",

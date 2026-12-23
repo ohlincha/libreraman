@@ -9,8 +9,7 @@
 // distance = |s_i − median| / |median|. A spectrum is flagged when its modified z-score
 // 0.6745 (d_i − median d) / MAD(d) exceeds Options::outlierZ (3.5, Iglewicz & Hoaglin) AND d_i exceeds
 // Options::minDistance (0.10: differences under 10 % of the spectrum are noise or packing, not a different
-// sample spot). Needs at least 3 spectra. Untested on the real Cora 5000; see
-// knowledge/processing/acquisition-checks.md.
+// sample spot). Needs at least 3 spectra. Untested on the real Cora 5000.
 #include <QString>
 #include <optional>
 #include <vector>

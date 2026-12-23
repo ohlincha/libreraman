@@ -10,7 +10,7 @@
 // * Signal-to-noise (issue #10): S/N of one band (or the strongest) in a spectrum, and the rule that ends an
 //   "acquire until S/N" run (target reached, time limit, sample changing).
 //
-// Default thresholds (DamageThresholds, SnrTarget) and their reasoning: knowledge/processing/acquisition-checks.md.
+// Default thresholds: DamageThresholds, SnrTarget.
 // They are NOT yet tested on the real Cora 5000 (only on the simulator and synthetic spectra).
 //
 // Spectra here are intensity (signal - background) on an ascending Raman-shift axis; the analysis uses
