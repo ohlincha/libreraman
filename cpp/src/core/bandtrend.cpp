@@ -191,6 +191,8 @@ Measure measure(const Vec& x, const Vec& y, const Band& band, bool fit, double l
             m.gPosition = c.value(QStringLiteral("g_position"));
             m.gPositionErr = c.error(QStringLiteral("g_position"));
             m.fitR2 = c.fit.r2;
+        } catch (const carbon::NoCarbon&) {
+            m.noCarbon = true;
         } catch (const std::exception&) {              // D/G not covered, fit failed: NaN
         }
         return m;

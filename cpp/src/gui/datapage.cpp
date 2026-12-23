@@ -1629,6 +1629,10 @@ bool DataPage::carbonAnalysis(carbon::Model model, QString* error) {
         r = carbon::analyse(sp.x, shownY(row), o);
     } catch (const std::exception& e) {
         const QString msg = tr("no carbon D/G analysis: %1").arg(QString::fromUtf8(e.what()));
+        clearFit();                                    // no earlier result may stay to be copied or saved
+        m_table->setRowCount(0);
+        updatePeakOverlay();
+        if (m_carbonTable) fillCarbonTable();
         if (error) *error = msg;
         setNote(msg);
         return false;

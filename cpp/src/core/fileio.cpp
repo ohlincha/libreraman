@@ -338,13 +338,16 @@ std::vector<DataSpectrum> readWdf(const QString& path, const QByteArray& b, cons
         fail(QString("%1: the x axis of this WDF file is not a Raman shift in cm⁻¹").arg(path));
     Vec x(static_cast<std::size_t>(n));
     for (quint64 i = 0; i < n; ++i) x[i] = f32(xl.at + 24 + 4 * i);
+    for (quint64 i = 1; i < n; ++i)
+        if (!std::isfinite(x[i - 1]) || !std::isfinite(x[i]) || x[i] == x[i - 1] || (x[i] > x[i - 1]) != (x[1] > x[0]))
+            fail(QString("%1: the Raman shifts in this WDF file are damaged").arg(path));
     Meta meta = {{"format", "WDF"}};
     if (const double k = f32(156); k > 9000 && k < 50000) setMetaIn(meta, "laser_nm", QString::number(1e7 / k, 'f', 1));
     if (const quint32 acc = u32(80); acc > 0 && acc < 1000000) setMetaIn(meta, "accumulations", QString::number(acc));
     // stage positions: the number of entries, then per entry type (bit 31 = primary), unit, 16 letters, one double per place of the capacity
     struct Origin { const char* key; quint64 at; };
     std::vector<Origin> places;
-    if (org.len >= 20 && count > 1 && capacity <= (org.len - 20) / 8) {
+    if (org.len >= 20 && capacity > 1 && capacity <= (org.len - 20) / 8) {
         const quint64 step = 24 + 8 * capacity, entries = std::min<quint64>(u32(org.at + 16), (org.len - 20) / step);
         for (quint64 k = 0; k < entries; ++k) {
             const quint64 at = org.at + 20 + k * step;
@@ -355,7 +358,7 @@ std::vector<DataSpectrum> readWdf(const QString& path, const QByteArray& b, cons
     std::vector<DataSpectrum> out;
     for (quint64 k = 0; k < count; ++k) {
         DataSpectrum d;
-        d.name = count == 1 ? base : QString("%1 #%2").arg(base).arg(k + 1);
+        d.name = capacity == 1 ? base : QString("%1 #%2").arg(base).arg(k + 1);
         d.x = x;
         d.y.resize(static_cast<std::size_t>(n));
         for (quint64 i = 0; i < n; ++i) d.y[i] = f32(data.at + 16 + 4 * (k * n + i));

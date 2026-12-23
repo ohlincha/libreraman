@@ -84,6 +84,7 @@ struct Measure {
     bool fitted = false;                               // fit attempted
     double fitArea = kNaN, fitAreaErr = kNaN, fitHeight = kNaN, fitHeightErr = kNaN;
     double fitPosition = kNaN, fitPositionErr = kNaN, fitFwhm = kNaN, fitFwhmErr = kNaN, fitR2 = kNaN;
+    bool noCarbon = false;   // the D and G bands do not describe the spectrum: no carbon quantity
     double idigArea = kNaN, idigAreaErr = kNaN, idigHeight = kNaN, idigHeightErr = kNaN;   // carbon (fit)
     double la = kNaN, laErr = kNaN, gPosition = kNaN, gPositionErr = kNaN;
     double value(Quantity q) const;

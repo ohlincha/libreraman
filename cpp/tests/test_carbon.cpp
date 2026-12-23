@@ -283,7 +283,8 @@ private slots:
             thrown = QString::fromUtf8(e.what()).contains(QStringLiteral("no D/G ratio"));
         }
         QVERIFY(thrown);
-        QVERIFY(std::isnan(bandtrend::measure(x, flat, b, true, 532).value(bandtrend::Quantity::CarbonIdIgArea)));
+        const bandtrend::Measure none = bandtrend::measure(x, flat, b, true, 532);
+        QVERIFY(none.noCarbon && !m.noCarbon && std::isnan(none.value(bandtrend::Quantity::CarbonIdIgArea)));
         // without fitting: NaN
         QVERIFY(std::isnan(bandtrend::measure(x, y, b, false).value(bandtrend::Quantity::CarbonIdIgArea)));
     }

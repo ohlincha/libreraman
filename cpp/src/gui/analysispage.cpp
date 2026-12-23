@@ -37,6 +37,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "core/carbon.h"
 #include "core/errors.h"
 #include "core/processing.h"
 #include "flowlayout.h"
@@ -2599,6 +2600,12 @@ void AnalysisPage::drawTrends() {
             }
         } else if (norm != TrendNormalisation::None) {
             notes << QStringLiteral("%1: %2 not normalised").arg(tb.band.name, quantityNames()[int(tb.band.quantity)].toLower());
+        }
+        if (bandtrend::isCarbon(tb.band.quantity)) {
+            int left = 0, poor = 0;
+            for (const Measure& m : rows) left += m.noCarbon, poor += m.fitR2 < carbon::kPoorCarbonR2;
+            if (left) notes << QStringLiteral("%1 of %2 spectra left out: the D and G bands do not describe them").arg(left).arg(rows.size());
+            if (poor) notes << QStringLiteral("%1 of %2 spectra: poor D/G fit (R² below 0.85)").arg(poor).arg(rows.size());
         }
         if (tb.band.quantity == Quantity::CarbonLa) {
             Vec known;

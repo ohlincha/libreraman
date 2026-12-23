@@ -27,6 +27,7 @@
 #include <utility>
 #include <vector>
 
+#include "errors.h"
 #include "fileio.h"
 #include "peaks.h"
 #include "spectrum.h"
@@ -47,6 +48,9 @@ QString modelKey(Model m);                   // "lorentz-bwf", "sadezky"
 // L_a (nm) from the integrated-area ratio I_D/I_G (Cançado); NaN for a ratio <= 0.
 double crystalliteSize(double idigArea, double laserNm = kLaserNm);
 
+struct NoCarbon : Error {   // R² below kNoCarbonR2
+    using Error::Error;
+};
 constexpr double kNoCarbonR2 = 0.5;     // below: analyse() throws, the spectrum has no usable D and G bands
 constexpr double kPoorCarbonR2 = 0.85;  // below: a note
 

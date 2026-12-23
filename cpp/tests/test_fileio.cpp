@@ -311,6 +311,15 @@ private slots:
         QByteArray many = h;                               // more spectra stated than stored
         put64(many, 64, quint64(1) << 60), put64(many, 72, quint64(1) << 60);
         QVERIFY_THROWS_EXCEPTION(lr::Error, fileio::read(file(many + d + x + o)));
+        QByteArray first = h;                              // stopped after one spectrum of the map
+        put64(first, 72, 1);
+        const auto one = fileio::read(file(first + d + x + o));
+        QVERIFY(one.size() == 1 && one[0].name == QStringLiteral("map #1") && one[0].metaValue("stage_y_um") == QStringLiteral("-5"));
+        QByteArray bent = x;                               // repeated and undefined shifts
+        putF(bent, 24 + 4 * 7, float(1000 - 2 * 6));
+        QVERIFY_THROWS_EXCEPTION(lr::Error, fileio::read(file(h + d + bent + o)));
+        putF(bent, 24 + 4 * 7, std::nanf(""));
+        QVERIFY_THROWS_EXCEPTION(lr::Error, fileio::read(file(h + d + bent + o)));
         QByteArray nm = x;                                 // axis in another unit
         put32(nm, 20, 2);
         QVERIFY_THROWS_EXCEPTION(lr::Error, fileio::read(file(h + d + nm + o)));
