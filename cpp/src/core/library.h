@@ -184,6 +184,7 @@ struct ReferenceUpdate {
     int added = 0;
     QStringList removed;                        // names of removed entries whose spectrum showed another material
     QStringList kept;                           // names of edited entries that still hold such a spectrum
+    QStringList leftOut;                        // shipped entries not added: the user has an entry of the same name
 };
 int addReferenceEntries(Library& lib, ReferenceUpdate* report = nullptr);
 // `s` of entry `e` is a shipped reference spectrum that showed another material (resources/reference/withdrawn.json).
@@ -199,6 +200,8 @@ int referenceCount();                           // entries in the shipped set
 struct OwnReferences {
     int added = 0;
     QStringList errors;
+    QStringList instead;                        // shipped entries that gave way to one of the same name from an own file
+    QStringList back;                           // shipped entries that came back: the user's of the same name is gone
 };
 OwnReferences readOwnReferences(Library& lib, const QString& folder, bool again = false);
 // The simulator spectrum of `sample` (simulatorData() name) on the factory shift axis, counts per second.

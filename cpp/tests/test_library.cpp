@@ -715,6 +715,113 @@ private slots:
         QVERIFY(names(lib).contains("E1"));
     }
 
+    // A shipped entry that is new in an update (here ethylene carbonate) beside an entry of the user's of the same name:
+    // never two of them, the user's stays.
+    void referenceBesideOwn() {
+        const QString ec = "Ethylene carbonate (EC)", emc = "Ethyl methyl carbonate (EMC)";
+        const auto count = [](Library& l, const QString& n) {
+            int k = 0;
+            for (const Entry& e : l.find(Filter{})) k += e.name.compare(n, Qt::CaseInsensitive) == 0;
+            return k;
+        };
+        const auto entry = [](Library& l, const QString& n) {
+            for (const Entry& e : l.find(Filter{}, true)) if (e.name.compare(n, Qt::CaseInsensitive) == 0) return e;
+            return Entry{};
+        };
+        const auto shipped = [](const Entry& e) { return e.provenance.contains("reference_key"); };
+        const auto before = [&](Library& l, const char* name) {          // as version 12 left it: without these entries
+            l.open(file(name));
+            addReferenceEntries(l);
+            l.remove(entry(l, ec).id);
+            l.remove(entry(l, emc).id);
+            l.setInfo("reference_version", "12");
+        };
+        {   // nothing of the user's: they are ordinary solvents
+            Library l;
+            before(l, "beside-none.sqlite");
+            ReferenceUpdate r;
+            addReferenceEntries(l, &r);
+            QVERIFY(r.leftOut.isEmpty());
+            QCOMPARE(l.count(), referenceCount());
+            for (const char* n : {"Ethylene carbonate (EC)", "Ethyl methyl carbonate (EMC)", "Diethyl carbonate (DEC)",
+                                  "Fluoroethylene carbonate (FEC)", "Vinylene carbonate (VC)", "Propylene carbonate (PC)",
+                                  "Dimethyl carbonate (DMC)"}) {
+                QCOMPARE(count(l, n), 1);
+                const Entry e = entry(l, n);
+                QCOMPARE(e.cls, QString("solvent"));
+                QVERIFY(e.sourceId.startsWith("https://doi.org/") && !e.peaks.empty());
+            }
+        }
+        {   // the user's own entry (upper and lower case do not count); one that was beside a shipped entry before stays so
+            Library l;
+            before(l, "beside-own.sqlite");
+            for (const char* n : {"ethylene carbonate (EC)", "Toluene"}) {
+                Entry e;
+                e.name = n;
+                e.peaks = {{500, 1, 0, {}}};
+                l.add(e);
+            }
+            ReferenceUpdate r;
+            addReferenceEntries(l, &r);
+            QCOMPARE(r.leftOut, QStringList{ec});
+            QCOMPARE(count(l, ec), 1);
+            QVERIFY(!shipped(entry(l, ec)));
+            QCOMPARE(count(l, emc), 1);
+            QCOMPARE(count(l, "Toluene"), 2);
+            QVERIFY(readOwnReferences(l, file("no-folder")).back.isEmpty());
+            QCOMPARE(addReferenceEntries(l), 0);
+            l.remove(entry(l, ec).id);                                   // gone: the shipped one comes at the next start
+            QCOMPARE(readOwnReferences(l, file("no-folder")).back, QStringList{ec});
+            QVERIFY(count(l, ec) == 1 && shipped(entry(l, ec)));
+            l.remove(entry(l, ec).id);                                   // a shipped entry the user deletes stays away
+            QVERIFY(readOwnReferences(l, file("no-folder")).back.isEmpty());
+            QCOMPARE(count(l, ec), 0);
+        }
+        {   // the shipped entry of a former set, edited by the user: stays, once
+            Library l;
+            before(l, "beside-edited.sqlite");
+            Library now;
+            now.open(file("beside-now.sqlite"));
+            addReferenceEntries(now);
+            Entry e = *now.get(entry(now, ec).id);
+            e.id = 0;
+            e.provenance["reference_key"] = "former:" + ec;
+            e.created = QDateTime::currentDateTimeUtc().addSecs(-60);
+            Entry edited = *l.get(l.add(e));
+            edited.notes = "checked";
+            l.update(edited, true);
+            addReferenceEntries(l);
+            QCOMPARE(count(l, ec), 1);
+            QCOMPARE(entry(l, ec).notes, QString("checked"));
+        }
+        {   // an own reference file: read before the update, with the update, and changed afterwards
+            QTemporaryDir dir;
+            const auto put = [&](const QByteArray& t) {
+                QFile f(dir.filePath("own.json"));
+                QVERIFY(f.open(QIODevice::WriteOnly));
+                f.write(t);
+            };
+            const QByteArray both = R"js([{"name":"Ethylene carbonate (EC)","notes":"own","peaks":[{"position":893}]},{"name":"Other","peaks":[{"position":1}]}])js";
+            put(both);
+            Library l;
+            before(l, "beside-file.sqlite");
+            readOwnReferences(l, dir.path());
+            ReferenceUpdate r;
+            addReferenceEntries(l, &r);
+            QCOMPARE(r.leftOut, QStringList{ec});
+            QVERIFY(count(l, ec) == 1 && entry(l, ec).notes == "own");
+            put(R"([{"name":"Other","peaks":[{"position":1}]}])");       // taken out of the file
+            QCOMPARE(readOwnReferences(l, dir.path()).back, QStringList{ec});
+            QVERIFY(count(l, ec) == 1 && shipped(entry(l, ec)));
+            put(both);                                                   // and in again: the shipped one gives way
+            const OwnReferences o = readOwnReferences(l, dir.path());
+            QCOMPARE(o.instead, QStringList{ec});
+            QVERIFY(count(l, ec) == 1 && entry(l, ec).notes == "own");
+            QVERIFY(readOwnReferences(l, dir.path(), true).back.isEmpty());
+            QCOMPARE(l.count(), referenceCount() + 1);
+        }
+    }
+
     // Entries of a set that has been renamed or no longer exists: the unedited go, the edited stay once, without a remark.
     void renamedReferenceSet() {
         Library lib;

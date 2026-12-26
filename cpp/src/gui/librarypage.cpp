@@ -581,8 +581,8 @@ bool LibraryPage::setLibraryPath(const QString& path, bool readOnly) {
     // the default library carries the shipped reference entries (literature band lists), new ones included
     QString note, noteTip;
     if (!readOnly && QFileInfo(path) == QFileInfo(defaultLibraryPath())) {
+        library::ReferenceUpdate r;
         try {
-            library::ReferenceUpdate r;
             if (m_lib->info(QStringLiteral("reference_version")).toInt() < library::referenceVersion() &&
                 library::addReferenceEntries(*m_lib, &r))
                 emit message(QStringLiteral("Reference entries added or updated: %1").arg(r.added));
@@ -600,6 +600,7 @@ bool LibraryPage::setLibraryPath(const QString& path, bool readOnly) {
         try {
             const library::OwnReferences own = library::readOwnReferences(*m_lib, ownReferenceFolder());
             if (own.added) emit message(QStringLiteral("Own reference entries added or updated: %1").arg(own.added));
+            reportOwnNames(r, own);
             for (const QString& s : own.errors) emit message(QStringLiteral("Own reference library not read: %1").arg(s));
             if (!own.errors.isEmpty() && note.isEmpty()) {
                 note = QStringLiteral("Own reference library not read: %1").arg(own.errors.first());
@@ -1270,16 +1271,30 @@ void LibraryPage::openLibrary(bool readOnly) {
         QMessageBox::warning(this, QStringLiteral("Open library"), QStringLiteral("Could not open %1.").arg(path));
 }
 
+void LibraryPage::reportOwnNames(const library::ReferenceUpdate& r, const library::OwnReferences& own) {
+    QStringList kept = r.leftOut + own.instead;
+    for (const QString& n : own.back) kept.removeAll(n);
+    kept.removeDuplicates();
+    if (!kept.isEmpty())
+        emit message(QStringLiteral("Your own entry is used, the reference entry of the same name is left out: %1")
+                         .arg(kept.join(QStringLiteral("; "))));
+    if (!own.back.isEmpty())
+        emit message(QStringLiteral("Your own entry is gone, the reference entry of the same name is added: %1")
+                         .arg(own.back.join(QStringLiteral("; "))));
+}
+
 void LibraryPage::addReference() {
     if (!requireWritable()) return;
     try {
-        const int n = library::addReferenceEntries(*m_lib);
+        library::ReferenceUpdate r;
+        const int n = library::addReferenceEntries(*m_lib, &r);
         const library::OwnReferences own = library::readOwnReferences(*m_lib, ownReferenceFolder(), true);
+        reportOwnNames(r, own);
         if (own.added) emit message(QStringLiteral("Own reference entries added or updated: %1").arg(own.added));
         if (!own.errors.isEmpty())
             QMessageBox::warning(this, QStringLiteral("Own reference libraries"), own.errors.join('\n'));
-        emit message(n ? QStringLiteral("Added %1 reference entries").arg(n)
-                       : QStringLiteral("The library already has all reference entries"));
+        if (n) emit message(QStringLiteral("Added %1 reference entries").arg(n));
+        else if (r.leftOut.isEmpty()) emit message(QStringLiteral("The library already has all reference entries"));
     } catch (const Error& e) {
         QMessageBox::warning(this, QStringLiteral("Reference entries"), QString::fromUtf8(e.what()));
     }

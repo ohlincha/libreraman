@@ -234,7 +234,7 @@ matched them to the wrong entry).
 
 **Reference entries.** The default library comes with literature reference entries: band positions of common
 substances (silicon, graphite, anatase, lithium carbonate, microcrystalline cellulose, β-carotene), common
-solvents (water, alcohols, acetone, acetonitrile, DMSO, DMF, chlorinated and aromatic solvents, alkanes) and the
+solvents (water, alcohols, acetone, acetonitrile, DMSO, DMF, organic carbonates, chlorinated and aromatic solvents, alkanes) and the
 ASTM E1840 shift standards (cyclohexane, paracetamol, naphthalene, polystyrene, sulfur, toluene). Band-list
 entries come with their sources (DOIs), the excitation laser, notes on composition and phase, and a confidence. Most bands carry a
 relative intensity; where the source gave none, it is an estimate of typical published spectra (noted in the
@@ -266,6 +266,10 @@ format is that of the shipped set
 A changed file replaces its unedited entries; entries you edited stay, and so do all entries when the file is taken away. A
 file with a fault is not read; the message names the file and the line. **Library ▸ Add reference entries** reads the
 folder again, also into any other library.
+
+An entry of the same name is not doubled: an entry from your own file is used instead of the shipped one (unless you edited
+that), and a shipped entry that is new in an update is left out if you already have an entry of its name. The log names
+them. When your entry is gone, the shipped one comes at the next start.
 
 **Black samples.** When the D and G bands of carbon are the strongest bands of the spectrum, a sentence below the results
 says so: the search then ranks the carbon, and weaker compounds beside it are not judged,

@@ -1308,7 +1308,7 @@ void createDemo(Library& lib, bool withStandards) {
 
 // ------------------------------------------------------------------------------------------- reference set
 namespace {
-constexpr int kReferenceVersion = 12;               // bump when resources/reference changes
+constexpr int kReferenceVersion = 13;               // bump when resources/reference changes
 const char* const kReferenceFiles[] = {":/core/reference/common.json", ":/core/reference/solvents.json",
                                         ":/core/reference/polymers.json", ":/core/reference/rod.json"};
 
@@ -1406,6 +1406,12 @@ bool isWithdrawn(const Entry& e, const SpectrumData& s) {
 }
 
 namespace {
+// Shipped entries left out because the library has an entry of the user's of the same name (info, names by line).
+const QString kLeftOut = QStringLiteral("reference_left_out");
+QString nameKey(const Entry& e) { return e.name.trimmed().toCaseFolded(); }
+bool isUnedited(const Entry& e) { return e.created.isValid() && e.created == e.modified && e.spectrumCount <= 1; }
+bool fromOwnFile(const Entry& e) { return !e.provenance.value("own_reference_file").toString().isEmpty(); }
+
 void updateReference(Library& lib, ReferenceUpdate& r) {
     // Entries from an older reference set are replaced by the current ones, and entries that were retired (e.g. a
     // mislabelled database spectrum) are removed - but only if the user never edited them: an entry is unedited
@@ -1413,6 +1419,8 @@ void updateReference(Library& lib, ReferenceUpdate& r) {
     // no more than the one shipped spectrum.
     // An edited entry that still holds a withdrawn spectrum stays, with a note and the tag "withdrawn"; it does not
     // keep out a replacement of the same name.
+    // An update adds no second entry beside one of the user's: a shipped entry is left out if an own reference file has
+    // the name, or if any other entry of the user's has it and the shipped one was not there before.
     const int stored = lib.info(QStringLiteral("reference_version")).toInt();
     if (stored > kReferenceVersion)
         throw Error("the reference entries of this library come from a newer version of LibreRaman");
@@ -1420,10 +1428,14 @@ void updateReference(Library& lib, ReferenceUpdate& r) {
     std::vector<Entry> current = referenceSet();
     QSet<QString> have, haveNamed;                       // keys; names with their source (a set may be renamed)
     const auto named = [](const Entry& e) { return e.name + '\n' + e.sourceId; };
+    QSet<QString> inOwnFile, own, before;                // names: of the user's entries, of the shipped ones until now
     std::vector<qint64> drop;
     for (const Entry& e : lib.find(Filter{})) {
         const QString k = e.provenance.value("reference_key").toString();
-        if (k.isEmpty()) continue;
+        if (k.isEmpty()) {
+            (fromOwnFile(e) ? inOwnFile : own).insert(nameKey(e));
+            continue;
+        }
         bool wrong = false;
         std::optional<Entry> full;
         if (withdrawnSet().contains(k)) {
@@ -1431,9 +1443,9 @@ void updateReference(Library& lib, ReferenceUpdate& r) {
             wrong = full && std::any_of(full->spectra.begin(), full->spectra.end(),
                                         [&](const SpectrumData& s) { return isWithdrawn(e, s); });
         }
-        const bool unedited = e.created.isValid() && e.created == e.modified && e.spectrumCount <= 1;
-        if (upgrade && unedited) {                       // replaced below (or retired)
+        if (upgrade && isUnedited(e)) {                  // replaced below (or retired)
             drop.push_back(e.id);
+            before.insert(nameKey(e));
             if (wrong) r.removed << e.name;
             continue;
         }
@@ -1453,10 +1465,50 @@ void updateReference(Library& lib, ReferenceUpdate& r) {
     if (!drop.empty()) lib.remove(drop);
     for (Entry& e : current) {
         if (have.contains(e.provenance.value("reference_key").toString()) || haveNamed.contains(named(e))) continue;
+        const QString n = nameKey(e);
+        if (inOwnFile.contains(n) || (stored > 0 && own.contains(n) && !before.contains(n))) {
+            r.leftOut << e.name;
+            continue;
+        }
         lib.add(std::move(e));
         ++r.added;
     }
+    lib.setInfo(kLeftOut, r.leftOut.join('\n'));
     lib.setInfo(QStringLiteral("reference_version"), QString::number(kReferenceVersion));
+}
+
+// After own files were read: an unedited shipped entry gives way to one of the same name from an own file, and a shipped
+// entry that was left out comes back when the user's entry is gone.
+void settleReference(Library& lib, OwnReferences& r) {
+    if (lib.info(QStringLiteral("reference_version")).toInt() != kReferenceVersion) return;
+    QStringList leftOut = lib.info(kLeftOut).split('\n', Qt::SkipEmptyParts);
+    QSet<QString> inOwnFile, names;
+    const std::vector<Entry> all = lib.find(Filter{});
+    for (const Entry& e : all)
+        if (fromOwnFile(e)) inOwnFile.insert(nameKey(e));
+    std::vector<qint64> drop;
+    for (const Entry& e : all) {
+        const bool shipped = !fromOwnFile(e) && !e.provenance.value("reference_key").toString().isEmpty();
+        if (shipped && isUnedited(e) && inOwnFile.contains(nameKey(e))) {
+            drop.push_back(e.id);
+            r.instead << e.name;
+            if (!leftOut.contains(e.name)) leftOut << e.name;
+        }
+        names.insert(nameKey(e));
+    }
+    if (!drop.empty()) lib.remove(drop);
+    if (leftOut.isEmpty()) return;
+    QStringList still;
+    for (Entry& e : referenceSet()) {
+        if (!leftOut.contains(e.name)) continue;
+        if (names.contains(nameKey(e))) {
+            still << e.name;
+            continue;
+        }
+        r.back << e.name;
+        lib.add(std::move(e));
+    }
+    lib.setInfo(kLeftOut, still.join('\n'));
 }
 }  // namespace
 
@@ -1544,6 +1596,7 @@ std::vector<Entry> readOwnFile(const QByteArray& text, const QString& file) {
 OwnReferences readOwnReferences(Library& lib, const QString& folder, bool again) {
     if (lib.readOnly()) throw Error("the library is open read-only");
     OwnReferences r;
+    bool settle = false;
     for (const QFileInfo& fi : QDir(folder).entryInfoList({QStringLiteral("*.json")}, QDir::Files, QDir::Name)) {
         const QString file = fi.fileName(), key = QStringLiteral("own_reference:") + file;
         try {
@@ -1560,7 +1613,7 @@ OwnReferences readOwnReferences(Library& lib, const QString& folder, bool again)
                 for (const Entry& e : lib.find(Filter{})) {
                     const bool mine = e.provenance.value("own_reference_file").toString() == file;
                     if (!mine && e.provenance.value("reference_key").toString().isEmpty()) continue;
-                    const bool unedited = e.created.isValid() && e.created == e.modified && e.spectrumCount <= 1;
+                    const bool unedited = isUnedited(e);
                     if (mine && unedited) drop.push_back(e.id);
                     else if (!unedited) have.insert(e.name + '\n' + e.sourceId);
                 }
@@ -1573,10 +1626,12 @@ OwnReferences readOwnReferences(Library& lib, const QString& folder, bool again)
                 lib.setInfo(key, hash);
             });
             r.added += added;
+            settle = true;
         } catch (const Error& e) {
             r.errors << QString::fromUtf8(e.what());
         }
     }
+    if (settle || !lib.info(kLeftOut).isEmpty()) lib.transaction([&] { settleReference(lib, r); });
     return r;
 }
 

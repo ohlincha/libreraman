@@ -2453,5 +2453,385 @@
   "rruff_id": "",
   "notes": "Liquid at RT; exists as cis-cis (dominant) and cis-trans conformers. Positions measured in solutions, so expect ±3 cm-1 vs the neat liquid. Incomplete list (C-H region and 1100-1460 bands not individually assigned in the opened sources). Relative intensities are estimates of typical published spectra (AI-assisted, medium confidence), not measured values.",
   "confidence": "medium"
+ },
+ {
+  "name": "Ethylene carbonate (EC)",
+  "formula": "C3H4O3",
+  "cas": "96-49-1",
+  "cls": "solvent",
+  "tags": [
+   "EC",
+   "carbonate",
+   "cyclic carbonate"
+  ],
+  "laser_nm": 0,
+  "peaks": [
+   {
+    "position": 720,
+    "intensity": 0.4,
+    "width": 0,
+    "label": "ring deformation (O-C-O / skeletal); 717 in SERS"
+   },
+   {
+    "position": 893,
+    "intensity": 1.0,
+    "width": 0,
+    "label": "ring breathing (C-C / skeletal)"
+   },
+   {
+    "position": 1777,
+    "intensity": 0.15,
+    "width": 0,
+    "label": "C=O stretch, Fermi-resonance doublet component"
+   },
+   {
+    "position": 1805,
+    "intensity": 0.15,
+    "width": 0,
+    "label": "C=O stretch, Fermi-resonance doublet component (C=O with 2x ring breathing overtone)"
+   },
+   {
+    "position": 2952,
+    "intensity": 0.45,
+    "width": 0,
+    "label": "C-H stretch (SERS value, melt at 39 °C)"
+   },
+   {
+    "position": 3019,
+    "intensity": 0.3,
+    "width": 0,
+    "label": "C-H stretch (SERS value, melt at 39 °C)"
+   }
+  ],
+  "sources": [
+   {
+    "ref": "Miele E. et al., Nat. Commun. 2022, 13, 1651",
+    "doi_or_url": "https://doi.org/10.1038/s41467-022-29330-4",
+    "covers": "893 ring breathing, ~720 skeletal, ~1805 C=O (785 nm, in solution)"
+   },
+   {
+    "ref": "Cabo-Fernandez L. et al., Phys. Chem. Chem. Phys. 2019 (open copy escholarship.org/uc/item/8k657312)",
+    "doi_or_url": "https://doi.org/10.1039/c9cp02430a",
+    "covers": "1777 and 1805 C=O doublet, ~900 band (in solution, CW 400-785 nm incl. 532)"
+   },
+   {
+    "ref": "Yang G. et al., ACS Nano 2018 (accepted manuscript, par.nsf.gov/servlets/purl/10391043)",
+    "doi_or_url": "https://doi.org/10.1021/acsnano.8b05038",
+    "covers": "720 Raman (717 SERS) ring deformation, 896-897 skeletal, 1781/1807 C=O doublet and 2952/3019 C-H (SERS of the melt at 39 °C, 785 nm)"
+   },
+   {
+    "ref": "Borodin O. et al., Phys. Chem. Chem. Phys. 2016, 18, 164-175",
+    "doi_or_url": "https://doi.org/10.1039/c5cp05121e",
+    "covers": "894 band"
+   },
+   {
+    "ref": "Allen J.L. et al., J. Power Sources 267 (2014) 821-830",
+    "doi_or_url": "https://doi.org/10.1016/j.jpowsour.2014.05.107",
+    "covers": "ring bands 717 and 894 cm-1 (632 nm), shoulder ~704"
+   }
+  ],
+  "rruff_id": "",
+  "notes": "Solid at RT (mp ~34-37 °C). Positions are from the melt or from solutions, not the crystal; the crystal differs, especially in the C=O region. Sources disagree by ±3 cm-1 (893-897 for ring breathing; 1773-1781/1800-1808 for the C=O doublet). C-H stretch positions are from SERS and may be slightly shifted from normal Raman. No intensities given in the sources. Relative intensities are estimates of typical published spectra (AI-assisted, medium confidence), not measured values.",
+  "confidence": "medium",
+  "licence": "Band positions from the cited literature (factual data); compiled for LibreRaman (MIT)"
+ },
+ {
+  "name": "Ethyl methyl carbonate (EMC)",
+  "formula": "C4H8O3",
+  "cas": "623-53-0",
+  "cls": "solvent",
+  "tags": [
+   "EMC",
+   "carbonate",
+   "linear carbonate"
+  ],
+  "laser_nm": 785,
+  "peaks": [
+   {
+    "position": 900,
+    "intensity": 1.0,
+    "width": 0,
+    "label": "skeletal mode (overlaps the ring breathing of ethylene carbonate in mixtures)"
+   },
+   {
+    "position": 1750,
+    "intensity": 0.35,
+    "width": 0,
+    "label": "C=O stretch"
+   }
+  ],
+  "sources": [
+   {
+    "ref": "Miele E. et al., Nat. Commun. 2022, 13, 1651",
+    "doi_or_url": "https://doi.org/10.1038/s41467-022-29330-4",
+    "covers": "~900 skeletal, ~1750 C=O (785 nm, in a mixture with ethylene carbonate)"
+   }
+  ],
+  "rruff_id": "",
+  "notes": "Liquid at RT. Incomplete band list: only two bands confirmed from an opened source, both from a mixture with ethylene carbonate. Relative intensities are estimates of typical published spectra (AI-assisted, low confidence), not measured values.",
+  "confidence": "low",
+  "licence": "Band positions from the cited literature (factual data); compiled for LibreRaman (MIT)"
+ },
+ {
+  "name": "Diethyl carbonate (DEC)",
+  "formula": "C5H10O3",
+  "cas": "105-58-8",
+  "cls": "solvent",
+  "tags": [
+   "DEC",
+   "carbonate",
+   "linear carbonate"
+  ],
+  "laser_nm": 785,
+  "peaks": [
+   {
+    "position": 613,
+    "intensity": 0.15,
+    "width": 0,
+    "label": "O-C-O scissoring"
+   },
+   {
+    "position": 902,
+    "intensity": 1.0,
+    "width": 0,
+    "label": "O-C-O bending (prominent)"
+   },
+   {
+    "position": 1122,
+    "intensity": 0.35,
+    "width": 0,
+    "label": "CH3 rocking"
+   },
+   {
+    "position": 1735,
+    "intensity": 0.2,
+    "width": 0,
+    "label": "C=O stretch, Fermi-resonance doublet component"
+   },
+   {
+    "position": 1753,
+    "intensity": 0.2,
+    "width": 0,
+    "label": "C=O stretch, Fermi-resonance doublet component"
+   }
+  ],
+  "sources": [
+   {
+    "ref": "Yang G. et al., ACS Nano 2018 (accepted manuscript, par.nsf.gov/servlets/purl/10391043)",
+    "doi_or_url": "https://doi.org/10.1021/acsnano.8b05038",
+    "covers": "613, 902, 1122, 1735/1753 C=O doublet (nanogap SERS, 785 nm)"
+   }
+  ],
+  "rruff_id": "",
+  "notes": "Liquid at RT. All positions are from nanogap SERS (785 nm), which the authors note can shift and broaden bands relative to normal Raman; the C=O doublet splitting was reported as a first observation and may be SERS-specific. Use with caution until checked against a normal Raman spectrum. Relative intensities are estimates of typical published spectra (AI-assisted, low confidence), not measured values.",
+  "confidence": "low",
+  "licence": "Band positions from the cited literature (factual data); compiled for LibreRaman (MIT)"
+ },
+ {
+  "name": "Fluoroethylene carbonate (FEC)",
+  "formula": "C3H3FO3",
+  "cas": "114435-02-8",
+  "cls": "solvent",
+  "tags": [
+   "FEC",
+   "carbonate",
+   "cyclic carbonate",
+   "fluorinated"
+  ],
+  "laser_nm": 785,
+  "peaks": [
+   {
+    "position": 729,
+    "intensity": 0.7,
+    "width": 0,
+    "label": "ring deformation O-C-O"
+   },
+   {
+    "position": 868,
+    "intensity": 0.5,
+    "width": 0,
+    "label": "C-F stretch; tells it from ethylene carbonate"
+   },
+   {
+    "position": 908,
+    "intensity": 1.0,
+    "width": 0,
+    "label": "ring deformation / skeletal"
+   },
+   {
+    "position": 1000,
+    "intensity": 0.2,
+    "width": 0,
+    "label": "C-C skeletal stretch"
+   },
+   {
+    "position": 1088,
+    "intensity": 0.25,
+    "width": 0,
+    "label": "C-C skeletal stretch"
+   },
+   {
+    "position": 1814,
+    "intensity": 0.2,
+    "width": 0,
+    "label": "C=O stretch doublet component"
+   },
+   {
+    "position": 1835,
+    "intensity": 0.2,
+    "width": 0,
+    "label": "C=O stretch doublet component"
+   },
+   {
+    "position": 2865,
+    "intensity": 0.05,
+    "width": 0,
+    "label": "C-H stretch"
+   },
+   {
+    "position": 2898,
+    "intensity": 0.1,
+    "width": 0,
+    "label": "C-H stretch"
+   },
+   {
+    "position": 3017,
+    "intensity": 0.4,
+    "width": 0,
+    "label": "C-H stretch (CFH / CH2 asym)"
+   },
+   {
+    "position": 3066,
+    "intensity": 0.2,
+    "width": 0,
+    "label": "C-H stretch"
+   }
+  ],
+  "sources": [
+   {
+    "ref": "Yang G. et al., ACS Nano 2018 (accepted manuscript, par.nsf.gov/servlets/purl/10391043)",
+    "doi_or_url": "https://doi.org/10.1021/acsnano.8b05038",
+    "covers": "all bands (nanogap SERS at 39 °C, 785 nm)"
+   }
+  ],
+  "rruff_id": "",
+  "notes": "Liquid at 39 °C (mp ~18-23 °C). All positions are SERS values; the authors state the confocal (normal) Raman spectrum was almost featureless at their low power, so normal-Raman positions may differ by a few cm-1. Diagnostic: 868 C-F stretch and the C=O doublet above 1810 (vs EC 1781/1807). Relative intensities are estimates of typical published spectra (AI-assisted, low confidence), not measured values.",
+  "confidence": "low",
+  "licence": "Band positions from the cited literature (factual data); compiled for LibreRaman (MIT)"
+ },
+ {
+  "name": "Vinylene carbonate (VC)",
+  "formula": "C3H2O3",
+  "cas": "872-36-6",
+  "cls": "solvent",
+  "tags": [
+   "VC",
+   "carbonate",
+   "cyclic carbonate"
+  ],
+  "laser_nm": 0,
+  "peaks": [
+   {
+    "position": 532,
+    "intensity": 0.3,
+    "width": 0,
+    "label": "C=O out-of-plane bend (depol.)"
+   },
+   {
+    "position": 565,
+    "intensity": 0.3,
+    "width": 0,
+    "label": "C=O in-plane bend (depol.)"
+   },
+   {
+    "position": 744,
+    "intensity": 1.0,
+    "width": 0,
+    "label": "A1 skeletal ring mode (pol.)"
+   },
+   {
+    "position": 823,
+    "intensity": 0.1,
+    "width": 0,
+    "label": "w"
+   },
+   {
+    "position": 892,
+    "intensity": 0.3,
+    "width": 0,
+    "label": "ring mode (depol.)"
+   },
+   {
+    "position": 907,
+    "intensity": 1.0,
+    "width": 0,
+    "label": "A1 ring stretch (pol.)"
+   },
+   {
+    "position": 1040,
+    "intensity": 0.3,
+    "width": 0,
+    "label": "B1 skeletal stretch (depol.)"
+   },
+   {
+    "position": 1085,
+    "intensity": 0.45,
+    "width": 0,
+    "label": "B1 skeletal stretch (depol.)"
+   },
+   {
+    "position": 1165,
+    "intensity": 0.3,
+    "width": 0,
+    "label": "A1 C-H in-plane deformation (pol.)"
+   },
+   {
+    "position": 1403,
+    "intensity": 0.1,
+    "width": 0,
+    "label": "w"
+   },
+   {
+    "position": 1565,
+    "intensity": 0.1,
+    "width": 0,
+    "label": "w"
+   },
+   {
+    "position": 1627,
+    "intensity": 1.0,
+    "width": 0,
+    "label": "C=C stretch (pol.)"
+   },
+   {
+    "position": 1799,
+    "intensity": 0.1,
+    "width": 0,
+    "label": "C=O stretch region"
+   },
+   {
+    "position": 1835,
+    "intensity": 0.1,
+    "width": 0,
+    "label": "C=O stretch"
+   },
+   {
+    "position": 3171,
+    "intensity": 1.0,
+    "width": 0,
+    "label": "C-H stretch (pol.)"
+   }
+  ],
+  "sources": [
+   {
+    "ref": "Dorris K.L., Boggs J.E., Danti A., Altpeter L.L., Infrared and Raman Spectra of Vinylene Carbonate, J. Chem. Phys. 46 (1967) 1191-1193",
+    "doi_or_url": "https://doi.org/10.1063/1.1840790",
+    "covers": "Table I, Raman (liquid) with strengths and polarisation; assignments from the text"
+   }
+  ],
+  "rruff_id": "",
+  "notes": "Neat liquid, Cary 81 Raman spectrometer (1967; excitation not stated in the table). Strengths s=1.0, ms=0.45, m=0.3, w=0.1. Diagnostic: C=C stretch 1627 (absent in ethylene carbonate), ring band 907, C-H 3171.",
+  "confidence": "medium",
+  "licence": "Band positions from the cited literature (factual data); compiled for LibreRaman (MIT)"
  }
 ]

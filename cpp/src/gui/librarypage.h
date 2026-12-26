@@ -102,6 +102,7 @@ private:
     void newLibrary();
     void openLibrary(bool readOnly);
     void addDemo();
+    void reportOwnNames(const library::ReferenceUpdate& r, const library::OwnReferences& own);
     void addReference();                       // shipped literature band lists (library::addReferenceEntries)
     void importFiles();
     void importRruff();
