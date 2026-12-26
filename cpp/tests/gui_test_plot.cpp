@@ -63,6 +63,7 @@ private slots:
     void statusStrip();
     void elidedLabel();
     void splashAndIcon();
+    void lineLabels();
     void themePalette();
 };
 
@@ -688,6 +689,34 @@ void GuiTestPlot::splashAndIcon() {
     const QIcon icon = appIcon();
     QVERIFY(!icon.isNull());
     QVERIFY(icon.availableSizes().contains(QSize(1024, 1024)));    // :/gui/icon.png from gui.qrc
+}
+
+// The label of a vertical line keeps clear of the next line: right of its own line if there is room, else left.
+void GuiTestPlot::lineLabels() {
+    PlotWidget w;
+    w.resize(600, 300);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    InfiniteLine* first = w.addVLine(667, QPen(Qt::gray));
+    InfiniteLine* next = w.addVLine(760, QPen(Qt::gray));
+    next->setLabel(QStringLiteral("760"));
+    const auto place = [&](double nextAt) {              // pixel columns of the first label relative to its line
+        next->setValue(nextAt);
+        first->setLabel(QString());
+        w.setXRange(0, 3200);
+        const QImage without = w.grab().toImage();
+        first->setLabel(QStringLiteral("667"));
+        const QImage with = w.grab().toImage();
+        int lo = with.width(), hi = -1;
+        for (int y = 0; y < with.height(); ++y)
+            for (int x = 0; x < with.width(); ++x)
+                if (with.pixel(x, y) != without.pixel(x, y)) lo = std::min(lo, x), hi = std::max(hi, x);
+        const double at = w.transform().px(667);
+        return QPair<double, double>(lo - at, hi - at);
+    };
+    const auto beside = place(760), clear = place(1500);
+    QVERIFY2(beside.first < beside.second && beside.second < 0, qPrintable(QString::number(beside.second)));
+    QVERIFY2(clear.first > 0, qPrintable(QString::number(clear.first)));
 }
 
 void GuiTestPlot::themePalette() {
