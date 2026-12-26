@@ -651,7 +651,7 @@ private slots:
             return n;
         };
         Library lib;
-        lib.open(file("own.sqlite"));
+        lib.open(file("own-references.sqlite"));
         QCOMPARE(readOwnReferences(lib, dir.filePath("none")).added, 0);   // no such folder: nothing to do
         put("a.json", R"([{"name":"Alpha","formula":"A","cas":"1-2-3","cls":"test","tags":["t"],"laser_nm":532,"licence":"mine",
  "peaks":[{"position":500,"intensity":1,"width":7,"label":"v1"}],"sources":[{"ref":"R","doi_or_url":"D","covers":"C"}],
