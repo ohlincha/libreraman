@@ -397,10 +397,14 @@ void markOverlaps(const Vec& x0, const Vec& y0, std::vector<Peak>& peaks) {
         const Peak &a = peaks[size_t(j)], &b = peaks[size_t(k)];
         return a.width >= 5 * b.width && b.snr / (b.width * b.width) >= 10 * a.snr / (a.width * a.width);
     };
+    // The width of a shoulder is not measured, so it is always a neighbour of the band it sits on.
+    auto sharpOn = [&](int j, int k) { return under(k, j) && !peaks[size_t(j)].shoulder; };
+    const double sigma = noiseLevel(y);
     // Own baseline: the line through the lowest points on both sides of the peak and its neighbours.
     struct Read {
         std::vector<int> near;
         double h = 0, lift = 0, half[2] = {NaN, NaN}, own = 0;         // height above it, highest valley / h, half widths
+        int sharp = -1;                                                // sharp peak that lifts the summit or a half height
     };
     std::vector<Read> r(peaks.size());
     for (int k = 0; k < n; ++k) {
@@ -411,7 +415,7 @@ void markOverlaps(const Vec& x0, const Vec& y0, std::vector<Peak>& peaks) {
         for (int s = 0; s < 2; ++s) {
             const int d = s ? 1 : -1;
             int j = k + d;
-            while (j >= 0 && j < n && (under(j, k) || under(k, j))) j += d;
+            while (j >= 0 && j < n && (under(j, k) || sharpOn(j, k))) j += d;
             if (j < 0 || j >= n) continue;
             const Peak& o = peaks[size_t(j)];
             if (!(std::abs(o.position - p.position) < 4 * std::max(o.width, p.width))) continue;
@@ -443,6 +447,15 @@ void markOverlaps(const Vec& x0, const Vec& y0, std::vector<Peak>& peaks) {
             for (int i = std::min(at[size_t(j)], ka); i <= std::max(at[size_t(j)], ka); ++i) low = std::min(low, z(i));
             q.lift = std::max(q.lift, q.h > 0 ? low / q.h : 1.0);
         }
+        double most = 0.08 * q.h;                                      // skipped sharp peaks: do their tails reach there?
+        for (int j = 0; j < n; ++j) {
+            if (j == k || !sharpOn(j, k)) continue;
+            const Peak& o = peaks[size_t(j)];
+            for (double at0 : {p.position, p.position - q.half[0], p.position + q.half[1]}) {
+                const double u = 2 * (at0 - o.position) / o.width, t = o.snr * sigma / (1 + u * u);
+                if (t > most) { most = t; q.sharp = j; }
+            }
+        }
         const double least = std::fmin(q.half[0], q.half[1]);
         q.own = std::isfinite(least) ? 2 * least : p.width;            // for the estimate of this peak's tail
     }
@@ -454,6 +467,11 @@ void markOverlaps(const Vec& x0, const Vec& y0, std::vector<Peak>& peaks) {
             for (int j : {k - 1, k + 1})
                 if (j >= 0 && j < n && !(std::abs(peaks[size_t(j)].position - p.position) >= std::abs(p.overlap - p.position)))
                     p.overlap = peaks[size_t(j)].position;
+            continue;
+        }
+        if (q.sharp >= 0) {
+            p.fwhm = p.area = NaN;
+            p.overlap = peaks[size_t(q.sharp)].position;
             continue;
         }
         if (q.near.empty() || q.lift < 0.1) continue;                  // stands alone: as measured
