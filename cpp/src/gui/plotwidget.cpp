@@ -844,7 +844,8 @@ void InfiniteLine::paint(QPainter& p, const PlotTransform& t) {
         if (!m_label.isEmpty()) {
             const QFontMetricsF fm = p.fontMetrics();
             textRect = QRectF(x + 4, a.top() + 4, fm.horizontalAdvance(m_label) + 6, fm.height());
-            if (textRect.right() > a.right())
+            if (textRect.right() > a.right() || (labelTouched(textRect, t, fm) &&
+                                                 !labelTouched(textRect.translated(-textRect.width() - 8, 0), t, fm)))
                 textRect.moveRight(x - 4);
         }
     } else {
@@ -865,6 +866,19 @@ void InfiniteLine::paint(QPainter& p, const PlotTransform& t) {
         p.setPen(pen.color());
         p.drawText(textRect, Qt::AlignCenter, m_label);
     }
+}
+
+// `rect` leaves the plot, or another vertical line or its label (right of that line) runs into it.
+bool InfiniteLine::labelTouched(const QRectF& rect, const PlotTransform& t, const QFontMetricsF& fm) const {
+    if (rect.left() < t.area.left()) return true;
+    for (const PlotItem* item : plot()->items()) {
+        const auto* l = qobject_cast<const InfiniteLine*>(item);
+        if (!l || l == this || l->m_orient != Vertical || !l->isVisible()) continue;
+        const double x = t.px(l->m_value);
+        const double w = l->m_label.isEmpty() ? 0.0 : fm.horizontalAdvance(l->m_label) + 10;
+        if (x <= rect.right() + 1 && x + w >= rect.left() - 1) return true;
+    }
+    return false;
 }
 
 int InfiniteLine::hitTest(const QPointF& pos, const PlotTransform& t) const {

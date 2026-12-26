@@ -335,6 +335,7 @@ protected:
     void dragEnd(int part) override;
 
 private:
+    bool labelTouched(const QRectF& rect, const PlotTransform& t, const QFontMetricsF& fm) const;
     Orientation m_orient;
     double m_value = 0;
     QPen m_pen;
