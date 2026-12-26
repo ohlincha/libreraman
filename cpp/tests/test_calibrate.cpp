@@ -8,10 +8,12 @@
 #include <QJsonObject>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <random>
 
 #include "core/calibrate.h"
 #include "core/calibration.h"
 #include "core/errors.h"
+#include "core/processing.h"
 #include "core/simulator.h"
 #include "core/standards.h"
 #include "golden_util.h"
@@ -370,6 +372,60 @@ private slots:
         QVERIFY(calib::load(1064, "SN1").has_value());
         if (old.isEmpty()) qunsetenv("XDG_CONFIG_HOME");
         else qputenv("XDG_CONFIG_HOME", old);
+    }
+
+    // Cosmic rays in single scans must not move a band of the calibration; without rays the mean stays as it is, also
+    // when the scans differ in brightness.
+    void raysInScans() {
+        const SimData& d = simulatorData();
+        const QString name = "chloroform";
+        const auto it = std::find_if(d.samples.begin(), d.samples.end(), [&](const auto& s) { return s.first == name; });
+        QVERIFY(it != d.samples.end());
+        const ChannelCal& ch = defaultCalibration().channels.at(532);
+        const calib::ShiftFn shift = [&](double p) { return ch.shift(p); };
+        std::mt19937_64 rng(11);
+        std::normal_distribution<double> normal(0, 1);
+        const auto scans = [&](double drift) {
+            std::vector<Vec> f;
+            for (int j = 0; j < 5; ++j) {
+                Vec y(d.darkOffset.size());
+                const double g = 1 + drift * normal(rng);
+                for (size_t i = 0; i < y.size(); ++i) {
+                    y[i] = d.darkOffset[i] + d.darkRate[i] + g * it->second[i];
+                    y[i] += normal(rng) * std::sqrt(std::max(y[i], 1.0) + 64);
+                }
+                f.push_back(std::move(y));
+            }
+            return f;
+        };
+        const auto largest = [&](const Vec& a, const Vec& b) {      // largest move of a band, cm-1; 1000: another set
+            const auto ma = calib::match(calib::findPeaks(a), shift, name), mb = calib::match(calib::findPeaks(b), shift, name);
+            if (ma.size() != mb.size() || ma.empty()) return 1000.0;
+            double e = 0;
+            for (size_t i = 0; i < ma.size(); ++i)
+                e = std::max(e, ma[i].reference != mb[i].reference ? 1000.0
+                                                                   : std::abs(shift(ma[i].pixel) - shift(mb[i].pixel)));
+            return e;
+        };
+        for (double drift : {0.0, 0.01, 0.03})
+            for (int k = 0; k < 10; ++k) {
+                const auto f = scans(drift);
+                QVERIFY(largest(meanFrames(f), processing::meanWithoutRays(f)) < 0.05);
+            }
+        const auto ref = calib::match(calib::findPeaks(it->second), shift, name);
+        int moved = 0;
+        for (const auto& m : ref) {                                 // a ray beside each band in turn
+            auto f = scans(0.01);
+            const Vec clean = meanFrames(f);
+            const size_t at = size_t(m.pixel) + 4;
+            f[2][at] += 12000;
+            f[2][at + 1] += 12000;
+            moved += largest(clean, meanFrames(f)) > 1;
+            QVERIFY2(largest(clean, processing::meanWithoutRays(f)) < 0.5, qPrintable(QString::number(m.reference)));
+        }
+        QVERIFY(moved > 0);                                         // the rays do harm in the plain mean
+        const auto f = scans(0);
+        QCOMPARE(processing::meanWithoutRays({f[0], f[1]}), meanFrames({f[0], f[1]}));
     }
 
     void standards() {

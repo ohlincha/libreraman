@@ -1,5 +1,7 @@
 #include "processing.h"
 
+#include "instrument.h"
+
 #include <Eigen/Dense>
 #include <algorithm>
 #include <cmath>
@@ -566,6 +568,46 @@ Vec despikeFrames(const std::vector<Vec>& frames, double k) {
         for (size_t j = 0; j < m; ++j) s += col[j] - med > k * mad ? med : col[j];
         out[i] = s / double(m);
     }
+    return out;
+}
+
+// Each scan is first described as a + g * (median scan), a and g from its weak and its strong pixels (medians, so a ray
+// does not count). That part keeps its own mean; despikeFrames sees only what is left on top of the median scan.
+Vec meanWithoutRays(const std::vector<Vec>& frames) {
+    const size_t m = frames.size();
+    if (m < 3) return meanFrames(frames);
+    size_t n = frames[0].size();
+    for (const Vec& f : frames) n = std::min(n, f.size());
+    if (n < 200) return meanFrames(frames);
+    Vec mid(n), col(m);
+    for (size_t i = 0; i < n; ++i) {
+        for (size_t j = 0; j < m; ++j) col[j] = frames[j][i];
+        mid[i] = median(col);
+    }
+    std::vector<size_t> order(n);
+    for (size_t i = 0; i < n; ++i) order[i] = i;
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return mid[a] < mid[b]; });
+    const auto medianOf = [&](const Vec& y, size_t from, size_t to) {
+        Vec v;
+        for (size_t k = from; k < to; ++k) v.push_back(y[order[k]]);
+        return median(v);
+    };
+    const size_t half = n / 2, top = n - n / 100;
+    const double lo = medianOf(mid, 0, half), hi = medianOf(mid, top, n);
+    const bool scale = hi - lo > 10 * std::sqrt(std::max(hi, 1.0));      // bands strong enough to tell a gain
+    std::vector<Vec> level(m, Vec(n));
+    Vec shift(n, 0.0);
+    for (size_t j = 0; j < m; ++j) {
+        const double flo = medianOf(frames[j], 0, half);
+        const double g = scale ? (medianOf(frames[j], top, n) - flo) / (hi - lo) : 1.0;
+        for (size_t i = 0; i < n; ++i) {
+            const double d = flo + g * (mid[i] - lo) - mid[i];
+            level[j][i] = frames[j][i] - d;
+            shift[i] += d / double(m);
+        }
+    }
+    Vec out = despikeFrames(level, 8.0);                 // 8: noise alone is never taken for a ray, also with 3 scans
+    for (size_t i = 0; i < n; ++i) out[i] += shift[i];
     return out;
 }
 

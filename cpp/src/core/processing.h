@@ -67,6 +67,9 @@ inline constexpr double kFluorescenceCounts = 1000.0;      // ...when the backgr
 
 Vec despike(const Vec& y, double threshold = 8.0);                  // single-spectrum cosmic-ray removal
 Vec despikeFrames(const std::vector<Vec>& frames, double k = 5.0);  // multi-scan removal, returns the mean
+// Mean of the scans without cosmic rays (despikeFrames); scans that differ in brightness or background as a whole keep
+// their mean. Fewer than 3 scans: the plain mean.
+Vec meanWithoutRays(const std::vector<Vec>& frames);
 Vec smooth(const Vec& y, int window = 9, int order = 3);            // Savitzky-Golay
 // mode: "none", "max", "area", "band" (band: position in x units)
 Vec normalize(const Vec& x, const Vec& y, const QString& mode = "none", std::optional<double> band = {});

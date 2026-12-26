@@ -561,6 +561,7 @@ bool Controller::acquire(const MeasureSettings& s, const QString& tag) {
         o.averages = s.averages;
         o.background = s.background != QLatin1String("none");
         o.prebleach_s = s.prebleach_s;
+        o.removeRays = true;
         o.stop = &m_stop;
         lr::Spectrum sp = s.laserOff ? m_inst->acquireLaserOff(o.exposure_s, o.averages) : m_inst->acquire(o);
         sp.setMeta(QStringLiteral("sample"), s.sample);

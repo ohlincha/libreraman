@@ -350,6 +350,7 @@ void liveCalibration(lr::Instrument& c, const Args& a) {
         lr::AcquireOptions o;
         o.exposure_s = a.exposure;
         o.averages = std::max(a.averages, 3);
+        o.removeRays = true;
         o.stop = &g_stop;
         samples.emplace_back(pixelOrder(c.acquire(o)), name);
     }

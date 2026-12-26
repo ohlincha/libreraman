@@ -7,6 +7,7 @@
 #include "errors.h"
 #include "hw/discovery.h"
 #include "hw/pl2303usb.h"
+#include "processing.h"
 #include "pyformat.h"
 #include "windrivers.h"
 
@@ -429,11 +430,15 @@ Spectrum Cora::acquire(const AcquireOptions& o) {
             bleach(o.prebleach_s, o.stop);
         }
         std::vector<Vec> f = frames(o.exposure_s, o.averages, o.stop);
-        sig = meanFrames(f);
+        sig = o.removeRays ? processing::meanWithoutRays(f) : meanFrames(f);
         if (o.frames) *o.frames = std::move(f);
         laser.release();
     }
-    const Vec bg = o.background ? meanFrames(frames(o.exposure_s, o.averages, o.stop)) : Vec(sig.size(), 0.0);
+    Vec bg(sig.size(), 0.0);
+    if (o.background) {
+        const std::vector<Vec> f = frames(o.exposure_s, o.averages, o.stop);
+        bg = o.removeRays ? processing::meanWithoutRays(f) : meanFrames(f);
+    }
     Spectrum sp = makeSpectrum(ch, o.exposure_s, o.averages, pixelNumbers(ch), sig, bg, o.power_mw);
     if (o.prebleach_s > 0) sp.setMeta("prebleach_s", py::str(o.prebleach_s));
     return sp;
