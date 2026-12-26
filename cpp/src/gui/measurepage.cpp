@@ -656,6 +656,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
     }
     m_despike = new QCheckBox(QStringLiteral("remove cosmic rays"));
     m_despike->setChecked(true);
+    m_despike->setToolTip(QStringLiteral("In a single scan this also lowers real bands with a FWHM of 2 pixels or less."));
     m_smoothing = new QCheckBox(QStringLiteral("smooth (Savitzky–Golay)"));
     m_intensity = new QCheckBox(QStringLiteral("intensity correction"));
     m_intensity->setToolTip(QStringLiteral("<p>Correct for the instrument's spectral sensitivity (Calibration page, tab "

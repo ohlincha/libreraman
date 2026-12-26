@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.optimize import least_squares
 from scipy.signal import find_peaks, peak_widths, savgol_filter
-from scipy.special import voigt_profile
+from scipy.special import voigt_profile, wofz
 
 
 @dataclass
@@ -56,9 +56,15 @@ def mark_overlaps(x, y, peaks):
         a, b = peaks[j], peaks[k]
         return a.width >= 5 * b.width and b.snr / b.width ** 2 >= 10 * a.snr / a.width ** 2
 
+    sigma = noise_level(np.asarray(y, float))
+
+    def sharp_on(j, k):
+        """Sharp peak j on the broad peak k. A shoulder's width is not measured: always a neighbour."""
+        return under(k, j) and not peaks[j].shoulder
+
     def beside(k, d):
         j = k + d
-        while 0 <= j < n and (under(j, k) or under(k, j)):
+        while 0 <= j < n and (under(j, k) or sharp_on(j, k)):
             j += d
         return j if 0 <= j < n and abs(pos[j] - pos[k]) < 4 * max(peaks[j].width, peaks[k].width) else None
 
@@ -98,7 +104,22 @@ def mark_overlaps(x, y, peaks):
             p.fwhm = p.area = float("nan")
             p.overlap = pos[j] if j is not None else float("nan")
             continue
+        on = [j for j in range(n) if j != k and sharp_on(j, k)]
+        # a sharp peak whose tail reaches the summit or a half height
+        reach = [max((peaks[j].snr * sigma / (1 + (2 * (c - pos[j]) / peaks[j].width) ** 2)
+                      for c in (pos[k], pos[k] - half[0], pos[k] + half[1]) if np.isfinite(c)), default=0.0) for j in on]
+        if on and max(reach) > 0.08 * h:
+            p.fwhm = p.area = float("nan")
+            p.overlap = pos[on[int(np.argmax(reach))]]
+            continue
         if not near or lift < 0.1:
+            # as measured, unless a sharp peak hides the foot: half the prominence is then not half the height
+            whole = half[0] + half[1]
+            if on:
+                q = min((pos[j] for j in on), key=lambda v: abs(v - pos[k]))
+                if abs(q - pos[k]) < 2 * np.fmax(p.width, whole) and not abs(p.fwhm - whole) <= 0.15 * whole:
+                    p.fwhm = p.area = float("nan")
+                    p.overlap = q
             continue
         tail = [r[j][1] / (1 + (2 * (pos[j] - pos[k]) / own[j]) ** 2) for j in near]
         if h > 0 and np.all(np.isfinite(half)) and max(half) <= 1.25 * min(half) and sum(tail) <= 0.08 * h:
@@ -237,6 +258,7 @@ def fit(x, y, region, guesses=None, shape="pvoigt", fix_positions=False):
                       10.0), 3 * step) for x0 in pos]
     # groups of peaks that may overlap: geometric mean and largest of their start widths (as in cpp/src/core/peaks.cpp)
     common, wide, order = list(width), list(width), sorted(range(len(pos)), key=lambda k: pos[k])
+    grouped = [False] * len(pos)
     a = 0
     while a < len(order):
         b = a + 1
@@ -246,6 +268,7 @@ def fit(x, y, region, guesses=None, shape="pvoigt", fix_positions=False):
         for k in group:
             common[k] = float(np.exp(np.mean([np.log(width[j]) for j in group]))) if b - a > 1 else width[k]
             wide[k] = max(width[j] for j in group)
+            grouped[k] = b - a > 1
         a = b
 
     def start(ws, eta):
@@ -282,35 +305,50 @@ def fit(x, y, region, guesses=None, shape="pvoigt", fix_positions=False):
         q = p[2 + k * npar: 2 + (k + 1) * npar]
         return 0.5346 * q[3] + np.sqrt(0.2166 * q[3] ** 2 + q[2] ** 2) if shape == "voigt" else q[2]
 
+    def area_of(q):
+        """Area for the error (voigt: closed form)."""
+        if shape != "voigt":
+            return _area(shape, q)
+        return q[0] * q[2] * np.sqrt(np.pi / (4 * np.log(2))) / wofz(1j * np.sqrt(np.log(2)) * q[3] / q[2]).real
+
+    def named(v, by=None):
+        """Peaks that changed places: named in the order of the guesses."""
+        by, out = v if by is None else by, v.copy()
+        for k, j in zip(order, sorted(order, key=lambda j: by[3 + j * npar])):
+            out[2 + k * npar: 2 + (k + 1) * npar] = v[2 + j * npar: 2 + (j + 1) * npar]
+        return out
+
     res = solve(start(width, 0.5), max_nfev=20000)
     # overlapping peaks have several minima: further starts, the lowest residual counts. One that ends as low within
     # the noise (chi2 + 4) with another width makes that width uncertain.
     ends = []
-    if any(w != c or w != v for w, c, v in zip(width, common, wide)) or len(pos) > 1 and any(
-            pos[b] - pos[a] < 1.5 * (width[a] + width[b]) for a, b in zip(order, order[1:])):
+    if any(grouped):
         for even, odd, eta in ((1, 1, 0.9), (0.5, 0.5, 0.5), (2, 2, 0.5), (2, 0.6, 0.5), (0.6, 2, 0.5)):
             ws = list(width)
             for i, k in enumerate(order):
-                if common[k] != width[k] or wide[k] != width[k]:
+                if grouped[k]:
                     ws[k] = common[k] * (odd if i % 2 else even)
             r = solve(start(ws, eta), ftol=1e-4, max_nfev=60)
-            v = r.x.copy()
-            blocks = sorted((v[2 + k * npar: 2 + (k + 1) * npar].copy() for k in range(len(pos))), key=lambda q: q[1])
-            for k, q in zip(order, blocks):          # peaks that changed places: named as in the guesses
-                v[2 + k * npar: 2 + (k + 1) * npar] = q
-            if np.all(v >= lo) and np.all(v <= hi):
-                ends.append((r.cost, v))
+            ends.append((r.cost, r.x))
         ends.append((res.cost, res.x))
         cost, v = min(ends, key=lambda e: e[0])
         if cost < res.cost * (1 - 1e-6):
             res = solve(v, max_nfev=20000)
-        ends = [v for c, v in ends if c - res.cost < 4 * res.cost / max(1, len(yr) - len(v))]
-    p = res.x
+        ends = [named(v) for c, v in ends if c - res.cost < 4 * res.cost / max(1, len(yr) - len(v))]
+        swap = named(np.arange(len(res.x), dtype=float), res.x).astype(int)
+    else:
+        swap = np.arange(len(res.x))
+    p, jac = res.x[swap], res.jac[:, swap]
     resid = res.fun
     dof = max(1, len(yr) - len(p))
     s2 = float(resid @ resid) / dof
     try:
-        cov = np.linalg.pinv(res.jac.T @ res.jac) * s2
+        # from the singular values of J itself, columns scaled to length 1; an undecided direction gets a huge error
+        scale = np.linalg.norm(jac, axis=0)
+        scale[~(scale > 0)] = 1
+        _, sv, vt = np.linalg.svd(jac / scale, full_matrices=False)
+        half = vt[sv > 0].T / scale[:, None] / np.maximum(sv[sv > 0], 1e-10 * sv[0])
+        cov = half @ half.T * s2
         err = np.sqrt(np.clip(np.diag(cov), 0, None))
     except np.linalg.LinAlgError:
         cov = np.full((len(p), len(p)), np.nan)
@@ -337,12 +375,23 @@ def fit(x, y, region, guesses=None, shape="pvoigt", fix_positions=False):
              "fwhm": float(fwhm), "fwhm_err": fwhm_err, "area": area}
         if shape == "pvoigt":
             d["eta"] = float(q[3])
+        i, a0 = 2 + k * npar, area_of(q)
+        grad = np.array([(area_of(q + dq) - a0) / max(dq.sum(), 1e-300) for dq in np.diag(1e-5 * np.maximum(np.abs(q), 1e-3))])
+        area_err = float(np.sqrt(max(grad @ cov[i:i + npar, i:i + npar] @ grad, 0)))
         d["width_uncertain"] = bool(not fwhm_err <= 0.3 * fwhm or not q[0] > 3 * e[0] or fwhm <= 1.001 * step
-                                    or fwhm >= xr[-1] - xr[0]
+                                    or fwhm >= abs(xr[-1] - xr[0])
                                     or any(abs(fwhm_of(v, k) - fwhm) > 0.3 * fwhm for v in ends))
+        for v in ends:                                 # solutions that fit as well: the errors span them
+            dw, da = abs(fwhm_of(v, k) - fwhm), abs(area_of(v[i:i + npar]) - area)
+            if dw > 0.3 * fwhm:
+                d["fwhm_err"] = float(max(d["fwhm_err"], dw))
+            if d["width_uncertain"] or da > 0.3 * area:
+                area_err = float(max(area_err, da))
+        d["area_err"] = area_err
+        d["area_uncertain"] = bool(d["width_uncertain"] or not area_err <= 0.3 * area)
         peaks.append(d)
     for d in peaks:
-        d["note"] = "width uncertain" if d["width_uncertain"] else ""
+        d["note"] = "width uncertain" if d["width_uncertain"] else "area uncertain" if d["area_uncertain"] else ""
         near = [o for o in peaks if o is not d and abs(o["position"] - d["position"]) < d["fwhm"] + o["fwhm"]]
         if d["note"] and near:
             d["note"] += f": overlaps with {min(near, key=lambda o: abs(o['position'] - d['position']))['position']:.0f}"

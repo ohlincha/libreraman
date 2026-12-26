@@ -53,7 +53,9 @@ optical path changes.
 - **Cosmic-ray removal, one spectrum:** a point is a spike when it rises more than *threshold* × noise (default 8)
   above the median of the 5 points centred on it, and that excess is most of its height above the local background
   (41-point median). Noise is 1.4826 × the median absolute deviation (MAD) of those residuals, a robust standard
-  deviation [4]. Spikes, and neighbours more than 3 × noise above their median, are replaced by the median.
+  deviation [4]. Spikes, and neighbours more than 3 × noise above their median, are replaced by the median. One
+  scan cannot tell a band with a FWHM of 2 pixels or less from a cosmic ray: such a band is lowered too (to about half).
+  Switch the removal off, or measure several scans, where bands are that narrow.
 - **Averaging scans:** the scans of one spectrum are averaged without rejecting single scans; use cosmic-ray
   removal (above) on the average.
 - **Calibration and quick check, 3 scans or more:** the plain mean, except where one scan alone is more than 8 σ above
@@ -117,13 +119,13 @@ advice.
   height: fit the peaks. On synthetic pairs (Lorentzian and Gaussian, 0.5 to 3 FWHM apart, height ratio 1 to 10, S/N 50
   and 200) 99 % of the FWHM shown are within 15 % of the true one. Two bands that show one maximum are measured as one.
 - **Fitting:** bounded least squares of a sum of Lorentzian, Gaussian, pseudo-Voigt, Voigt or Breit–Wigner–Fano
-  profiles plus a straight baseline in the fitted window, with standard errors from the Jacobian. The BWF profile is
+  profiles plus a straight baseline in the fitted window, with standard errors from the Jacobian (singular values, columns scaled). The BWF profile is
   I(x) = I₀(1 + 2(x − x₀)/(qΓ))²/(1 + (2(x − x₀)/Γ)²), with q < 0 giving the tail on the low-shift side [16]. Its
   position is reported at the maximum, x₀ + Γ/(2q), and its width as the FWHM Γ(1 + q⁻²)/(1 − q⁻²), not Γ.
 
   Overlapping peaks have several minima. They are fitted from six sets of start widths, and the solution with the lowest
   residual is kept. A width or area is marked uncertain (≈) when its standard error is above 30 %, the height is below 3
-  standard errors, the width is at its limit, or another solution within 4 units of χ² has a width more than 30 % away; the
+  standard errors, the width is at its limit, or another solution within 4 units of χ² has a width or area more than 30 % away; the
   error then spans both. On synthetic pairs and triplets (0.5 to 3 FWHM apart, height ratio 1 to 10, S/N 20 to 200,
   pseudo-Voigt fit) false minima fell from 5 % to 0.4 %. The FWHM lay within one standard error in 70 % and within two in
   92 % of the unmarked cases; at half a FWHM apart in 59 % and 77 %: the errors are then too small.

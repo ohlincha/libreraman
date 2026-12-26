@@ -275,6 +275,7 @@ private slots:
                 COMPARE_NUM(p.positionErr, q["position_err"].toDouble(), 0.0, 0.01, what + " position_err");
                 COMPARE_NUM(p.heightErr, q["height_err"].toDouble(), 0.0, 0.01, what + " height_err");
                 COMPARE_NUM(p.fwhmErr, q["fwhm_err"].toDouble(), 0.0, 0.01, what + " fwhm_err");
+                COMPARE_NUM(p.areaErr, q["area_err"].toDouble(), 0.0, 0.05, what + " area_err");
                 const double areaSpread = q["area"].toDouble() * (q["height_err"].toDouble() / q["height"].toDouble() +
                                                                   q["fwhm_err"].toDouble() / q["fwhm"].toDouble());
                 COMPARE_NUM(p.area, q["area"].toDouble(), 0.02 * areaSpread, 1e-4, what + " area");

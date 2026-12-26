@@ -69,7 +69,7 @@ QJsonObject processingSchema() {
                                        {"strength", prop("number", "Baseline stiffness 0-10 (default 5)")},
                                        {"fit_min", prop("number", "Fit the baseline above this shift only, cm-1 "
                                                                   "(default 150, the edge filter; 0 = from 0 cm-1)")},
-                                       {"despike", prop("boolean", "Remove cosmic-ray spikes")},
+                                       {"despike", prop("boolean", "Remove cosmic-ray spikes; also lowers real bands with a FWHM of 2 pixels or less")},
                                        {"smooth", prop("boolean", "Savitzky-Golay smoothing")},
                                        {"smooth_window", prop("integer", "Smoothing window (points, odd)")},
                                        {"derivative", prop("integer", "0, 1 or 2")},
