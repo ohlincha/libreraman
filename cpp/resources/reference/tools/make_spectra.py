@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Convert open reference spectra into LibreRaman reference JSON (spectra entries).
 
-  make_spectra.py interphase Raman.xlsx            > ../interphase.json   (Dryad doi:10.5061/dryad.v15dv421w, CC0)
+  make_spectra.py dryad Raman.xlsx                 (Dryad doi:10.5061/dryad.v15dv421w, CC0; for common.json, polymers.json)
   make_spectra.py polymers Data2_processed.csv     > ../polymers.json     (OSF osf.io/7cqv4, CC BY 4.0)
   make_spectra.py rod <folder of .rod files>        > ../rod.json          (Raman Open Database, CC0)
 
-Needs openpyxl for the .xlsx. Some notes were added by hand. Output entries have the reference format of battery.json plus
+Needs openpyxl for the .xlsx. Some notes were added by hand. Output entries have the reference format of common.json plus
 "spectrum": {"label", "processed", "x": [...], "y": [...]}; peak tables are picked by LibreRaman on import.
 """
 import csv
@@ -14,28 +14,16 @@ import math
 import sys
 
 DRYAD_REF = {
-    "ref": "Karapin-Springorum L., Sarycheva A., Dopilka A. et al., An infrared, Raman, and X-ray database of "
-           "battery interphase components, Sci. Data 12 (2025); dataset Dryad doi:10.5061/dryad.v15dv421w (CC0)",
+    "ref": "Karapin-Springorum L. et al., Sci. Data 2025, 12, 33 (data: Dryad doi:10.5061/dryad.v15dv421w, CC0)",
     "doi_or_url": "https://doi.org/10.5061/dryad.v15dv421w",
     "covers": "measured spectrum (\"Final\": background-subtracted, FFT-smoothed, normalised 0-1); 488 nm, "
               "Renishaw Qontor, samples sealed under argon",
 }
 # sheet prefix -> (name, formula, cas, cls, tags, notes)
 DRYAD = {
-    "CH3COOLi": ("Lithium acetate", "CH3COOLi", "546-89-4", "battery SEI", ["SEI", "interphase"], ""),
-    "Li2CO3": ("Lithium carbonate (measured spectrum)", "Li2CO3", "554-13-2", "battery SEI",
-               ["SEI", "interphase", "CEI"], ""),
-    "LiPF6": ("Lithium hexafluorophosphate (measured spectrum)", "LiPF6", "21324-40-3", "battery electrolyte salt",
-              ["electrolyte", "salt"], ""),
-    "Li2O": ("Lithium oxide (measured spectrum)", "Li2O", "12057-24-8", "battery SEI", ["SEI", "interphase"],
-             "T2g mode at about 523 cm-1."),
-    "MnF2": ("Manganese(II) fluoride", "MnF2", "7782-64-1", "battery CEI", ["CEI", "interphase", "transition metal"], ""),
-    "NiF2": ("Nickel(II) fluoride", "NiF2", "10028-18-9", "battery CEI", ["CEI", "interphase", "transition metal"],
-             "The weak band at 2330 cm-1 is atmospheric N2, not NiF2."),
-    "H(OCH2CH2)nOH": ("Poly(ethylene oxide) (PEO)", "(C2H4O)n", "25322-68-3", "polymer",
-                      ["PEO", "polymer electrolyte", "SEI"], ""),
+    "Li2CO3": ("Lithium carbonate (measured spectrum)", "Li2CO3", "554-13-2", "inorganic", ["Li2CO3", "carbonate"], ""),
+    "H(OCH2CH2)nOH": ("Poly(ethylene oxide) (PEO)", "(C2H4O)n", "25322-68-3", "polymer", ["PEO"], ""),
 }
-# left out: 6LiF / 7LiF (rock salt, no first-order Raman; raw only), LiH (no clean first-order bands)
 
 OSF_REF = {
     "ref": "Miller E. et al., A Raman spectral reference library of potential anthropogenic and biological ocean "
@@ -55,19 +43,19 @@ OSF = {
     "nylon": ("Nylon", "", "", "polymer", ["polyamide", "PA"]),
     "PA": ("Polyamide (PA)", "", "", "polymer", ["nylon"]),
     "PCL": ("Polycaprolactone (PCL)", "", "24980-41-4", "polymer", ["polyester"]),
-    "PEEK": ("PEEK (polyether ether ketone)", "", "29658-26-2", "polymer", ["PEEK", "cell parts"]),
+    "PEEK": ("PEEK (polyether ether ketone)", "", "29658-26-2", "polymer", ["PEEK"]),
     "PEI": ("Polyetherimide (PEI)", "", "61128-46-9", "polymer", ["Ultem"]),
     "PE": ("Polyethylene (PE)", "(C2H4)n", "9002-88-4", "polymer", ["PE"]),
     "PETG": ("PETG (glycol-modified PET)", "", "", "polymer", ["PET"]),
     "PEX": ("Cross-linked polyethylene (PEX)", "", "", "polymer", ["PE"]),
-    "PI": ("Polyimide (PI, Kapton-type)", "", "", "polymer", ["Kapton", "tape"]),
+    "PI": ("Polyimide (PI, Kapton-type)", "", "", "polymer", ["Kapton"]),
     "PMMA": ("Poly(methyl methacrylate) (PMMA)", "", "9011-14-7", "polymer", ["acrylic", "PMMA"]),
     "POM": ("Polyoxymethylene (POM, acetal)", "", "9002-81-7", "polymer", ["acetal"]),
     "PPO": ("Poly(phenylene oxide) (PPO)", "", "25134-01-4", "polymer", ["PPE"]),
-    "PP": ("Polypropylene (PP)", "(C3H6)n", "9003-07-0", "polymer", ["PP", "Celgard"]),
+    "PP": ("Polypropylene (PP)", "(C3H6)n", "9003-07-0", "polymer", ["PP"]),
     "PPS": ("Poly(phenylene sulfide) (PPS)", "", "26125-40-6", "polymer", []),
-    "PTFE": ("Polytetrafluoroethylene (PTFE)", "(C2F4)n", "9002-84-0", "polymer", ["fluoropolymer", "binder", "Teflon"]),
-    "PVDF": ("PVDF (measured spectrum)", "(C2H2F2)n", "24937-79-9", "polymer", ["binder", "fluoropolymer"]),
+    "PTFE": ("Polytetrafluoroethylene (PTFE)", "(C2F4)n", "9002-84-0", "polymer", ["fluoropolymer", "Teflon"]),
+    "PVDF": ("PVDF (measured spectrum)", "(C2H2F2)n", "24937-79-9", "polymer", ["fluoropolymer"]),
     # labelled "P" (polyester) in the set; the samples labelled PETE are not usable
     "P": ("Poly(ethylene terephthalate) (PET, measured spectrum)", "", "25038-59-9", "polymer", ["PET"]),
 }
@@ -89,7 +77,7 @@ def entry(name, formula, cas, cls, tags, laser, src, notes, x, y, label, licence
             "spectrum": {"label": label, "processed": True, "x": [round(v, 2) for v in x], "y": [r4(v) for v in y]}}
 
 
-def interphase(path):
+def dryad(path):
     import openpyxl
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     out = []
@@ -103,7 +91,7 @@ def interphase(path):
         yi = next(i for i, h in enumerate(hdr) if h and str(h).startswith("Final"))
         pts = sorted((float(r[xi]), float(r[yi])) for r in rows[1:] if r[xi] is not None and r[yi] is not None)
         name, formula, cas, cls, tags, notes = DRYAD[key]
-        note = ("Measured spectrum from the Dryad battery-interphase database (488 nm). " + notes).strip()
+        note = ("Measured spectrum from the Dryad data set (488 nm). " + notes).strip()
         out.append(entry(name, formula, cas, cls, tags, 488, DRYAD_REF, note,
                          [p[0] for p in pts], [p[1] for p in pts], "Dryad Final (488 nm)",
                          "CC0 1.0 (Dryad); cite Karapin-Springorum et al., Sci. Data 2025"))
@@ -256,7 +244,7 @@ def rod(folder):
 
 if __name__ == "__main__":
     kind, path = sys.argv[1], sys.argv[2]
-    data = {"interphase": interphase, "polymers": polymers, "rod": rod}[kind](path)
+    data = {"dryad": dryad, "polymers": polymers, "rod": rod}[kind](path)
     json.dump(data, sys.stdout, ensure_ascii=False, separators=(",", ":"))
     sys.stdout.write("\n")
     print(f"{len(data)} entries", file=sys.stderr)

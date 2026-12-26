@@ -2,12 +2,10 @@
   <qresource prefix="/core">
     <file>simulator.bin</file>
     <file>band_assignments.csv</file>
-    <file>reference/battery.json</file>
+    <file>reference/common.json</file>
     <file>reference/solvents.json</file>
-    <file>reference/interphase.json</file>
     <file>reference/polymers.json</file>
     <file>reference/withdrawn.json</file>
-    <file>reference/electrolyte.json</file>
     <file>reference/rod.json</file>
   </qresource>
 </RCC>

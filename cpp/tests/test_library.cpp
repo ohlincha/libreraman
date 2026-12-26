@@ -637,6 +637,123 @@ private slots:
 
     // The shipped reference set: literature band lists with citations; added once (idempotent), recorded in
     // info, and found by peak search.
+    void ownReferences() {
+        QTemporaryDir dir;
+        const auto put = [&](const char* name, const QByteArray& text) {
+            QFile f(dir.filePath(name));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(text);
+        };
+        const auto names = [](Library& l) {
+            QStringList n;
+            for (const Entry& e : l.find(Filter{})) n << e.name;
+            n.sort();
+            return n;
+        };
+        Library lib;
+        lib.open(file("own.sqlite"));
+        QCOMPARE(readOwnReferences(lib, dir.filePath("none")).added, 0);   // no such folder: nothing to do
+        put("a.json", R"([{"name":"Alpha","formula":"A","cas":"1-2-3","cls":"test","tags":["t"],"laser_nm":532,"licence":"mine",
+ "peaks":[{"position":500,"intensity":1,"width":7,"label":"v1"}],"sources":[{"ref":"R","doi_or_url":"D","covers":"C"}],
+ "notes":"N","confidence":"high"},
+ {"name":"Beta","peaks":[{"position":600}]},
+ {"name":"Gamma","spectrum":{"label":"s","processed":true,"x":[1,2,3],"y":[4,5,6]}}])");
+        OwnReferences r = readOwnReferences(lib, dir.path());
+        QVERIFY2(r.errors.isEmpty(), qPrintable(r.errors.join('\n')));
+        QCOMPARE(r.added, 3);
+        auto all = lib.find(Filter{}, true);
+        const auto get = [&](const char* n) {
+            return *std::find_if(all.begin(), all.end(), [&](const Entry& e) { return e.name == QLatin1String(n); });
+        };
+        const Entry a = get("Alpha"), g = get("Gamma");
+        QCOMPARE(a.formula + a.cas + a.cls + a.licence, QString("A1-2-3testmine"));
+        QVERIFY(a.tags.contains("t") && a.notes.contains("R — D (C)") && a.notes.contains("Confidence: high"));
+        QCOMPARE(int(a.peaks.size()), 1);
+        QCOMPARE(a.peaks[0].width, 7.0);
+        QCOMPARE(a.peaks[0].label, QString("v1"));
+        QCOMPARE(g.spectra.at(0).y, (Vec{4, 5, 6}));
+        QVERIFY(g.licence.isEmpty());
+
+        // unchanged: skipped, a deleted entry stays deleted; the shipped set leaves own entries alone
+        lib.remove(g.id);
+        QCOMPARE(readOwnReferences(lib, dir.path()).added, 0);
+        lib.setInfo("reference_version", "1");
+        addReferenceEntries(lib);
+        QCOMPARE(lib.count(), referenceCount() + 2);
+        QCOMPARE(readOwnReferences(lib, dir.path(), true).added, 3);       // read again on request
+        QCOMPARE(lib.count(), referenceCount() + 3);
+
+        // changed: unedited entries are replaced, an edited one stays
+        all = lib.find(Filter{}, true);
+        Entry edited = get("Alpha");
+        edited.notes = "checked";
+        edited.modified = {};
+        QTRY_VERIFY(QDateTime::currentDateTimeUtc() > edited.created.addMSecs(5));
+        lib.update(edited, true);
+        put("a.json", R"([{"name":"Alpha","sources":[{"ref":"R","doi_or_url":"D"}],"peaks":[{"position":1}]},{"name":"Delta","peaks":[{"position":2}]}])");
+        QCOMPARE(readOwnReferences(lib, dir.path()).added, 1);
+        QStringList n = names(lib);
+        QCOMPARE(n.count("Alpha"), 1);
+        QVERIFY(n.contains("Delta") && !n.contains("Beta") && !n.contains("Gamma"));
+        QCOMPARE(lib.get(edited.id)->notes, QString("checked"));
+
+        // files with a fault are named with the line and left out; the others are read
+        put("b.json", "[\r\n {\"name\": \"B1\"},\r\n {\"name\": \"B2\" \"x\"}\r\n]");
+        put("c.json", "[\n {\"name\": \"C1 [{\"},\n\n {\"formula\": \"X\"}\n]");
+        put("d.json", "[\n {\"name\": \"D1\",\n \"spectrum\": {\"x\": [1, 2], \"y\": [1]}}]");
+        put("e.json", "[{\"name\": \"E1\", \"peaks\": [{\"position\": 3}]}]");
+        r = readOwnReferences(lib, dir.path());
+        QCOMPARE(r.added, 1);
+        QCOMPARE(int(r.errors.size()), 3);
+        QVERIFY2(r.errors[0].startsWith("b.json, line 3: "), qPrintable(r.errors[0]));
+        QVERIFY2(r.errors[1].startsWith("c.json, line 4: entry without a name"), qPrintable(r.errors[1]));
+        QVERIFY2(r.errors[2].startsWith("d.json, line 2: D1: "), qPrintable(r.errors[2]));
+        n = names(lib);
+        QVERIFY(n.contains("E1") && !n.contains("B1") && !n.contains("C1 [{") && !n.contains("D1"));
+        QFile::remove(dir.filePath("e.json"));                             // file gone: its entries stay
+        QCOMPARE(readOwnReferences(lib, dir.path()).added, 0);
+        QVERIFY(names(lib).contains("E1"));
+    }
+
+    // Entries of a set that has been renamed or no longer exists: the unedited go, the edited stay once, without a remark.
+    void renamedReferenceSet() {
+        Library lib;
+        lib.open(file("renamed.sqlite"));
+        addReferenceEntries(lib);
+        Entry e = *lib.get(std::as_const(lib).find(Filter{}).front().id);
+        const QString name = e.name;
+        const int before = lib.count();
+        lib.remove(e.id);
+        e.provenance["reference_key"] = "former:" + name;
+        e.created = QDateTime::currentDateTimeUtc().addSecs(-60);
+        const qint64 id = lib.add(e);
+        Entry edited = *lib.get(id);
+        edited.notes = "checked";
+        lib.update(edited, true);
+        for (const char* n : {"Former A", "Former B"}) {
+            Entry f;
+            f.name = n;
+            f.source = Source::Literature;
+            f.provenance["reference_key"] = QStringLiteral("former:") + n;
+            f.peaks = {{500, 1, 0, {}}};
+            if (n[7] == 'B') f.created = QDateTime::currentDateTimeUtc().addSecs(-60);
+            const qint64 fid = lib.add(f);
+            if (n[7] == 'B') { f = *lib.get(fid); f.notes = "mine"; lib.update(f, true); }
+        }
+        lib.setInfo("reference_version", "1");
+        ReferenceUpdate r;
+        addReferenceEntries(lib, &r);
+        QVERIFY(r.removed.isEmpty() && r.kept.isEmpty());
+        QStringList names;
+        for (const Entry& x : lib.find(Filter{})) names << x.name;
+        QCOMPARE(names.count(name), 1);
+        QCOMPARE(lib.get(id)->notes, QString("checked"));
+        QVERIFY(!names.contains("Former A") && names.contains("Former B"));
+        for (const Entry& x : lib.find(Filter{}))
+            if (x.name == "Former B") QVERIFY(!x.tags.contains("withdrawn") && lib.get(x.id)->notes == "mine");
+        QCOMPARE(lib.count(), before + 1);
+    }
+
     void referenceEntries() {
         Library lib;
         lib.open(file("reference.sqlite"));
@@ -649,41 +766,25 @@ private slots:
         QCOMPARE(addReferenceEntries(lib), 0);
         QCOMPARE(lib.info("reference_version"), QString::number(referenceVersion()));
         Filter f;
-        f.text = "LiFePO4";
+        f.text = "HOPG";
         const auto found = lib.find(f, true);
-        const auto it = std::find_if(found.begin(), found.end(), [](const Entry& e) { return e.formula == "LiFePO4"; });
-        QVERIFY(it != found.end());
-        const Entry& lfp = *it;
-        QCOMPARE(lfp.source, Source::Literature);
-        QVERIFY(lfp.tags.contains("reference"));
-        QVERIFY(lfp.notes.contains("doi.org"));
-        bool v1 = false;
-        for (const auto& p : lfp.peaks) v1 = v1 || std::abs(p.position - 949) < 5;
-        QVERIFY(v1);
-        // a measured LFP peak list (main PO4 bands) finds LFP first
+        QCOMPARE(int(found.size()), 1);
+        QCOMPARE(found[0].source, Source::Literature);
+        QVERIFY(found[0].tags.contains("reference"));
+        QVERIFY(found[0].notes.contains("doi.org"));
+        // the main bands of anatase find anatase first
         match::Matcher m;
         m.load(lib);
-        const std::vector<PeakEntry> q{{949, 1, 0, {}}, {995, 0.3, 0, {}}, {1068, 0.3, 0, {}}, {440, 0.1, 0, {}}};
+        const std::vector<PeakEntry> q{{144, 1, 0, {}}, {399, 0.2, 0, {}}, {516, 0.2, 0, {}}, {639, 0.3, 0, {}}};
         const auto hits = m.searchPeaks(q, {}, 3);
         QVERIFY(!hits.empty());
-        QVERIFY2(hits[0].name.contains("LFP"), qPrintable(hits[0].name));
+        QVERIFY2(hits[0].name.contains("anatase", Qt::CaseInsensitive), qPrintable(hits[0].name));
         // solvents: cyclohexane (ASTM E1840 bands) is found from its strongest lines
         const std::vector<PeakEntry> cy{{801.3, 0.95, 0, {}}, {2852.9, 1, 0, {}}, {2938.3, 0.67, 0, {}},
                                         {1028.3, 0.15, 0, {}}, {1266.4, 0.14, 0, {}}, {1444.4, 0.1, 0, {}}};
         const auto hc = m.searchPeaks(cy, {}, 3);
         QVERIFY(!hc.empty());
         QVERIFY2(hc[0].name.contains("Cyclohexane"), qPrintable(hc[0].name));
-        // electrolyte: the Li+-solvated EC bands find a Li+-containing EC entry, not neat EC
-        const std::vector<PeakEntry> ec{{903, 1, 0, {}}, {733, 0.5, 0, {}}, {1787, 0.3, 0, {}}};
-        const auto he = m.searchPeaks(ec, {}, 3);
-        QVERIFY(!he.empty());
-        QVERIFY2(he[0].name.contains("Li+") || he[0].name.contains("LiPF6"), qPrintable(he[0].name));
-        // salts from the electrolyte set: a LiDFOB band list finds LiDFOB
-        const std::vector<PeakEntry> df{{723, 1, 0, {}}, {615, 0.3, 0, {}}, {635, 0.3, 0, {}}, {942, 0.2, 0, {}},
-                                        {1405, 0.2, 0, {}}, {1800, 0.2, 0, {}}};
-        const auto hd = m.searchPeaks(df, {}, 3);
-        QVERIFY(!hd.empty());
-        QVERIFY2(hd[0].name.contains("LiDFOB"), qPrintable(hd[0].name));
         // disordered carbon (D 1382, G 1595, broad, on a sloping background, 405 nm) is found as carbon, and no
         // rubber, cellulose or chitin: their deposited spectra were carbon D and G bands and are left out
         // (SBS too: it was polyethylene)
@@ -700,7 +801,7 @@ private slots:
             }
             const auto hcb = m.search(cx, cy2, 2);
             QCOMPARE(int(hcb.size()), 2);
-            QVERIFY2(hcb[0].name.contains("Carbon black") || hcb[0].name.contains("Charcoal"), qPrintable(hcb[0].name));
+            QVERIFY2(hcb[0].name.contains("Charcoal"), qPrintable(hcb[0].name));
             for (const auto& h : hcb) QVERIFY2(h.formula == "C", qPrintable(h.name));
         }
         // a one-band entry (crystalline silicon, 520 cm-1) takes part in full-spectrum search: its drawn
@@ -942,7 +1043,7 @@ private slots:
             {"Polycaprolactone", {1110, 1724, 2919}}, {"Poly(methyl methacrylate)", {813, 1725, 2950}},
             {"Poly(ethylene terephthalate) (PET, measured", {1287, 1614, 1725}}, {"PVDF (measured", {797}},
             {"Expanded polystyrene", {1001, 1602, 3054}}, {"Polyethylene (PE)", {1062, 1130, 1295, 1440}},
-            {"Lithium hexafluorophosphate (measured", {771}}, {"Lithium carbonate (measured", {1090}}};
+            {"Lithium carbonate (measured", {1090}}};
         for (const auto& [name, want] : bands) {
             const auto it = std::find_if(all.begin(), all.end(), [n = name](const Entry& e) {
                 return e.name.startsWith(n) && !e.spectra.empty();
@@ -964,7 +1065,7 @@ private slots:
         for (const Entry& e : lib.find(Filter{}, true))
             if (const SpectrumData* s = e.preferredSpectrum(); s && e.formula != "C")
                 QVERIFY2(!match::carbonDominates(s->x, s->y), qPrintable(e.name));
-        const auto make = [](double d, double g, double gw, double lfp, unsigned seed) {
+        const auto make = [](double d, double g, double gw, double other, unsigned seed) {
             std::pair<Vec, Vec> out;
             auto lor = [](double x, double p, double w) { return 1 / (1 + std::pow((x - p) / (w / 2), 2)); };
             for (double x = 100; x < 3200; x += 2) {
@@ -972,15 +1073,15 @@ private slots:
                 const double noise = double((seed >> 16) & 0x7fff) / 32768.0 - 0.5;
                 out.first.push_back(x);
                 out.second.push_back(500 + 0.05 * x + d * lor(x, 1348, gw * 2) + g * lor(x, 1585, gw) +
-                                     lfp * lor(x, 950, 12) + 20 * noise);
+                                     other * lor(x, 950, 12) + 20 * noise);
             }
             return out;
         };
         const auto test = [&](const std::pair<Vec, Vec>& s) { return match::carbonDominates(s.first, s.second); };
         QVERIFY(test(make(950, 1000, 80, 0, 1)));      // carbon black
-        QVERIFY(test(make(950, 1000, 80, 150, 2)));    // with LiFePO4 beside it
+        QVERIFY(test(make(950, 1000, 80, 150, 2)));    // with another compound beside it
         QVERIFY(test(make(200, 1000, 25, 0, 3)));      // graphite
-        QVERIFY(!test(make(300, 300, 80, 1500, 4)));   // LiFePO4 stronger
+        QVERIFY(!test(make(300, 300, 80, 1500, 4)));   // the other compound stronger
         QVERIFY(!test(make(0, 0, 80, 0, 5)));          // noise
     }
 

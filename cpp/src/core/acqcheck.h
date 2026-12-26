@@ -2,8 +2,8 @@
 // Checks on a multi-frame acquisition (no GUI; used by gui/controller and the tests):
 //
 // * Laser damage (issue #9): the mean of the first third of the frames is compared with the mean of the last
-//   third: shift of the strongest bands, loss of band height, rise of the background. Black samples (carbon,
-//   LiFePO4, layered oxides) heat under the 532 nm beam and can change while they are measured; the averaged
+//   third: shift of the strongest bands, loss of band height, rise of the background. Dark samples such as
+//   carbon heat under the 532 nm beam and can change while they are measured; the averaged
 //   spectrum then looks clean and is wrong. The Cora's laser power cannot be changed at all, so the result is
 //   advice for the user (shorter exposure, slight defocus with the distance knob) plus a flag in the file
 //   ("laser_damage" metadata).

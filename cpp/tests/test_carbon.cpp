@@ -212,7 +212,7 @@ private slots:
         QVERIFY(r.table().contains(QStringLiteral("405 nm laser")));
 
         fileio::DataSpectrum sp;
-        sp.name = "cathode_405nm_10s_5percent";
+        sp.name = "powder_405nm_10s_5percent";
         QCOMPARE(carbon::laserOf(sp).value_or(0), 405.0);
         sp.name = "film 500 nm thick";                          // not a laser line
         QVERIFY(!carbon::laserOf(sp));

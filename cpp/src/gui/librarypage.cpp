@@ -273,6 +273,8 @@ QString LibraryPage::defaultLibraryPath() {
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/library.sqlite");
 }
 
+QString LibraryPage::ownReferenceFolder() { return QFileInfo(defaultLibraryPath()).dir().filePath(QStringLiteral("references")); }
+
 void LibraryPage::buildUi() {
     auto* v = new QVBoxLayout(this);
     v->setContentsMargins(10, 8, 10, 8);
@@ -594,6 +596,17 @@ bool LibraryPage::setLibraryPath(const QString& path, bool readOnly) {
             }
         } catch (const Error& e) {
             emit message(QStringLiteral("Reference entries not added: %1").arg(QString::fromUtf8(e.what())));
+        }
+        try {
+            const library::OwnReferences own = library::readOwnReferences(*m_lib, ownReferenceFolder());
+            if (own.added) emit message(QStringLiteral("Own reference entries added or updated: %1").arg(own.added));
+            for (const QString& s : own.errors) emit message(QStringLiteral("Own reference library not read: %1").arg(s));
+            if (!own.errors.isEmpty() && note.isEmpty()) {
+                note = QStringLiteral("Own reference library not read: %1").arg(own.errors.first());
+                noteTip = own.errors.join('\n');
+            }
+        } catch (const Error& e) {
+            emit message(QStringLiteral("Own reference entries not added: %1").arg(QString::fromUtf8(e.what())));
         }
     }
     m_matcherDirty = true;
@@ -1261,6 +1274,10 @@ void LibraryPage::addReference() {
     if (!requireWritable()) return;
     try {
         const int n = library::addReferenceEntries(*m_lib);
+        const library::OwnReferences own = library::readOwnReferences(*m_lib, ownReferenceFolder(), true);
+        if (own.added) emit message(QStringLiteral("Own reference entries added or updated: %1").arg(own.added));
+        if (!own.errors.isEmpty())
+            QMessageBox::warning(this, QStringLiteral("Own reference libraries"), own.errors.join('\n'));
         emit message(n ? QStringLiteral("Added %1 reference entries").arg(n)
                        : QStringLiteral("The library already has all reference entries"));
     } catch (const Error& e) {

@@ -2,6 +2,12 @@
 
 Newest first. The program was called LibreRamen up to 0.3.9.
 
+## 0.7.10 (26 December 2026)
+
+The reference library holds common substances; own reference libraries are read from a folder: every `*.json` file in `references`, beside the default library, at every start (docs/MANUAL.md, *Own reference libraries*). A file with a fault is named with the line.
+
+The first start brings the default library to the new set. Your own entries, and reference entries you edited, stay.
+
 ## 0.7.9 (26 December 2026)
 
 Everything in the window can be done from the command line and by AI agents: `LibreRamanCLI --remote commands` (AGENTS.md). Measurements from outside keep their conditions. The instrument menu names only instruments: files open always, and the simulator is Help > Practice run.

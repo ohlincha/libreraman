@@ -166,7 +166,7 @@ Result analyse(const Vec& x, const Vec& y, const Options& opt) {
         r.d = 1;
         r.dPrime = 2;
     }
-    // no ratio from a spectrum without these bands: electrodes gave R² above 0.85 with carbon bands, below 0.55 without
+    // no ratio from a spectrum without these bands: measured samples gave R² above 0.85 with carbon bands, below 0.55 without
     const QString r2 = std::isfinite(r.fit.r2) ? QString::number(r.fit.r2, 'f', 2) : QStringLiteral("undefined");
     if (!(r.fit.r2 >= kNoCarbonR2))
         throw NoCarbon(QStringLiteral("the D and G bands do not describe this spectrum (R² %1): no D/G ratio and no L_a").arg(r2).toStdString());

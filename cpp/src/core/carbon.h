@@ -1,5 +1,5 @@
 #pragma once
-// Carbon D/G analysis (issue #12): first-order D and G bands of carbons (anodes, conductive carbons, chars),
+// Carbon D/G analysis (issue #12): first-order D and G bands of carbons (graphite, carbon materials, chars),
 // the I_D/I_G ratio, the in-plane crystallite size L_a and the 2D band. No widgets: used by the Data page,
 // band trends (bandtrend.h carbon quantities) and usable from the API/CLI. The laser is 532 nm unless given.
 //
@@ -38,7 +38,7 @@ constexpr double kLaserNm = 532.0;
 
 // The excitation wavelength (nm) of a spectrum: metadata "laser_nm", "laser", "laser wavelength", "excitation" or
 // "channel", else
-// a usual laser line written with its unit in the name ("cathode_405nm_10s"); nothing when neither says it.
+// a usual laser line written with its unit in the name ("powder_405nm_10s"); nothing when neither says it.
 std::optional<double> laserOf(const fileio::DataSpectrum& sp);
 
 enum class Model { LorentzBwf, Sadezky };

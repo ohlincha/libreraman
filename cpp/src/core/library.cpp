@@ -1,5 +1,6 @@
 #include "library.h"
 
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -1307,10 +1308,55 @@ void createDemo(Library& lib, bool withStandards) {
 
 // ------------------------------------------------------------------------------------------- reference set
 namespace {
-constexpr int kReferenceVersion = 11;               // bump when resources/reference changes
-const char* const kReferenceFiles[] = {":/core/reference/battery.json", ":/core/reference/solvents.json",
-                                        ":/core/reference/interphase.json", ":/core/reference/polymers.json",
-                                        ":/core/reference/electrolyte.json", ":/core/reference/rod.json"};
+constexpr int kReferenceVersion = 12;               // bump when resources/reference changes
+const char* const kReferenceFiles[] = {":/core/reference/common.json", ":/core/reference/solvents.json",
+                                        ":/core/reference/polymers.json", ":/core/reference/rod.json"};
+
+// An entry of a reference file (resources/reference/README.md, "Format").
+Entry entryFromJson(const QJsonObject& o) {
+    Entry e;
+    e.name = o["name"].toString();
+    e.formula = o["formula"].toString();
+    e.cas = o["cas"].toString();
+    e.cls = o["cls"].toString();
+    for (const QJsonValue& t : o["tags"].toArray()) e.tags << t.toString();
+    e.tags << QStringLiteral("reference");
+    e.source = Source::Literature;
+    e.laserNm = o["laser_nm"].toDouble();
+    QStringList refs;
+    const QJsonArray src = o["sources"].toArray();
+    for (const QJsonValue& s : src) {
+        const QJsonObject so = s.toObject();
+        refs << so["ref"].toString() + QStringLiteral(" — ") + so["doi_or_url"].toString() +
+                    (so["covers"].toString().isEmpty() ? QString() : QStringLiteral(" (") + so["covers"].toString() + ')');
+    }
+    if (!src.isEmpty()) e.sourceId = src.first().toObject()["doi_or_url"].toString();
+    e.licence = o["licence"].toString(QStringLiteral("Band positions from the cited literature (factual data); compiled for LibreRaman (MIT)"));
+    QString notes = o["notes"].toString();
+    if (!o["rruff_id"].toString().isEmpty())
+        notes += QStringLiteral("\nRRUFF: %1 (import from rruff.info yourself; not redistributable)").arg(o["rruff_id"].toString());
+    if (!o["confidence"].toString().isEmpty()) notes += QStringLiteral("\nConfidence: %1").arg(o["confidence"].toString());
+    if (!refs.isEmpty()) notes += QStringLiteral("\nSources:\n%1").arg(refs.join('\n'));
+    e.notes = notes.trimmed();
+    for (const QJsonValue& pv : o["peaks"].toArray()) {
+        const QJsonObject p = pv.toObject();
+        e.peaks.push_back({p["position"].toDouble(), p["intensity"].toDouble(), p["width"].toDouble(),
+                           p["label"].toString()});
+    }
+    const QJsonObject so = o["spectrum"].toObject();   // measured spectrum (open data sets)
+    if (!so.isEmpty()) {
+        SpectrumData sd;
+        sd.label = so["label"].toString();
+        sd.processed = so["processed"].toBool();
+        for (const QJsonValue& xv : so["x"].toArray()) sd.x.push_back(xv.toDouble());
+        for (const QJsonValue& yv : so["y"].toArray()) sd.y.push_back(yv.toDouble());
+        if (sd.x.size() != sd.y.size() || sd.x.size() < 2) throw Error("bad reference spectrum: " + e.name.toStdString());
+        if (e.peaks.empty()) e.peaks = autoPeaks(sd.x, sd.y);
+        e.spectra.push_back(std::move(sd));
+    }
+    std::sort(e.peaks.begin(), e.peaks.end(), [](const PeakEntry& a, const PeakEntry& b) { return a.position < b.position; });
+    return e;
+}
 
 std::vector<Entry> referenceSet() {
     std::vector<Entry> out;
@@ -1321,49 +1367,10 @@ std::vector<Entry> referenceSet() {
         const QString set = QFileInfo(QString::fromLatin1(path)).baseName();
         for (const QJsonValue& v : arr) {
             const QJsonObject o = v.toObject();
-            Entry e;
-            e.name = o["name"].toString();
-            e.formula = o["formula"].toString();
-            e.cas = o["cas"].toString();
-            e.cls = o["cls"].toString();
-            for (const QJsonValue& t : o["tags"].toArray()) e.tags << t.toString();
-            e.tags << QStringLiteral("reference");
-            e.source = Source::Literature;
-            e.laserNm = o["laser_nm"].toDouble();
-            QStringList refs;
-            const QJsonArray src = o["sources"].toArray();
-            for (const QJsonValue& s : src) {
-                const QJsonObject so = s.toObject();
-                refs << so["ref"].toString() + QStringLiteral(" — ") + so["doi_or_url"].toString() +
-                            (so["covers"].toString().isEmpty() ? QString() : QStringLiteral(" (") + so["covers"].toString() + ')');
-            }
-            if (!src.isEmpty()) e.sourceId = src.first().toObject()["doi_or_url"].toString();
-            e.licence = o["licence"].toString(QStringLiteral("Band positions from the cited literature (factual data); compiled for LibreRaman (MIT)"));
-            QString notes = o["notes"].toString();
-            if (!o["rruff_id"].toString().isEmpty())
-                notes += QStringLiteral("\nRRUFF: %1 (import from rruff.info yourself; not redistributable)").arg(o["rruff_id"].toString());
-            notes += QStringLiteral("\nConfidence: %1\nSources:\n%2").arg(o["confidence"].toString(), refs.join('\n'));
-            e.notes = notes.trimmed();
+            Entry e = entryFromJson(o);
             e.provenance.insert("reference_key", set + ':' + e.name);
             e.provenance.insert("reference_set", set);
             e.provenance.insert("generator", QStringLiteral("LibreRaman reference library v%1").arg(kReferenceVersion));
-            for (const QJsonValue& pv : o["peaks"].toArray()) {
-                const QJsonObject p = pv.toObject();
-                e.peaks.push_back({p["position"].toDouble(), p["intensity"].toDouble(), p["width"].toDouble(),
-                                   p["label"].toString()});
-            }
-            const QJsonObject so = o["spectrum"].toObject();   // measured spectrum (open data sets)
-            if (!so.isEmpty()) {
-                SpectrumData sd;
-                sd.label = so["label"].toString();
-                sd.processed = so["processed"].toBool();
-                for (const QJsonValue& xv : so["x"].toArray()) sd.x.push_back(xv.toDouble());
-                for (const QJsonValue& yv : so["y"].toArray()) sd.y.push_back(yv.toDouble());
-                if (sd.x.size() != sd.y.size() || sd.x.size() < 2) throw Error("bad reference spectrum: " + e.name.toStdString());
-                if (e.peaks.empty()) e.peaks = autoPeaks(sd.x, sd.y);
-                e.spectra.push_back(std::move(sd));
-            }
-            std::sort(e.peaks.begin(), e.peaks.end(), [](const PeakEntry& a, const PeakEntry& b) { return a.position < b.position; });
             out.push_back(std::move(e));
         }
     }
@@ -1411,7 +1418,8 @@ void updateReference(Library& lib, ReferenceUpdate& r) {
         throw Error("the reference entries of this library come from a newer version of LibreRaman");
     const bool upgrade = stored < kReferenceVersion;
     std::vector<Entry> current = referenceSet();
-    QSet<QString> have;
+    QSet<QString> have, haveNamed;                       // keys; names with their source (a set may be renamed)
+    const auto named = [](const Entry& e) { return e.name + '\n' + e.sourceId; };
     std::vector<qint64> drop;
     for (const Entry& e : lib.find(Filter{})) {
         const QString k = e.provenance.value("reference_key").toString();
@@ -1440,10 +1448,11 @@ void updateReference(Library& lib, ReferenceUpdate& r) {
             continue;
         }
         have.insert(k);                                  // kept as the user left it
+        haveNamed.insert(named(e));
     }
     if (!drop.empty()) lib.remove(drop);
     for (Entry& e : current) {
-        if (have.contains(e.provenance.value("reference_key").toString())) continue;
+        if (have.contains(e.provenance.value("reference_key").toString()) || haveNamed.contains(named(e))) continue;
         lib.add(std::move(e));
         ++r.added;
     }
@@ -1457,6 +1466,118 @@ int addReferenceEntries(Library& lib, ReferenceUpdate* report) {
     lib.transaction([&] { updateReference(lib, r); });   // all of it or nothing (disk full, power cut)
     if (report) *report = r;
     return r.added;
+}
+
+// ------------------------------------------------------------------------------------------- own references
+namespace {
+int lineAt(const QByteArray& text, qsizetype offset) {
+    return 1 + int(text.left(std::clamp<qsizetype>(offset, 0, text.size())).count('\n'));
+}
+
+// Offsets of the elements ({ of each object) of a top-level JSON array that parses.
+std::vector<qsizetype> elementOffsets(const QByteArray& t) {
+    std::vector<qsizetype> out;
+    int depth = 0;
+    bool quoted = false;
+    for (qsizetype i = 0; i < t.size(); ++i) {
+        const char c = t[i];
+        if (quoted) {
+            if (c == '\\') ++i;
+            else if (c == '"') quoted = false;
+        } else if (c == '"') {
+            quoted = true;
+        } else if (c == '{' || c == '[') {
+            if (++depth == 2) out.push_back(i);
+        } else if (c == '}' || c == ']') {
+            --depth;
+        }
+    }
+    return out;
+}
+
+// What is wrong with an entry of an own reference file; empty: nothing.
+QString entryFault(const QJsonValue& v) {
+    if (!v.isObject()) return QStringLiteral("an entry must be an object { }");
+    const QJsonObject o = v.toObject();
+    const QString name = o["name"].toString().trimmed();
+    if (name.isEmpty()) return QStringLiteral("entry without a name");
+    for (const QJsonValue& p : o["peaks"].toArray())
+        if (!p.toObject()["position"].isDouble()) return QStringLiteral("%1: a band without a position").arg(name);
+    const QJsonObject s = o["spectrum"].toObject();
+    if (!s.isEmpty()) {
+        const QJsonArray x = s["x"].toArray(), y = s["y"].toArray();
+        if (x.size() != y.size() || x.size() < 2)
+            return QStringLiteral("%1: x and y of the spectrum need the same number of points, at least 2").arg(name);
+        for (const QJsonArray& a : {x, y})
+            for (const QJsonValue& n : a)
+                if (!n.isDouble()) return QStringLiteral("%1: a point of the spectrum is not a number").arg(name);
+    }
+    return {};
+}
+
+std::vector<Entry> readOwnFile(const QByteArray& text, const QString& file) {
+    QJsonParseError err;
+    const QJsonDocument doc = QJsonDocument::fromJson(text, &err);
+    if (err.error != QJsonParseError::NoError)
+        fail(QStringLiteral("%1, line %2: %3").arg(file).arg(lineAt(text, err.offset)).arg(err.errorString()));
+    if (!doc.isArray()) fail(QStringLiteral("%1, line 1: the file must hold a list of entries [ ]").arg(file));
+    const QJsonArray arr = doc.array();
+    const std::vector<qsizetype> at = elementOffsets(text);
+    std::vector<Entry> out;
+    for (qsizetype i = 0; i < arr.size(); ++i) {
+        const QString fault = entryFault(arr[i]);
+        if (!fault.isEmpty()) {
+            // elements that are not objects have no offset: the line is then that of the file's first entry
+            const bool known = at.size() == std::size_t(arr.size());
+            fail(QStringLiteral("%1, line %2: %3").arg(file).arg(known ? lineAt(text, at[std::size_t(i)]) : 1).arg(fault));
+        }
+        Entry e = entryFromJson(arr[i].toObject());
+        if (!arr[i].toObject().contains("licence")) e.licence.clear();   // not ours to state
+        e.provenance.insert("own_reference_file", file);
+        e.provenance.insert("generator", QStringLiteral("own reference library %1, LibreRaman %2").arg(file, LIBRERAMAN_VERSION));
+        out.push_back(std::move(e));
+    }
+    return out;
+}
+}  // namespace
+
+OwnReferences readOwnReferences(Library& lib, const QString& folder, bool again) {
+    if (lib.readOnly()) throw Error("the library is open read-only");
+    OwnReferences r;
+    for (const QFileInfo& fi : QDir(folder).entryInfoList({QStringLiteral("*.json")}, QDir::Files, QDir::Name)) {
+        const QString file = fi.fileName(), key = QStringLiteral("own_reference:") + file;
+        try {
+            QFile f(fi.absoluteFilePath());
+            if (!f.open(QIODevice::ReadOnly)) fail(QStringLiteral("%1: %2").arg(file, f.errorString()));
+            const QByteArray text = f.readAll();
+            const QString hash = QString::fromLatin1(QCryptographicHash::hash(text, QCryptographicHash::Sha256).toHex());
+            if (!again && lib.info(key) == hash) continue;           // read before; entries deleted since stay deleted
+            std::vector<Entry> entries = readOwnFile(text, file);
+            int added = 0;
+            lib.transaction([&] {
+                QSet<QString> have;                                  // names the user edited: kept
+                std::vector<qint64> drop;
+                for (const Entry& e : lib.find(Filter{})) {
+                    const bool mine = e.provenance.value("own_reference_file").toString() == file;
+                    if (!mine && e.provenance.value("reference_key").toString().isEmpty()) continue;
+                    const bool unedited = e.created.isValid() && e.created == e.modified && e.spectrumCount <= 1;
+                    if (mine && unedited) drop.push_back(e.id);
+                    else if (!unedited) have.insert(e.name + '\n' + e.sourceId);
+                }
+                if (!drop.empty()) lib.remove(drop);
+                for (Entry& e : entries) {
+                    if (have.contains(e.name + '\n' + e.sourceId)) continue;
+                    lib.add(std::move(e));
+                    ++added;
+                }
+                lib.setInfo(key, hash);
+            });
+            r.added += added;
+        } catch (const Error& e) {
+            r.errors << QString::fromUtf8(e.what());
+        }
+    }
+    return r;
 }
 
 }  // namespace lr::library

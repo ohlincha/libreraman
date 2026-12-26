@@ -191,6 +191,16 @@ int addReferenceEntries(Library& lib, ReferenceUpdate* report = nullptr);
 bool isWithdrawn(const Entry& e, const SpectrumData& s);
 int referenceVersion();                         // of the shipped set (info "reference_version" in a library)
 int referenceCount();                           // entries in the shipped set
+
+// Own reference libraries: every *.json file in `folder` (format: resources/reference/README.md) is read into `lib`,
+// each file in one transaction. A file read before is skipped until it changes (`again` reads it all the same); then its
+// unedited entries are replaced and edited ones kept. Entries stay when a file is taken away. A file with a fault is left
+// out as a whole and named with the line in `errors`. Throws lr::Error if `lib` is read-only.
+struct OwnReferences {
+    int added = 0;
+    QStringList errors;
+};
+OwnReferences readOwnReferences(Library& lib, const QString& folder, bool again = false);
 // The simulator spectrum of `sample` (simulatorData() name) on the factory shift axis, counts per second.
 std::pair<Vec, Vec> simulatorSpectrum(const QString& sample);
 

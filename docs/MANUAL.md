@@ -105,7 +105,7 @@ column.
 The dashboard's *Fluorescence* line mentions a dominant fluorescence background (background at least as
 high as the strongest band, e.g. ZnS); hover it for advice. The default *arPLS* baseline handles such samples.
 
-**Laser-damage check.** Dark samples (carbon, LiFePO₄, layered oxides) can heat and change under the laser while
+**Laser-damage check.** Dark samples such as carbon can heat and change under the laser while
 they are measured; the averaged spectrum then looks clean but is wrong. Whenever a spectrum has 2 or more scans,
 LibreRaman compares the first third of the scans with the last third: did the strongest bands move (more than
 2.5 cm⁻¹), lose height (more than 15 %), or did the background rise (more than 20 % of the strongest band or of
@@ -191,8 +191,8 @@ Open spectra (CSV, TXT, SPC, WDF files of Renishaw microscopes with single spect
 - **Peaks:** peaks are picked automatically; Ctrl+click (⌘+click on a Mac) the plot to add one, right-click near one to remove it.
 - **Fitting:** zoom in on the bands of interest and press **Fit peaks**. The fitted window is shaded;
   drag it or its edges to fit another range. The table gives position, height, FWHM and area per band.
-- **Carbon D/G** (**Tools ▸ Carbon D/G analysis…**, or right-click the plot): D and G bands of carbons (anodes,
-  conductive carbons, chars) in the current spectrum as shown (baseline-corrected), fitted in 950–1800 cm⁻¹ with
+- **Carbon D/G** (**Tools ▸ Carbon D/G analysis…**, or right-click the plot): D and G bands of carbons (graphite,
+  carbon materials, chars) in the current spectrum as shown (baseline-corrected), fitted in 950–1800 cm⁻¹ with
   a linear baseline. Models: *D Lorentzian + G Breit–Wigner–Fano* (D′ ~1620 cm⁻¹ is added when resolved) or
   *Sadezky five-band* (G, D1, D2 = D′, D4 Lorentzian, D3 Gaussian; I_D/I_G is then D1/G). The window lists
   I_D/I_G by height and by area, positions, FWHM, heights and areas with standard errors, the crystallite size
@@ -232,26 +232,43 @@ your spectrum; such hits are marked *(band list)*. The method you choose is reme
 samples are still matched to clean reference spectra (classic SNIP left part of the fluorescence behind and
 matched them to the wrong entry).
 
-**Reference entries.** The default library comes with literature reference entries: band positions of battery
-materials (cathodes, carbons and anodes, binders and cellulose, electrolyte salts and anions, SEI products), carbonate
-electrolytes (EC, PC, DMC, EMC, DEC, FEC, VC, the Li⁺-solvated EC and PC bands, LP30, the BF₄⁻ and ClO₄⁻
-ion-pairing bands, LiBOB, LiDFOB), lignocellulose (softwood and grass lignin, xylan, glucomannan, pectin, carotenoids; cellulose I and II are with the binders), common
+**Reference entries.** The default library comes with literature reference entries: band positions of common
+substances (silicon, graphite, anatase, lithium carbonate, microcrystalline cellulose, β-carotene), common
 solvents (water, alcohols, acetone, acetonitrile, DMSO, DMF, chlorinated and aromatic solvents, alkanes) and the
 ASTM E1840 shift standards (cyclohexane, paracetamol, naphthalene, polystyrene, sulfur, toluene). Band-list
 entries come with their sources (DOIs), the excitation laser, notes on composition and phase, and a confidence. Most bands carry a
 relative intensity; where the source gave none, it is an estimate of typical published spectra (noted in the
 entry); class *Literature*, tag *reference*. The default library also
-has measured spectra from open data sets, usable with full-spectrum search: 24 polymers (532 and 780 nm) (PE, PP, PTFE, PVDF,
-nylon, PET, PMMA, polyimide and more; Miller et al. 2022, CC BY 4.0), 415 minerals and inorganic compounds from the Raman Open Database (quartz, glass,
-sapphire, calcite, gypsum, TiO₂, metal oxides and more; CC0, mostly 532 nm) and 7 battery-interphase compounds at
-488 nm (Li₂CO₃, LiPF₆, Li₂O, lithium acetate, MnF₂, NiF₂, PEO; Karapin-Springorum et al. 2025, CC0). The licence
+has measured spectra from open data sets, usable with full-spectrum search: 25 polymers and related materials (PE, PP,
+PTFE, PVDF, nylon, PET, PMMA, polyimide and more; Miller et al. 2022, CC BY 4.0; PEO: Karapin-Springorum et al. 2025,
+CC0) and 415 minerals and inorganic compounds from the Raman Open Database (quartz, glass,
+sapphire, calcite, gypsum, TiO₂, metal oxides and more; CC0, mostly 532 nm). The licence
 and citation are in each entry. New versions of
-LibreRaman update the reference entries of the default library; your own entries and the ones you edited are kept. **Library ▸ Add
+LibreRaman update the reference entries of the default library; your own entries and the ones you edited are kept, and
+unedited reference entries that are no longer in the set are removed. **Library ▸ Add
 reference entries** does the same for any other library. Peak tables picked automatically by an older version (0.3.1 or older) are
 re-picked the same way the first time the library is opened for writing; edited peak tables are kept.
 
+**Own reference libraries.** Put your own collection of reference entries as `*.json` files into the folder `references`
+beside the default library (hover the library's name for its place; Windows: `%APPDATA%`, Linux: `~/.local/share`, macOS:
+`~/Library/Application Support`, there under *LibreRaman*). They are read at every start and searched like the others. The
+format is that of the shipped set
+([description](https://github.com/ohlincha/libreraman/blob/main/cpp/resources/reference/README.md)); a name and either
+`peaks` or a `spectrum` are enough:
+
+```json
+[
+ {"name": "My substance", "laser_nm": 532, "tags": ["own"],
+  "peaks": [{"position": 520.5, "intensity": 1.0, "width": 4, "label": ""}]}
+]
+```
+
+A changed file replaces its unedited entries; entries you edited stay, and so do all entries when the file is taken away. A
+file with a fault is not read; the message names the file and the line. **Library ▸ Add reference entries** reads the
+folder again, also into any other library.
+
 **Black samples.** When the D and G bands of carbon are the strongest bands of the spectrum, a sentence below the results
-says so: the search then ranks the carbon, and weaker compounds beside it (binder, active material) are not judged,
+says so: the search then ranks the carbon, and weaker compounds beside it are not judged,
 neither by the full-spectrum hits nor by *Mixture*.
 
 ### Withdrawn reference spectra

@@ -38,6 +38,7 @@ public:
 
     // <AppDataLocation>/library.sqlite
     static QString defaultLibraryPath();
+    static QString ownReferenceFolder();          // *.json files here are read at every start
     // Opens (creating it if needed, unless readOnly) the library file. On failure the error is shown in the
     // page header, emitted as message() and false is returned (no dialog).
     bool setLibraryPath(const QString& path, bool readOnly = false);

@@ -2348,5 +2348,110 @@
   "rruff_id": "",
   "notes": "Cubic ZnS at room temperature. Doped ZnS (phosphors) fluoresces strongly at 532 nm; the TO band can look shifted or asymmetric on a strong background. Relative heights are approximate.",
   "confidence": "medium"
+ },
+ {
+  "name": "Propylene carbonate (PC)",
+  "formula": "C4H6O3",
+  "cas": "108-32-7",
+  "cls": "solvent",
+  "tags": [
+   "PC",
+   "carbonate",
+   "cyclic carbonate"
+  ],
+  "laser_nm": 1064,
+  "peaks": [
+   {
+    "position": 712,
+    "intensity": 1.0,
+    "width": 0,
+    "label": "ring deformation"
+   },
+   {
+    "position": 848,
+    "intensity": 0.6,
+    "width": 0,
+    "label": "ring breathing / skeletal band"
+   },
+   {
+    "position": 958,
+    "intensity": 0.3,
+    "width": 0,
+    "label": "CH3 group vibration"
+   },
+   {
+    "position": 645,
+    "intensity": 0.1,
+    "width": 0,
+    "label": "ring deformation (cis- conformer region); Allen 2014"
+   }
+  ],
+  "sources": [
+   {
+    "ref": "Åvall G. et al., J. Electrochem. Soc. 2021, 168, 050521 (open access)",
+    "doi_or_url": "https://doi.org/10.1149/1945-7111/abfdc3",
+    "covers": "712 (ring mode), 848 and 958 (FT-Raman, 1064 nm)"
+   },
+   {
+    "ref": "Allen J.L. et al., J. Power Sources 267 (2014) 821-830",
+    "doi_or_url": "https://doi.org/10.1016/j.jpowsour.2014.05.107",
+    "covers": "645 and 712 cm-1"
+   }
+  ],
+  "rruff_id": "",
+  "notes": "Neat liquid at RT. Only the Raman bands explicitly given in the source are listed. Incomplete band list: C=O (~1780-1790) and C-H region not confirmed from an opened Raman source. Relative intensities are estimates of typical published spectra (AI-assisted, medium confidence), not measured values.",
+  "confidence": "medium"
+ },
+ {
+  "name": "Dimethyl carbonate (DMC)",
+  "formula": "C3H6O3",
+  "cas": "616-38-6",
+  "cls": "solvent",
+  "tags": [
+   "DMC",
+   "carbonate",
+   "linear carbonate"
+  ],
+  "laser_nm": 532,
+  "peaks": [
+   {
+    "position": 518,
+    "intensity": 0.3,
+    "width": 0,
+    "label": "O-C-O deformation (523 quoted in review)"
+   },
+   {
+    "position": 916,
+    "intensity": 1.0,
+    "width": 0,
+    "label": "O-CH3 stretch / skeletal (cis-cis conformer)"
+   },
+   {
+    "position": 1756,
+    "intensity": 0.3,
+    "width": 0,
+    "label": "C=O stretch (1750-1756)"
+   }
+  ],
+  "sources": [
+   {
+    "ref": "Cabo-Fernandez L. et al., Phys. Chem. Chem. Phys. 2019",
+    "doi_or_url": "https://doi.org/10.1039/c9cp02430a",
+    "covers": "518, 916, 1750 and 1756 bands (CW 400-785 nm incl. 532)"
+   },
+   {
+    "ref": "Julien & Mauger, Int. J. Mol. Sci. 2025, 26, 11879",
+    "doi_or_url": "https://doi.org/10.3390/ijms262411879",
+    "covers": "O-C-O deformation at 523"
+   },
+   {
+    "ref": "Borodin O. et al., Phys. Chem. Chem. Phys. 2016, 18, 164-175",
+    "doi_or_url": "https://doi.org/10.1039/c5cp05121e",
+    "covers": "band near 920; cis-trans conformer ~860"
+   }
+  ],
+  "rruff_id": "",
+  "notes": "Liquid at RT; exists as cis-cis (dominant) and cis-trans conformers. Positions measured in solutions, so expect ±3 cm-1 vs the neat liquid. Incomplete list (C-H region and 1100-1460 bands not individually assigned in the opened sources). Relative intensities are estimates of typical published spectra (AI-assisted, medium confidence), not measured values.",
+  "confidence": "medium"
  }
 ]
