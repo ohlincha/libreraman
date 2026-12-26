@@ -1,6 +1,6 @@
 #pragma once
-// Helpers for the golden tests: loading tests/golden/*.json (written by golden/make_golden.py from the
-// Python reference) and comparing arrays with tolerances.
+// Helpers for the golden tests: loading tests/golden/*.json (expected values, made by the first version, in
+// Python) and comparing arrays with tolerances.
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>

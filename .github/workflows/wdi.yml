@@ -1,5 +1,5 @@
 name: USB driver installer (wdi-simple)
-# Reusable workflow, called by build.yml for both Windows installers (Python and C++). Produces the
+# Reusable workflow, called by build.yml for both Windows installers. Produces the
 # artifact "wdi-simple": wdi-simple.exe (x64) and LIBWDI-LICENSE.txt, i.e. the installers' dist\drivers.
 # wdi-simple comes from libwdi (the library behind Zadig), built like libwdi's own CI, with WinUSB only.
 # The result is cached: it only changes with LIBWDI_REF or CACHE_REV.

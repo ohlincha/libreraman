@@ -1,6 +1,6 @@
-// Command line (src/cli) against the Python reference: `standards` and offline `calibrate --from` must
-// print exactly what `python3 -m libreraman` prints (tests/golden/cli.json, made by make_golden.py
-// gold_cli()); live `calibrate` is run against the simulator.
+// Command line (src/cli): `standards` and offline `calibrate --from` must print exactly what
+// tests/golden/cli.json holds (output of the first version, in Python); live `calibrate` is run against
+// the simulator.
 #include "core/calibrate.h"
 #include "core/pyformat.h"
 

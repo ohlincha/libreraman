@@ -1,12 +1,11 @@
 name: Build installers
-# Python (PyInstaller) and C++ (Qt 6) installers. Pushing a tag v* also publishes a GitHub release with
+# Installers. Pushing a tag v* also publishes a GitHub release with
 # whatever built (a failing platform doesn't block the others; re-running it later adds its file).
 #   C++:    cpp-windows (Setup.exe), cpp-windows7 (Windows 7 Setup.exe), cpp-macos (universal .dmg) + Intel test,
 #           cpp-linux-deb (.deb) + tests
 #           on Ubuntu 24.04 / Debian 13, cpp-appimage (AppImage) + test on Debian 12
 #   Windows and macOS ship OpenSSL 3 (Molly's TLS 1.0 through Qt's OpenSSL backend); test_molly is built with the
 #   programs and run from the deployed folder to check it (cpp/packaging/{windows,macos}/check-tls.*).
-#   Python: windows (Setup.exe, zips), macos-intel (.dmg)
 # Both Windows installers use installer/windows/libreraman.iss and the wdi-simple driver tool from wdi.yml.
 on:
   push:
@@ -101,7 +100,7 @@ jobs:
             if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
             $env:PATH += ";${env:ProgramFiles(x86)}\Inno Setup 6"
           }
-          iscc /Qp "/DAppVersion=$env:LR_VERSION" /DCpp installer\windows\libreraman.iss
+          iscc /Qp "/DAppVersion=$env:LR_VERSION" installer\windows\libreraman.iss
           if ($LASTEXITCODE -ne 0) { throw "iscc failed" }
           Get-ChildItem dist\LibreRaman-*-Windows-x64-Setup.exe
       - name: Install silently (without drivers) and test the installed program
@@ -225,7 +224,7 @@ jobs:
             if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
             $env:PATH += ";${env:ProgramFiles(x86)}\Inno Setup 6"
           }
-          iscc /Qp "/DAppVersion=$env:LR_VERSION" /DCpp /DWin7 installer\windows\libreraman.iss
+          iscc /Qp "/DAppVersion=$env:LR_VERSION" /DWin7 installer\windows\libreraman.iss
           if ($LASTEXITCODE -ne 0) { throw "iscc failed" }
           Get-ChildItem dist\LibreRaman-*-Windows7-x64-Setup.exe
       - name: Install silently (without drivers) and test the installed program
@@ -544,103 +543,13 @@ jobs:
           (cd appimage && "../$app" --appimage-extract >/dev/null)
           appimage/squashfs-root/usr/bin/LibreRamanCLI standards > standards.txt; head -3 standards.txt
 
-  # ------------------------------------------------------------------ Python (PyInstaller)
-  windows:
-    name: Python Windows installer
-    needs: wdi
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install pyinstaller pillow PySide6 pyqtgraph numpy scipy pyserial pyusb libusb-package
-      - run: >
-          pyinstaller --noconfirm --windowed --name LibreRaman --icon libreraman/data/icon.png
-          --add-data libreraman/data:libreraman/data --collect-all libusb_package --collect-submodules serial
-          --hidden-import usb.backend.libusb1 libreraman_app.py
-      - run: dist\LibreRaman\LibreRaman.exe standards
-      - name: Self-test of the packaged app (GUI + simulator)
-        env: { QT_QPA_PLATFORM: offscreen }
-        run: |
-          $p = Start-Process -FilePath dist\LibreRaman\LibreRaman.exe -ArgumentList selftest -Wait -PassThru -NoNewWindow
-          if ($p.ExitCode -ne 0) { throw "selftest failed ($($p.ExitCode))" }
-      - run: Compress-Archive -Path dist\LibreRaman -DestinationPath dist\LibreRaman-Windows.zip
-      - name: Console build (command line and remote diagnostics)
-        run: >
-          pyinstaller --noconfirm --console --name LibreRamanCLI --icon libreraman/data/icon.png
-          --add-data libreraman/data:libreraman/data --collect-all libusb_package --collect-submodules serial
-          --hidden-import usb.backend.libusb1 --exclude-module PySide6 --exclude-module pyqtgraph libreraman_app.py
-      - run: dist\LibreRamanCLI\LibreRamanCLI.exe standards
-      - run: Compress-Archive -Path dist\LibreRamanCLI -DestinationPath dist\LibreRamanCLI-Windows.zip
-      - uses: actions/download-artifact@v4
-        with: { name: wdi-simple, path: dist/drivers }
-      - name: Icon
-        run: python -c "from PIL import Image; Image.open('libreraman/data/icon.png').save('dist/libreraman.ico', sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])"
-      - name: Build the installer (Inno Setup)
-        run: |
-          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
-            $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-            if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
-            $env:PATH += ";${env:ProgramFiles(x86)}\Inno Setup 6"
-          }
-          $ver = python -c "import libreraman; print(libreraman.__version__)"
-          iscc /Qp "/DAppVersion=$ver" installer\windows\libreraman.iss
-          if ($LASTEXITCODE -ne 0) { throw "iscc failed" }
-          Get-ChildItem dist\LibreRaman-Setup-*.exe
-      - uses: actions/upload-artifact@v4
-        with: { name: windows-setup, path: dist/LibreRaman-Setup-*.exe }
-      - uses: actions/upload-artifact@v4
-        with: { name: windows-cli-zip, path: dist/LibreRamanCLI-Windows.zip }
-      - uses: actions/upload-artifact@v4
-        with: { name: windows-zip, path: dist/LibreRaman-Windows.zip }
-
-  macos-intel:
-    name: Python macOS dmg (Intel)
-    # Intel build with macOS 12 (Monterey) as minimum; Qt 6.9 is the last Qt supporting macOS 12.
-    runs-on: macos-15-intel
-    env:
-      MACOSX_DEPLOYMENT_TARGET: "12.0"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install pyinstaller pillow "PySide6==6.9.*" pyqtgraph pyserial pyusb libusb-package
-      # numpy/scipy: the runner (macOS 15) would pick wheels linked against the new Accelerate (macOS 13.3+),
-      # which crash at start-up on macOS 12. Install the wheels tagged for macOS 12 (OpenBLAS) explicitly.
-      - run: |
-          pip uninstall -y numpy scipy || true
-          SP=$(python -c "import sysconfig; print(sysconfig.get_paths()['purelib'])")
-          pip install --only-binary=:all: --platform macosx_12_0_x86_64 --python-version 3.12 \
-            --implementation cp --target "$SP" --upgrade --no-deps numpy scipy
-      - run: |
-          python - <<'PY'
-          import glob, numpy, scipy, subprocess
-          print("numpy", numpy.__version__, "scipy", scipy.__version__)
-          for so in glob.glob(numpy.__path__[0] + "/_core/_multiarray_umath*.so"):
-              out = subprocess.run(["otool", "-L", so], capture_output=True, text=True).stdout
-              assert "Accelerate" not in out, "numpy is linked against Accelerate (won't run on macOS 12)"
-              print(out)
-          PY
-      - run: |
-          pyinstaller --noconfirm --windowed --name LibreRaman \
-            --osx-bundle-identifier io.github.ohlincha.libreraman --icon libreraman/data/icon.png \
-            --add-data libreraman/data:libreraman/data --collect-all libusb_package --collect-submodules serial \
-            --hidden-import usb.backend.libusb1 libreraman_app.py
-          mkdir -p dmg && cp -R dist/LibreRaman.app dmg/ && ln -s /Applications dmg/Applications
-          hdiutil create -volname LibreRaman -srcfolder dmg -ov -format UDZO dist/LibreRaman-macOS-Intel.dmg
-      - run: dist/LibreRaman.app/Contents/MacOS/LibreRaman standards | head -3
-      - name: Self-test of the packaged app (GUI + simulator)
-        run: QT_QPA_PLATFORM=offscreen dist/LibreRaman.app/Contents/MacOS/LibreRaman selftest
-      - uses: actions/upload-artifact@v4
-        with: { name: macos-intel-dmg, path: dist/LibreRaman-macOS-Intel.dmg }
-
   # ------------------------------------------------------------------ release
   release:
     # Publish whatever built, even if a platform job failed (e.g. runner capacity); re-running the failed
     # job later re-runs this one and adds its file. Test jobs are waited for but don't block the upload.
     if: ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
     needs: [cpp-windows, cpp-windows7, cpp-macos, cpp-macos-intel, cpp-linux-deb, cpp-linux-deb-test, cpp-appimage,
-            cpp-appimage-test, windows, macos-intel]
+            cpp-appimage-test]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -652,19 +561,14 @@ jobs:
         with:
           files: |
             out/cpp-*/*
-            out/windows-*/*
-            out/macos-*/*
           fail_on_unmatched_files: false
           generate_release_notes: true
           body: |
-            **Installers of the C++ version** (recommended):
+            **Installers:**
             - Windows 10/11: `LibreRaman-<version>-Windows-x64-Setup.exe` (also installs the USB drivers)
             - Windows 7 SP1: `LibreRaman-<version>-Windows7-x64-Setup.exe` (untested on real Windows 7)
             - macOS 12+ (Apple Silicon and Intel): `LibreRaman-<version>-macOS-universal.dmg`
             - Ubuntu 24.04+: `libreraman_<version>_amd64_ubuntu24.04.deb`; Debian 13+: `libreraman_<version>_amd64_debian13.deb`; other Linux: `LibreRaman-<version>-Linux-x86_64.AppImage`
-
-            Python version (previous implementation): `LibreRaman-Setup-<version>.exe`, `LibreRaman-Windows.zip`,
-            `LibreRamanCLI-Windows.zip`, `LibreRaman-macOS-Intel.dmg`.
 
   apt:
     # rebuild the APT repository (ohlincha/apt) now, rather than at its next timer run

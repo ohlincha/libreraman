@@ -4,11 +4,11 @@ if(POLICY CMP0144)
 endif()
 project(LibreRaman VERSION 0.7.11 LANGUAGES CXX)
 
-# C++ implementation of LibreRaman (the Python package in ../libreraman is the reference).
+# LibreRaman
 # Layout:  src/core  engine library (Qt Core + SerialPort, libusb, hidapi, Eigen; no widgets)
 #          src/cli   command line          src/gui  Qt Widgets application
 #          src/mcp   MCP server for AI agents (client of the application's local API)
-#          tests     QtTest unit tests, incl. golden data produced by the Python reference
+#          tests     QtTest unit tests, incl. golden data (made by the first version, in Python, until 0.7.11)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

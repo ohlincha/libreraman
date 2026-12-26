@@ -1,9 +1,8 @@
-# LibreRaman – C++ implementation
+# LibreRaman: the program
 
-The C++/Qt 6 implementation of LibreRaman, and the only maintained one. The Python package in `../libreraman`
-was the first version, developed against the real instrument; it is **frozen** (not maintained, not shipped).
-The golden files in `tests/golden/` were generated from it and are kept as they are; new or changed behaviour
-is tested in C++ only (issue #8).
+LibreRaman in C++ and Qt 6. Its first version was a Python program; it was removed after 0.7.11 (in the history of the
+repository until then). The golden files in `tests/golden/` were made with it and are kept as they are; new or changed
+behaviour is tested in C++ only.
 `../PROTOCOL.md` documents the instrument.
 
 ## Build
@@ -38,7 +37,7 @@ plots, status strip, splash and icon to PNG files for visual checks:
 with the simulator (temporary config dir), `computed_preview <dir>` the computed-spectra panel against the
 simulator's measured CCl4/chloroform. `tests/golden/computed/` holds synthetic, truncated output excerpts
 written after each program's layout (not real runs). `tests/test_cli.cpp` runs the command line program against
-`tests/golden/cli.json` (output of the Python CLI).
+`tests/golden/cli.json`.
 The Analysis page renders itself to `analysis-*.png` when `LIBRERAMAN_PREVIEW_DIR=<dir>` is set for
 `gui_test_analysispage`.
 
@@ -57,7 +56,7 @@ PNGs), so no generated icons are kept in the repository.
 |---|---|---|
 | Linux | `bin/LibreRaman`, `bin/LibreRamanCLI`, desktop entry `io.github.ohlincha.libreraman`, hicolor icons, AppStream metainfo, udev rule in `lib/udev/rules.d` | `cpp-linux-deb`: `cpack` → `libreraman_<v>_amd64.deb` (Ubuntu 24.04 build, Depends via dpkg-shlibdeps + Qt plugin packages, postinst reloads udev), tested by `apt install` in clean Ubuntu 24.04 and Debian 13 containers; `cpp-appimage`: linuxdeploy + Qt plugin on Ubuntu 22.04 → `LibreRaman-<v>-Linux-x86_64.AppImage`, tested in Debian 12 |
 | macOS | `LibreRaman.app` with `Info.plist` (`packaging/macos`), `LibreRaman.icns`, CLI in `Contents/MacOS` | `cpp-macos`: universal (arm64 + x86_64), deployment target 12.0, libusb/hidapi/OpenSSL 3 built from source for it (OpenSSL into `Contents/Frameworks`), `macdeployqt`, ad-hoc signature, `packaging/macos/check-tls.sh` (test_molly's TLS 1.0 with the bundle's OpenSSL), `packaging/macos/check-bundle.sh` (architectures, minimum macOS, no outside libraries), dmg with Applications link → `LibreRaman-<v>-macOS-universal.dmg`; `cpp-macos-intel` runs it on Intel |
-| Windows | `LibreRaman.exe`, `LibreRamanCLI.exe` (icon + version resource), `libusb-1.0.dll`, `hidapi.dll`, `libssl-3-x64.dll` + `libcrypto-3-x64.dll` (vcpkg OpenSSL 3, for Molly's TLS 1.0), MSVC runtime DLLs (app-local) | `cpp-windows`: MSVC Release, `windeployqt` for both programs, Inno Setup (`installer/windows/libreraman.iss /DCpp`, with the WinUSB driver set-up from `wdi.yml`) → `LibreRaman-<v>-Windows-x64-Setup.exe`; installed silently and tested, incl. `packaging/windows/check-tls.ps1`. `cpp-windows7`: the same with crystalidea/qt6windows7's Qt DLLs, VC++ runtime < 14.50, `/DWin7` → `LibreRaman-<v>-Windows7-x64-Setup.exe` (untested on real Windows 7) |
+| Windows | `LibreRaman.exe`, `LibreRamanCLI.exe` (icon + version resource), `libusb-1.0.dll`, `hidapi.dll`, `libssl-3-x64.dll` + `libcrypto-3-x64.dll` (vcpkg OpenSSL 3, for Molly's TLS 1.0), MSVC runtime DLLs (app-local) | `cpp-windows`: MSVC Release, `windeployqt` for both programs, Inno Setup (`installer/windows/libreraman.iss`, with the WinUSB driver set-up from `wdi.yml`) → `LibreRaman-<v>-Windows-x64-Setup.exe`; installed silently and tested, incl. `packaging/windows/check-tls.ps1`. `cpp-windows7`: the same with crystalidea/qt6windows7's Qt DLLs, VC++ runtime < 14.50, `/DWin7` → `LibreRaman-<v>-Windows7-x64-Setup.exe` (untested on real Windows 7) |
 
 Each package is tested with `LibreRamanCLI standards` and `LibreRaman selftest` (GUI + simulator; offscreen,
 and xcb/cocoa where available) without the build machine's Qt in the environment. Only Qt's SQLite driver is
@@ -68,40 +67,40 @@ of the package (no wrapper scripts). Local `.deb` with a Qt not from the distrib
 
 ## Layout and module map
 
-| C++ | Python reference | Contents |
-|---|---|---|
-| `src/core/spectrum.*` | `spectrum.py` | `Spectrum`, CSV output |
-| `src/core/calibration.*` | `calibration.py` | factory calibration, vendor ini |
-| `src/core/instrument.*` | `instrument.py` (interface) | abstract `Instrument`, shared helpers |
-| `src/core/cora.*` | `instrument.py` (`Cora`) | the real instrument |
-| `src/core/hw/*` | `hardware.py` | I/O board, PL2303 over libusb, MCP2200 (hidapi), laser driver, BaySpec spectrometers, discovery |
-| `src/core/simulator.*` | `simulator.py` | simulated instrument (`resources/simulator.bin`) |
-| `src/core/series.*` | `series.py`, GUI controller | time series; series.csv/.jdx/.spc rewritten by a writer thread (see `series.h`) |
-| `src/core/watchdog.*` | `watchdog.py` | laser watchdog process |
-| `src/core/windrivers.*` | `windrivers.py` | Windows driver repair (elevated script) |
-| `src/core/processing.*` | `processing.py` | baselines (ALS, arPLS, polynomial, rolling ball, SNIP), despike, smoothing, normalisation |
-| `src/core/peaks.*` | `peaks.py` | peak picking, profile fitting |
-| `src/core/calibrate.*` | `calibrate.py` | calibration against standards, JSON storage |
-| `src/core/standards.*` | `standards.py` | reference standards |
-| `src/core/fileio.*` | `fileio.py` | readers/writers (own CSV, vendor CSV/TXT/SPC, JCAMP-DX, columns); C++ only: multi-block JCAMP-DX and multi-file SPC (layouts in `fileio.h`) |
-| `src/core/library.*` | – (C++ only) | spectral library: SQLite file (Qt Sql), schema versioning, import (own spectra, files, RRUFF, band lists), export, demo library |
-| `src/core/match.*` | – (C++ only) | library matching: HQI full-spectrum search, peak matching, NNLS (Lawson–Hanson) mixtures |
-| `src/core/chemometrics.*` | – (C++ only) | Analysis: data matrix, preprocessing, PCA, EFA, OPA, SIMPLISMA, MCR-ALS (constraints, rotational-ambiguity bands), NNLS |
-| `src/core/bandtrend.*` | – (C++ only) | Analysis: peak trends of a series (band height/area/centroid/FWHM, fitted area with errors, ratio, exponential and linear kinetic fits; formulas in the header) |
-| `src/core/computed*.*` | – (new in C++) | computed Raman spectra: readers for Gaussian, ORCA (.out/.hess), NWChem, CP2K, Quantum ESPRESSO, vasp_raman.py, Phonopy-Spectroscopy, CASTEP; activities → cross-sections, scaling fit, broadening, assignment, comparison |
-| `src/cli/` | `__main__.py` | command line (`remote.*`: `--remote` client of the local API) |
-| `src/core/httpserver.*`, `apiclient.*` | – | small HTTP/1.1 server; API file, blocking API client |
-| `src/gui/apiserver.*` | – | local HTTP/JSON API of the running application (see below) |
-| `src/mcp/` | – | `LibreRamanMCP`, MCP server for AI agents (client of the local API) |
-| `src/gui/controller.*` | `gui/controller.py` | instrument jobs in a worker thread, status poll, watchdog, saving |
-| `src/gui/mainwindow.*`, `measurepage.*` | `gui/app.py` | main window, Measure area |
-| `src/gui/page.h`, `pages.cpp` | – | `Page` interface and registry of the side-bar areas (Data, Library, …) |
-| `src/gui/datapage.*` | `gui/data.py` | Data area: open/compare/process/fit/export spectra |
-| `src/gui/calibrationpage.*`, `calibrationstore.*` | `calibrate.py` (CLI flow) | Calibration area: wizard, quick check, history, instrument log, reminder |
-| `src/gui/main.cpp` | `gui/app.py` main, `selftest.py` | `LibreRaman [--sim] [--screenshot F]`, `--selftest`, `--watchdog` |
-| `src/gui/` (other) | `gui/` | plot widget, theme, status strip, splash, icon |
-| `src/gui/computedpanel.*` | – (new in C++) | computed spectra panel (for the Analysis page) |
-| `tests/` | – | QtTest; `tests/golden/` holds outputs of the Python reference |
+| Source | Contents |
+|---|---|
+| `src/core/spectrum.*` | `Spectrum`, CSV output |
+| `src/core/calibration.*` | factory calibration, vendor ini |
+| `src/core/instrument.*` | abstract `Instrument`, shared helpers |
+| `src/core/cora.*` | the real instrument |
+| `src/core/hw/*` | I/O board, PL2303 over libusb, MCP2200 (hidapi), laser driver, BaySpec spectrometers, discovery |
+| `src/core/simulator.*` | simulated instrument (`resources/simulator.bin`) |
+| `src/core/series.*` | time series; series.csv/.jdx/.spc rewritten by a writer thread (see `series.h`) |
+| `src/core/watchdog.*` | laser watchdog process |
+| `src/core/windrivers.*` | Windows driver repair (elevated script) |
+| `src/core/processing.*` | baselines (ALS, arPLS, polynomial, rolling ball, SNIP), despike, smoothing, normalisation |
+| `src/core/peaks.*` | peak picking, profile fitting |
+| `src/core/calibrate.*` | calibration against standards, JSON storage |
+| `src/core/standards.*` | reference standards |
+| `src/core/fileio.*` | readers/writers (own CSV, vendor CSV/TXT/SPC, JCAMP-DX, columns); also multi-block JCAMP-DX and multi-file SPC (layouts in `fileio.h`) |
+| `src/core/library.*` | spectral library: SQLite file (Qt Sql), schema versioning, import (own spectra, files, RRUFF, band lists), export, demo library |
+| `src/core/match.*` | library matching: HQI full-spectrum search, peak matching, NNLS (Lawson–Hanson) mixtures |
+| `src/core/chemometrics.*` | Analysis: data matrix, preprocessing, PCA, EFA, OPA, SIMPLISMA, MCR-ALS (constraints, rotational-ambiguity bands), NNLS |
+| `src/core/bandtrend.*` | Analysis: peak trends of a series (band height/area/centroid/FWHM, fitted area with errors, ratio, exponential and linear kinetic fits; formulas in the header) |
+| `src/core/computed*.*` | computed Raman spectra: readers for Gaussian, ORCA (.out/.hess), NWChem, CP2K, Quantum ESPRESSO, vasp_raman.py, Phonopy-Spectroscopy, CASTEP; activities → cross-sections, scaling fit, broadening, assignment, comparison |
+| `src/cli/` | command line (`remote.*`: `--remote` client of the local API) |
+| `src/core/httpserver.*`, `apiclient.*` | small HTTP/1.1 server; API file, blocking API client |
+| `src/gui/apiserver.*` | local HTTP/JSON API of the running application (see below) |
+| `src/mcp/` | `LibreRamanMCP`, MCP server for AI agents (client of the local API) |
+| `src/gui/controller.*` | instrument jobs in a worker thread, status poll, watchdog, saving |
+| `src/gui/mainwindow.*`, `measurepage.*` | main window, Measure area |
+| `src/gui/page.h`, `pages.cpp` | `Page` interface and registry of the side-bar areas (Data, Library, …) |
+| `src/gui/datapage.*` | Data area: open/compare/process/fit/export spectra |
+| `src/gui/calibrationpage.*`, `calibrationstore.*` | Calibration area: wizard, quick check, history, instrument log, reminder |
+| `src/gui/main.cpp` | `LibreRaman [--sim] [--screenshot F]`, `--selftest`, `--watchdog` |
+| `src/gui/` (other) | plot widget, theme, status strip, splash, icon |
+| `src/gui/computedpanel.*` | computed spectra panel (for the Analysis page) |
+| `tests/` | QtTest; `tests/golden/` holds expected values |
 
 ## Automation: local API, `--remote`, Python, MCP
 
@@ -156,10 +155,10 @@ curl -H "Authorization: Bearer $(jq -r .token ~/.config/LibreRaman/api.json)" ht
 commands (`status`, `dark`, `acquire`, `series`, `standards`) also take `--json` (result on stdout, messages
 on stderr).
 
-**Python** (standard library only): `libreraman/client.py`
+**Python** (standard library only): `clients/python/libreraman_client.py`
 
 ```python
-from libreraman.client import Client
+from libreraman_client import Client
 c = Client()                                   # reads the API file
 job = c.measure(exposure_s=1, averages=3, sample="CCl4")
 print(c.peaks(job["spectra"][-1]))
@@ -189,8 +188,7 @@ or in any MCP client's JSON configuration (Claude Desktop `claude_desktop_config
 - Namespace `lr`; C++17; Qt types for strings/paths/JSON, `std::vector<double>` (`lr::Vec`) for data,
   Eigen inside numerical code.
 - Errors: exceptions from `core/errors.h` (`lr::Error`, `NotArmed`, `HardwareError`, `Stopped`) with
-  user-readable messages (copy the Python messages).
+  user-readable messages.
 - Hardware is accessed from worker threads; `Instrument` implementations lock internally.
-- Laser safety rules of the Python version are kept exactly (see the header of `instrument.h`).
-- Files written by the C++ version must be readable by the Python version and vice versa.
+- The laser safety rules in the header of `instrument.h` are kept exactly.
 - Plotting: own `QPainter` widget (no Qt Charts/QCustomPlot: licences), so the app stays MIT/LGPL-only.

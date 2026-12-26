@@ -1,7 +1,7 @@
 #pragma once
 // Local HTTP/JSON API of the running application (docs/SPECIFICATION.md sections 2, 4, 8). The GUI owns the
 // instrument (Controller); the API is one more client of the same Controller, so the GUI, the command line
-// (`LibreRamanCLI --remote`), Python (libreraman/client.py) and AI agents (LibreRamanMCP) all see the same
+// (`LibreRamanCLI --remote`), Python (clients/python/libreraman_client.py) and AI agents (LibreRamanMCP) all see the same
 // state and the same safety rules.
 //
 // Security and laser safety:

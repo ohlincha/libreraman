@@ -1,6 +1,6 @@
 #pragma once
 // Client side of the local HTTP/JSON API of the running LibreRaman application (server: gui/apiserver.h).
-// Used by `LibreRamanCLI --remote ...` and `LibreRamanMCP`; the Python client libreraman/client.py does the
+// Used by `LibreRamanCLI --remote ...` and `LibreRamanMCP`; the Python client clients/python/libreraman_client.py does the
 // same.
 //
 // Finding the server: the application writes the API file (JSON {"url", "port", "token", "pid", "version"},

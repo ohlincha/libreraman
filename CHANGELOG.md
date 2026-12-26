@@ -2,6 +2,10 @@
 
 Newest first. The program was called LibreRamen up to 0.3.9.
 
+## Next version
+
+The first version of the program, in Python, is removed: its installers (`LibreRaman-Setup-0.1.0.exe`, `LibreRaman-Windows.zip`, `LibreRamanCLI-Windows.zip`, `LibreRaman-macOS-Intel.dmg`) are no longer part of a release. Macs with an Intel processor use the universal .dmg. The small Python client that drives the running program is now `clients/python/libreraman_client.py`.
+
 ## 0.7.11 (26 December 2026)
 
 Reference library: ethylene, ethyl methyl, diethyl, fluoroethylene and vinylene carbonate are among the solvents again. If you already have an entry of the same name, yours is used and the shipped one is left out; the log names it. When yours is gone, the shipped one comes at the next start.

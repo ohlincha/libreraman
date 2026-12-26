@@ -3,7 +3,7 @@
 The application writes ``api.json`` ({"url", "port", "token", ...}, readable by the user only) when its API
 starts; this client reads it (or $LIBRERAMAN_API_FILE, or $LIBRERAMAN_API_URL + $LIBRERAMAN_API_TOKEN):
 
-    from libreraman.client import Client
+    from libreraman_client import Client
     c = Client()                       # finds the running application
     print(c.status())
     job = c.measure(exposure_s=1, averages=3, sample="CCl4")    # needs "Allow remote measurements" in the GUI

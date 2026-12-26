@@ -34,11 +34,11 @@ local API ─┤        (owns the hardware,        (Cora 5000; simulator;
 AI (MCP) ──┘         enforces safety)           more drivers later)
 ```
 
-- **Engine** (`libreraman` package): drivers, acquisition, processing, calibration, library,
-  analysis. Pure Python with numpy/scipy.
+- **Engine** (`cpp/src/core`): drivers, acquisition, processing, calibration, library,
+  analysis. C++ with Qt Core and Eigen.
 - **Server**: a background process that owns the instrument. All clients see the same state.
   Safety limits are enforced here, independent of the client.
-- **Clients**: the Qt GUI (PySide6 + pyqtgraph), the command line, a Python client library, a local
+- **Clients**: the Qt GUI, the command line, a Python client library, a local
   HTTP/JSON API, and an MCP server for AI agents.
 - **Simulator**: a driver that produces realistic spectra (from real recorded data) for
   development, demos and training. Always clearly marked as such.
