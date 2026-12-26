@@ -344,6 +344,116 @@ private slots:
         QVERIFY(r.table().contains("width uncertain"));
     }
 
+    void errorsDoNotDependOnTheScale() {        // counts x 1e6: the same relative errors, the same marks
+        const auto [xs, ys] = synthetic({{763, 300, 30}, {775, 200, 30}}, 6);
+        Vec big = ys;
+        for (double& v : big) v *= 1e6;
+        for (const char* shape : {"pvoigt", "voigt", "bwf"}) {
+            const peaks::FitResult a = peaks::fit(xs, ys, {600, 1000}, guess({{763, 30}, {776, 25}}), shape),
+                                   b = peaks::fit(xs, big, {600, 1000}, guess({{763, 30}, {776, 25}}), shape);
+            for (size_t k = 0; k < 2; ++k) {
+                const peaks::FitPeak &p = a.peaks[k], &q = b.peaks[k];
+                const QString what = QString("%1 peak %2: %3 ± %4, x 1e6 %5 ± %6").arg(shape).arg(k).arg(p.fwhm).arg(p.fwhmErr).arg(q.fwhm).arg(q.fwhmErr);
+                QVERIFY2(std::abs(q.fwhmErr - p.fwhmErr) < 0.02 * p.fwhmErr, qPrintable(what));
+                QVERIFY2(std::abs(q.areaErr / 1e6 - p.areaErr) < 0.02 * p.areaErr, qPrintable(what));
+                QCOMPARE(q.widthUncertain, p.widthUncertain);
+            }
+        }
+        // two peaks at one place: the data say nothing about the share of each
+        const peaks::FitResult same = peaks::fit(xs, ys, {600, 1000}, Vec{768, 768}, "lorentz", true);
+        QVERIFY(same.peaks[0].areaUncertain && same.peaks[1].areaUncertain);
+    }
+
+    void equalStartWidths() {                   // several start widths also where all guesses have the same one
+        const std::vector<std::vector<Band>> all{{{763, 1500, 14}, {783, 500, 40}}, {{740, 900, 12}, {765, 1500, 45}, {792, 700, 12}},
+                                                 {{740, 300, 40}, {762, 1500, 12}, {784, 400, 40}}, {{745, 1500, 50}, {765, 800, 10}, {775, 700, 10}},
+                                                 {{740, 1500, 10}, {755, 1400, 40}, {770, 300, 10}, {800, 900, 40}}};
+        int wrong = 0, n = 0;
+        for (const char* shape : {"pvoigt", "lorentz", "bwf"})
+            for (const std::vector<Band>& bands : all)
+                for (const double w : {3.0, 10.0, 30.0, 60.0}) {
+                    const auto [xs, ys] = synthetic(bands, 5);
+                    std::vector<std::pair<double, double>> same, right;
+                    for (const Band& b : bands) { same.push_back({b.x0, w}); right.push_back({b.x0, b.w}); }
+                    const peaks::FitResult r = peaks::fit(xs, ys, {600, 1000}, guess(same), shape),
+                                           best = peaks::fit(xs, ys, {600, 1000}, guess(right), shape);
+                    ++n;
+                    if (r.rms > best.rms * 1.01) { ++wrong; qInfo("%s, %d bands, start %g: rms %g, lowest %g", shape, int(bands.size()), w, r.rms, best.rms); }
+                }
+        QCOMPARE(wrong, 0);
+    }
+
+    void descendingAxis() {
+        auto [xs, ys] = synthetic({{700, 1000, 20}, {1300, 800, 25}}, 5);
+        const peaks::FitPeak a = peaks::fit(xs, ys, {600, 800}, guess({{700, 20}})).peaks[0];
+        std::reverse(xs.begin(), xs.end());
+        std::reverse(ys.begin(), ys.end());
+        const peaks::FitPeak b = peaks::fit(xs, ys, {600, 800}, guess({{700, 20}})).peaks[0];
+        QVERIFY2(b.uncertainty().isEmpty(), qPrintable(b.uncertainty()));
+        QVERIFY(std::abs(a.fwhm - b.fwhm) < 1e-3 && std::abs(a.fwhmErr - b.fwhmErr) < 1e-3 * a.fwhmErr);
+    }
+
+    void swappedPeaks() {                       // guesses beyond each other's peak: named as in the guesses, compared alike
+        const auto [xs, ys] = synthetic({{763, 1500, 12}, {785, 1400, 34}}, 3);
+        for (const auto& g : std::vector<std::vector<std::pair<double, double>>>{{{763, 12}, {785, 34}}, {{785, 34}, {763, 12}},
+                                                                                {{784, 12}, {790, 34}}, {{758, 34}, {764, 12}}, {{790, 34}, {784, 12}}}) {
+            const peaks::FitResult r = peaks::fit(xs, ys, {600, 1000}, guess(g));
+            const bool up = g[0].first < g[1].first;
+            const peaks::FitPeak &a = r.peaks[up ? 0 : 1], &b = r.peaks[up ? 1 : 0];
+            const QString what = QString("guesses %1, %2: %3 ± %4 at %5, %6 ± %7 at %8").arg(g[0].first).arg(g[1].first).arg(a.fwhm).arg(a.fwhmErr).arg(a.position).arg(b.fwhm).arg(b.fwhmErr).arg(b.position);
+            QVERIFY2(a.position < b.position && std::abs(a.fwhm - 12) < 1 && std::abs(b.fwhm - 34) < 2, qPrintable(what));
+            QVERIFY2(!a.widthUncertain && !b.widthUncertain && a.fwhmErr < 1 && b.fwhmErr < 2, qPrintable(what));
+        }
+    }
+
+    void equallyGoodFitsWidenTheError() {       // where another start fits as well, FWHM and area errors span it
+        int shown = 0, wrongArea = 0, wrongWidth = 0;
+        for (const char* shape : {"pvoigt", "bwf"})
+            for (const double sep : {8.0, 12.0, 16.0, 22.0})
+                for (const double noise : {5.0, 15.0, 30.0})
+                    for (const double h : {250.0, 500.0}) {
+                        const auto [xs, ys] = synthetic({{763, 500, 24}, {763 + sep, h, 24}}, noise);
+                        std::vector<peaks::FitResult> all;
+                        for (const auto& w : std::vector<std::pair<double, double>>{{24, 24.5}, {12, 40}, {40, 12}, {12, 12.5}, {48, 47}})
+                            all.push_back(peaks::fit(xs, ys, {600, 1000}, guess({{763, w.first}, {763 + sep, w.second}}), shape));
+                        for (size_t i = 0; i < all.size(); ++i)
+                            for (size_t j = 0; j < all.size(); ++j) {
+                                const double n = double(all[i].x.size());
+                                if (n * (all[j].rms * all[j].rms / (all[i].rms * all[i].rms) - 1) > 2) continue;
+                                for (size_t k = 0; k < 2; ++k) {
+                                    const peaks::FitPeak &p = all[i].peaks[k], &q = all[j].peaks[k];
+                                    ++shown;
+                                    wrongArea += !p.areaUncertain && std::abs(q.area - p.area) > 0.35 * p.area;
+                                    wrongWidth += !p.widthUncertain && std::abs(q.fwhm - p.fwhm) > 0.35 * p.fwhm;
+                                }
+                            }
+                    }
+        const QString what = QString("%1 compared: area %2, FWHM %3 unmarked").arg(shown).arg(wrongArea).arg(wrongWidth);
+        qInfo("%s", qPrintable(what));
+        QVERIFY2(wrongArea <= shown / 200 && wrongWidth <= shown / 200, qPrintable(what));
+    }
+
+    void shoulderOnBroadPeak() {                // a shoulder or a sharp peak on the flank of a broad one
+        int unmarked = 0, n = 0;
+        for (const double d : {16.0, 18.0, 20.0, 24.0})
+            for (const double h : {250.0, 400.0, 600.0}) {
+                const auto [xs, ys] = synthetic({{700, 1000, 25}, {700 + d, h, 14}}, 3);
+                for (const peaks::Peak& p : peaks::pick(xs, ys, 5, 2, true))
+                    if (std::abs(p.position - 700) < 5) { ++n; if (std::isfinite(p.fwhm) && std::abs(p.fwhm / 25 - 1) > 0.15) { ++unmarked; qInfo("shoulder %g, %g: FWHM %g", d, h, p.fwhm); } }
+            }
+        for (const double d : {30.0, 38.0, 45.0})
+            for (const double h : {300.0, 900.0}) {
+                const auto [xs, ys] = synthetic({{700, 1000, 80}, {700 + d, h, 7}}, 3);
+                for (const peaks::Peak& p : peaks::pick(xs, ys))
+                    if (std::abs(p.position - 700) < 8) { ++n; if (std::isfinite(p.fwhm) && std::abs(p.fwhm / 80 - 1) > 0.15) { ++unmarked; qInfo("sharp %g, %g: FWHM %g", d, h, p.fwhm); } }
+            }
+        QVERIFY2(n > 12 && unmarked == 0, qPrintable(QString("%1 of %2 wrong and unmarked").arg(unmarked).arg(n)));
+        // far out on the tail it does not matter: the broad one keeps its FWHM
+        const auto [xs, ys] = synthetic({{700, 1000, 80}, {830, 300, 7}}, 3);
+        for (const peaks::Peak& p : peaks::pick(xs, ys))
+            if (std::abs(p.position - 700) < 8) QVERIFY2(std::abs(p.fwhm / 80 - 1) < 0.2, qPrintable(QString::number(p.fwhm)));
+    }
+
     void table() {          // formatting, with the Python numbers
         for (const QJsonValue& v : g["fit"].toArray()) {
             const QJsonObject e = v.toObject()["result"].toObject();

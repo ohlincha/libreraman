@@ -629,9 +629,20 @@ FitResult solve(const Region& rg, const std::vector<int>& kinds, const QStringLi
     const Eigen::VectorXd vlo = Eigen::Map<Eigen::VectorXd>(lo.data(), m), vhi = Eigen::Map<Eigen::VectorXd>(hi.data(), m);
     double sse = 0;
     Eigen::VectorXd p = boundedLeastSquares(model, Eigen::Map<Eigen::VectorXd>(p0.data(), m), vlo, vhi, 1e-15, &sse);
-    auto widthOf = [&](const Eigen::VectorXd& v, size_t k) {
-        const double* q = v.data() + offsets[k];
-        return kinds[k] == 3 ? 0.5346 * q[3] + std::sqrt(0.2166 * q[3] * q[3] + q[2] * q[2]) : q[2];
+    // Two peaks of one profile can change places on the way: named in the order of the guesses, in every solution.
+    std::vector<size_t> order(kinds.size());
+    for (size_t k = 0; k < order.size(); ++k) order[k] = k;
+    std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return p0[size_t(offsets[a]) + 1] < p0[size_t(offsets[b]) + 1]; });
+    auto named = [&](Eigen::VectorXd v) {
+        for (size_t i = 1; i < order.size(); ++i)
+            for (size_t j = i; j > 0; --j) {
+                const int a = offsets[order[j - 1]], b = offsets[order[j]], n = kinds[order[j]] < 2 ? 3 : 4;
+                if (kinds[order[j]] != kinds[order[j - 1]] || !(v(b + 1) < v(a + 1))) break;
+                const Eigen::VectorXd t = v.segment(a, n);
+                v.segment(a, n) = v.segment(b, n).eval();
+                v.segment(b, n) = t;
+            }
+        return v;
     };
     std::vector<Eigen::VectorXd> ends;
     if (!others.empty()) {
@@ -640,26 +651,18 @@ FitResult solve(const Region& rg, const std::vector<int>& kinds, const QStringLi
         for (const std::vector<double>& start : others) {
             double e = 0;
             Eigen::VectorXd v = boundedLeastSquares(model, Eigen::Map<const Eigen::VectorXd>(start.data(), m), vlo, vhi, 1e-4, &e, 60);
-            for (size_t k = 1; k < kinds.size(); ++k)         // two peaks that changed places: named as in the guesses
-                for (size_t j = k; j > 0 && kinds[j] == kinds[j - 1] && p0[size_t(offsets[j]) + 1] > p0[size_t(offsets[j - 1]) + 1] &&
-                                   v(offsets[j] + 1) < v(offsets[j - 1] + 1); --j) {
-                    const int n = offsets[j] - offsets[j - 1];
-                    const Eigen::VectorXd t = v.segment(offsets[j], n);
-                    v.segment(offsets[j], n) = v.segment(offsets[j - 1], n).eval();
-                    v.segment(offsets[j - 1], n) = t;
-                }
-            if ((v.array() < vlo.array()).any() || (v.array() > vhi.array()).any()) continue;
-            ends.push_back(v);
             endSse.push_back(e);
             if (e < endSse[best]) best = endSse.size() - 1;
+            ends.push_back(v);
         }
+        const double dof = double(std::max<Eigen::Index>(1, Eigen::Index(yr.size()) - m));
         ends.push_back(p);
         endSse.push_back(sse);
-        const double dof = double(std::max<Eigen::Index>(1, Eigen::Index(yr.size()) - m));
         if (endSse[best] < sse * (1 - 1e-6)) p = boundedLeastSquares(model, ends[best], vlo, vhi, 1e-15, &sse);
+        p = named(p);
         size_t n = 0;                                         // only those the noise cannot tell from the best
         for (size_t i = 0; i < ends.size(); ++i)
-            if (endSse[i] - sse < kSameChi2 * sse / dof) ends[n++] = ends[i];
+            if (endSse[i] - sse < kSameChi2 * sse / dof) ends[n++] = named(ends[i]);
         ends.resize(n);
     }
     Eigen::VectorXd resid;
@@ -753,12 +756,15 @@ FitResult solve(const Region& rg, const std::vector<int>& kinds, const QStringLi
                             fp.fwhm <= rg.step * 1.001 || fp.fwhm >= std::abs(xr.back() - xr.front());
         if (kind != 3) fp.widthUncertain |= q[2] <= vlo(off + 2) * 1.001 || q[2] >= vhi(off + 2) * 0.999;
         for (const Eigen::VectorXd& v : ends) {               // solutions that fit as well: the error spans them
-            const double w = widthOf(p, k), dw = std::abs(widthOf(v, k) - w);
-            if (dw <= kUncertain * w) continue;
-            fp.widthUncertain = true;
-            fp.fwhmErr = std::max(fp.fwhmErr, dw);
             const double* o2 = v.data() + off;
-            fp.areaErr = std::max(fp.areaErr, std::abs((kind == 3 ? voigtArea(o2[0], o2[2], o2[3]) : *area(fp.shape, o2)) - fp.area));
+            const double s = kind == 4 ? o2[3] : 0;
+            const double w = kind == 3 ? 0.5346 * o2[3] + std::sqrt(0.2166 * o2[3] * o2[3] + o2[2] * o2[2]) : o2[2] * (1 + s * s) / (1 - s * s);
+            const double dw = std::abs(w - fp.fwhm), da = std::abs((kind == 3 ? voigtArea(o2[0], o2[2], o2[3]) : *area(fp.shape, o2)) - fp.area);
+            if (dw > kUncertain * fp.fwhm) {
+                fp.widthUncertain = true;
+                fp.fwhmErr = std::max(fp.fwhmErr, dw);
+            }
+            if (dw > kUncertain * fp.fwhm || da > kUncertain * fp.area) fp.areaErr = std::max(fp.areaErr, da);
         }
         fp.areaUncertain = fp.widthUncertain || !(fp.areaErr <= kUncertain * fp.area);
         res.peaks.push_back(fp);

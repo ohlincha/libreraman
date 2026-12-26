@@ -68,7 +68,7 @@ std::optional<double> area(const QString& shape, const double* p);
 struct FitPeak {
     double position = 0, positionErr = 0, height = 0, heightErr = 0, fwhm = 0, fwhmErr = 0, area = 0, areaErr = 0;
     // The data do not decide the width (area): standard error above 30 %, a height below 3 standard errors, a width at
-    // its limit, or another solution that fits as well with a width more than 30 % off. `overlap`: nearest fitted
+    // its limit, or another solution that fits as well with a width (area) more than 30 % off. `overlap`: nearest fitted
     // peak within the sum of both FWHM (else NaN).
     bool widthUncertain = false, areaUncertain = false;
     double overlap = std::numeric_limits<double>::quiet_NaN();
