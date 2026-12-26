@@ -512,7 +512,7 @@
   ],
   "rruff_id": "",
   "confidence": "high",
-  "notes": "Positions/intensity labels from Agarwal 2014 Table 3 (Bruker 1064 nm FT-Raman, Avicel PH-101). Qualitative labels mapped: vs=1.0, s=0.7, m-s=0.55, m=0.4, w-m=0.25, w=0.15, vw=0.05, shoulder=0 (unknown). Both 2894 and 1096 are 'vs' (both set 1.0). Assignments: cellulose I/II marker assignments from Ambjornsson 2013 Table 1; region assignments marked '(review)' from Gieroba 2023 Table 2 (which cites a cellulose Raman reference); blank labels = no assignment found in sources read. Same author's Table 1 (Whatman #1 cellulose, Agarwal & Ralph 1997) agrees: 381 m, 437 m, 459 m, 520 m, 898 m, 1096 s, 1121 s, 1294 m, 1380 m, 1478 m, 2895 vs. Iα/Iβ: 740/710 cm-1 bands cited in Zhang et al. review (not used)."
+  "notes": "Positions/intensity labels from Agarwal 2014 Table 3 (1064 nm FT-Raman, Avicel PH-101). Qualitative labels mapped: vs=1.0, s=0.7, m-s=0.55, m=0.4, w-m=0.25, w=0.15, vw=0.05, shoulder=0 (unknown). Both 2894 and 1096 are 'vs' (both set 1.0). Assignments: cellulose I/II marker assignments from Ambjornsson 2013 Table 1; region assignments marked '(review)' from Gieroba 2023 Table 2 (which cites a cellulose Raman reference); blank labels = no assignment found in sources read. Same author's Table 1 (Whatman #1 cellulose, Agarwal & Ralph 1997) agrees: 381 m, 437 m, 459 m, 520 m, 898 m, 1096 s, 1121 s, 1294 m, 1380 m, 1478 m, 2895 vs. Iα/Iβ: 740/710 cm-1 bands cited in Zhang et al. review (not used)."
  },
  {
   "name": "β-Carotene (carotenoids)",

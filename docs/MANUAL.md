@@ -339,7 +339,7 @@ calibration** returns to the factory one at any time.
   use. A good calibration is a small, smooth curve. A curve that swings by several cm⁻¹ between the bands is
   a bad one, even if its band residuals are small.
 
-![After accepting a one-point offset: flat −0.5 cm⁻¹ over the whole detector](manual-calibration-offset.png)
+![The Calibration area: choosing the standards (simulator)](manual-calibration-offset.png)
 
 ### Choosing standards
 
