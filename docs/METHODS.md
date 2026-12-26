@@ -56,6 +56,11 @@ optical path changes.
   deviation [4]. Spikes, and neighbours more than 3 × noise above their median, are replaced by the median.
 - **Averaging scans:** the scans of one spectrum are averaged without rejecting single scans; use cosmic-ray
   removal (above) on the average.
+- **Calibration and quick check, 3 scans or more:** the plain mean, except where one scan alone is more than 8 σ above
+  every other scan and above the value expected from the others (a straight line through the surrounding 12 pixels on
+  each side), at most 3 pixels wide. That value is replaced by the expected one. On a band narrower than these
+  surroundings it must also be 30 % above every other scan. An excess that a shift of the band explains, and saturated
+  pixels, are left as they are.
 - **Smoothing:** Savitzky–Golay [7], default window 9, order 3; derivatives default to window 11.
 - **Baselines** are fitted above 150 cm⁻¹ (adjustable), where the edge filter lets the signal through; below it the
   baseline equals the data. With fewer than 16 points above the limit the whole spectrum is used.

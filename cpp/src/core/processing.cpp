@@ -1,4 +1,5 @@
 #include "processing.h"
+#include "response.h"
 
 #include "instrument.h"
 
@@ -571,43 +572,126 @@ Vec despikeFrames(const std::vector<Vec>& frames, double k) {
     return out;
 }
 
-// Each scan is first described as a + g * (median scan), a and g from its weak and its strong pixels (medians, so a ray
-// does not count). That part keeps its own mean; despikeFrames sees only what is left on top of the median scan.
+// The plain mean, except where one scan alone stands far above all the others: a cosmic ray. All other pixels keep the
+// plain mean bit for bit, whatever the scans do together (drift, bleaching, hot pixels). When in doubt nothing is changed.
 Vec meanWithoutRays(const std::vector<Vec>& frames) {
-    const size_t m = frames.size();
-    if (m < 3) return meanFrames(frames);
-    size_t n = frames[0].size();
-    for (const Vec& f : frames) n = std::min(n, f.size());
-    if (n < 200) return meanFrames(frames);
-    Vec mid(n), col(m);
-    for (size_t i = 0; i < n; ++i) {
-        for (size_t j = 0; j < m; ++j) col[j] = frames[j][i];
-        mid[i] = median(col);
-    }
-    std::vector<size_t> order(n);
-    for (size_t i = 0; i < n; ++i) order[i] = i;
-    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return mid[a] < mid[b]; });
-    const auto medianOf = [&](const Vec& y, size_t from, size_t to) {
-        Vec v;
-        for (size_t k = from; k < to; ++k) v.push_back(y[order[k]]);
-        return median(v);
-    };
-    const size_t half = n / 2, top = n - n / 100;
-    const double lo = medianOf(mid, 0, half), hi = medianOf(mid, top, n);
-    const bool scale = hi - lo > 10 * std::sqrt(std::max(hi, 1.0));      // bands strong enough to tell a gain
-    std::vector<Vec> level(m, Vec(n));
-    Vec shift(n, 0.0);
-    for (size_t j = 0; j < m; ++j) {
-        const double flo = medianOf(frames[j], 0, half);
-        const double g = scale ? (medianOf(frames[j], top, n) - flo) / (hi - lo) : 1.0;
-        for (size_t i = 0; i < n; ++i) {
-            const double d = flo + g * (mid[i] - lo) - mid[i];
-            level[j][i] = frames[j][i] - d;
-            shift[i] += d / double(m);
+    Vec out = meanFrames(frames);
+    const int m = int(frames.size()), n = int(out.size());
+    constexpr int kWindow = 12, kGap = 3, kMaxWidth = 3, kTrim = 4, kMinPoints = 10;
+    if (m < 3 || n <= kWindow) return out;
+    struct Pixel { int scan = -1; bool clear = false; double expected = 0.0; };
+    std::vector<int> high(n);                               // the highest scan at each pixel, ...
+    Vec others(n), second(n);                               // ... mean and highest value of the others there
+    std::vector<char> full(n, 0);                           // saturated in any scan
+    for (int i = 0; i < n; ++i) {
+        int h = 0;
+        for (int j = 0; j < m; ++j) {
+            if (frames[j][i] > frames[h][i]) h = j;
+            if (frames[j][i] >= response::kSaturated) full[i] = 1;
         }
+        double sum = 0.0, hi = -INFINITY;
+        for (int j = 0; j < m; ++j) {
+            if (j == h) continue;
+            const double v = frames[j][i];
+            sum += v;
+            hi = std::max(hi, v);
+        }
+        high[i] = h, others[i] = sum / (m - 1), second[i] = hi;
     }
-    Vec out = despikeFrames(level, 8.0);                 // 8: noise alone is never taken for a ray, also with 3 scans
-    for (size_t i = 0; i < n; ++i) out[i] += shift[i];
+    const auto mean = [&](int i, int without) {
+        double sum = 0.0;
+        for (int j = 0; j < m; ++j)
+            if (j != without) sum += frames[j][i];
+        return sum / (m - 1);
+    };
+    const auto photon = [](double v) { return std::max(v, 1.0) + 64.0; };          // shot and readout noise, squared
+    // is pixel i too high in one scan, and what would that scan show without the excess
+    const auto look = [&](int i) {
+        Pixel p;
+        const int j = high[i];
+        const double y = frames[j][i], above = y - second[i];
+        if (above <= 4 * std::sqrt(photon(second[i]))) return p;                   // most pixels end here
+        for (int k = std::max(0, i - kGap); k <= std::min(n - 1, i + kGap); ++k)
+            if (full[k]) return p;                                                 // the true value is not known
+        // this scan against the mean of the others in the neighbourhood: a straight line, the four worst points left out
+        struct Point { double x, y, r; };
+        std::vector<Point> w;
+        for (int k = std::max(0, i - kWindow); k <= std::min(n - 1, i + kWindow); ++k) {
+            if (std::abs(k - i) <= kGap || full[k]) continue;
+            w.push_back({mean(k, j), frames[j][k], 0.0});
+        }
+        if (int(w.size()) < kMinPoints) return p;
+        double mx = 0, my = 0, sxx = 0, slope = 0, scatter = 0;
+        const auto fit = [&] {
+            const double c = double(w.size());
+            double sxy = 0, ss = 0;
+            mx = my = sxx = 0;
+            for (const Point& q : w) mx += q.x / c, my += q.y / c;
+            for (const Point& q : w) sxx += (q.x - mx) * (q.x - mx), sxy += (q.x - mx) * (q.y - my);
+            slope = sxx > 0 ? sxy / sxx : 1.0;
+            for (Point& q : w) {
+                q.r = std::abs(q.y - my - slope * (q.x - mx));
+                ss += q.r * q.r;
+            }
+            scatter = std::sqrt(ss / (c - 2));
+        };
+        fit();
+        std::sort(w.begin(), w.end(), [](const Point& a, const Point& b) { return a.r < b.r; });
+        w.resize(w.size() - kTrim);
+        fit();
+        scatter *= 1.5;                                                            // the worst points are missing in it
+        double lo = INFINITY, hi = -INFINITY;
+        for (const Point& q : w) lo = std::min(lo, q.x), hi = std::max(hi, q.x);
+        const bool narrow = others[i] > hi + (hi - lo) / 2 + 4 * std::sqrt(photon(hi));
+        double leverage = 1.0 / double(w.size());
+        if (narrow) {      // a band the neighbourhood tells nothing about: its own flanks give the slope, and far more is needed
+            if (y <= 1.3 * second[i]) return p;
+            Vec ratio;
+            for (int k = std::max(0, i - kGap - 1); k <= std::min(n - 1, i + kGap + 1); ++k)
+                if (const double x = mean(k, j) - mx; k != i && x > 8 * std::sqrt(photon(mx)))
+                    ratio.push_back((frames[j][k] - my) / x);
+            slope = ratio.size() >= 3 ? std::max(0.0, median(ratio)) : 1.0;
+        } else if (sxx > 0) {
+            leverage += (others[i] - mx) * (others[i] - mx) / sxx;
+        }
+        const double e = std::max(0.0, my + slope * (others[i] - mx)), over = y - e;
+        const double sigma = std::sqrt(photon(std::max(e, second[i])) + photon(others[i]) / (m - 1)
+                                       + scatter * scatter * (1 + leverage));
+        const double least = std::min(over, above);
+        if (least <= 4 * sigma) return p;
+        // a band that is shifted in this scan is too high on one flank: the line once more, with the pixels before and
+        // after as further terms, from the flanks, too; if that explains the excess, nothing was hit
+        Eigen::MatrixXd a(2 * kWindow + 1, 4);
+        Eigen::VectorXd b(2 * kWindow + 1);
+        const auto row = [&](int k) {
+            const double x = mean(k, j);
+            return Eigen::RowVector4d(1.0, x - mx, mean(std::max(0, k - 1), j) - x, mean(std::min(n - 1, k + 1), j) - x);
+        };
+        int c = 0;
+        for (int k = std::max(0, i - kWindow); k <= std::min(n - 1, i + kWindow); ++k)
+            if (std::abs(k - i) >= kMaxWidth && !full[k]) a.row(c) = row(k), b(c++) = frames[j][k];
+        const Eigen::Vector4d q = a.topRows(c).colPivHouseholderQr().solve(b.head(c));
+        if (y - row(i).dot(q) < 0.5 * over) return p;
+        p.scan = j;
+        p.clear = least > 8 * sigma;
+        p.expected = e;
+        return p;
+    };
+    for (int i = 0; i < n;) {
+        std::vector<Pixel> run;                    // neighbouring pixels where the same scan is too high, one of them clearly
+        for (Pixel p = look(i); p.scan >= 0 && (run.empty() || p.scan == run[0].scan); p = look(i + int(run.size()))) {
+            run.push_back(p);
+            if (i + int(run.size()) >= n) break;
+        }
+        const bool clear = std::any_of(run.begin(), run.end(), [](const Pixel& p) { return p.clear; });
+        if (clear && int(run.size()) <= kMaxWidth)
+            for (size_t k = 0; k < run.size(); ++k) {
+                double sum = 0.0;
+                for (int j = 0; j < m; ++j) sum += j == run[k].scan ? run[k].expected : frames[j][i + k];
+                out[i + k] = sum / m;
+            }
+        i += std::max(1, int(run.size()));
+    }
     return out;
 }
 

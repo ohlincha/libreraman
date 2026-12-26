@@ -428,6 +428,87 @@ private slots:
         QCOMPARE(processing::meanWithoutRays({f[0], f[1]}), meanFrames({f[0], f[1]}));
     }
 
+    // Real signal is never changed: without a clear ray the result is the plain mean bit for bit; a ray changes only its
+    // own pixels (3 at most), back to what the scans had without it.
+    void raysNeverTouchBands_data() {
+        QTest::addColumn<int>("pixels");
+        QTest::addColumn<std::vector<double>>("gain");       // of the bands, scan by scan
+        QTest::addColumn<std::vector<double>>("bleach");     // of the sloping background
+        QTest::addColumn<double>("height");
+        QTest::addColumn<double>("width");                   // Gaussian sigma, pixels
+        QTest::addColumn<double>("moved");                   // scan 1 shifted by this many pixels
+        QTest::addColumn<double>("slope");
+        QTest::addColumn<bool>("hot");
+        QTest::addColumn<int>("scan");                       // the scan that is hit, ...
+        QTest::addColumn<int>("at");                         // ... pixels from the band
+        QTest::addColumn<double>("ray");
+        using V = std::vector<double>;
+        const V one5(5, 1.0), one3(3, 1.0);
+        QTest::newRow("saturated, one weak scan") << 2048 << V{0.6, 1, 1, 1, 1} << one5 << 150000. << 6. << 0. << 0. << false << 2 << 40 << 9000.;
+        QTest::newRow("ray in the dimmest scan") << 2048 << V{0.5, 1, 1.5} << one3 << 20000. << 6. << 0. << 0. << false << 0 << 0 << 40000.;
+        QTest::newRow("narrow band, one bright scan") << 2048 << V{1, 1, 1.2, 1, 1} << one5 << 40000. << 1.3 << 0. << 0. << false << 1 << 0 << 24000.;
+        QTest::newRow("narrow band, one very bright scan") << 2048 << V{1, 1, 1.5, 1, 1} << one5 << 40000. << 1.3 << 0. << 0. << false << 1 << 14 << 6000.;
+        QTest::newRow("many saturated pixels, drift") << 2048 << V{0.85, 0.92, 1, 1.08, 1.15} << one5 << 150000. << 12. << 0. << 0. << false << 4 << 50 << 9000.;
+        QTest::newRow("hot pixels, one weak scan") << 2048 << V{0.5, 1, 1, 1, 1} << one5 << 30000. << 5. << 0. << 0. << true << 3 << 1 << 20000.;
+        QTest::newRow("hot pixels, one bright scan") << 2048 << V{1.4, 1, 1, 1, 1} << one5 << 20000. << 5. << 0. << 0. << true << 3 << 1 << 20000.;
+        QTest::newRow("256 pixels") << 256 << V{1, 0.97, 1.04} << one3 << 10000. << 3. << 0. << 0. << false << 0 << 0 << 20000.;
+        QTest::newRow("bleaching background") << 2048 << one5 << V{1.5, 1.05, 1, 0.98, 0.97} << 5000. << 4. << 0. << 9500. << false << 0 << 0 << 9000.;
+        QTest::newRow("one scan shifted") << 2048 << one5 << one5 << 40000. << 2.5 << 0.3 << 0. << false << 3 << 14 << 12000.;
+    }
+    void raysNeverTouchBands() {
+        QFETCH(int, pixels);
+        QFETCH(std::vector<double>, gain);
+        QFETCH(std::vector<double>, bleach);
+        QFETCH(double, height);
+        QFETCH(double, width);
+        QFETCH(double, moved);
+        QFETCH(double, slope);
+        QFETCH(bool, hot);
+        QFETCH(int, scan);
+        QFETCH(int, at);
+        QFETCH(double, ray);
+        std::mt19937_64 rng(3);
+        std::normal_distribution<double> normal(0, 1);
+        for (int turn = 0; turn < 20; ++turn) {
+            const double band = pixels * 0.4 + 0.05 * turn;
+            std::vector<Vec> f;
+            for (size_t j = 0; j < gain.size(); ++j) {
+                Vec y(static_cast<size_t>(pixels));
+                for (int i = 0; i < pixels; ++i) {
+                    const auto line = [&](double c, double h) {
+                        const double z = (i - c - (j == 1 ? moved : 0.0)) / width;
+                        return h * std::exp(-z * z / 2);
+                    };
+                    double v = 500 + bleach[j] * slope * i / pixels;
+                    v += gain[j] * (line(band, height) + line(band + pixels * 0.3, 0.5 * height) + line(band - pixels * 0.2, 0.1 * height));
+                    if (hot && (i % 97 == 5 || i == int(band) + 3 || i == int(band) + 9)) v += 15000;
+                    y[size_t(i)] = std::clamp(std::round(v + normal(rng) * std::sqrt(v + 64)), 0.0, 65535.0);
+                }
+                f.push_back(std::move(y));
+            }
+            const Vec mean = meanFrames(f);
+            QVERIFY(processing::meanWithoutRays(f) == mean);        // bit for bit
+            const size_t hit = size_t(std::lround(band)) + size_t(at);
+            f[size_t(scan)][hit] += ray;
+            f[size_t(scan)][hit + 1] += ray / 2;
+            if (f[size_t(scan)][hit] >= 65000) continue;
+            const Vec out = processing::meanWithoutRays(f), with = meanFrames(f);
+            for (size_t i = 0; i < out.size(); ++i)
+                if (i < hit - 1 || i > hit + 2) QVERIFY(out[i] == with[i]);
+            const double left = std::abs(out[hit] - mean[hit]) * double(f.size()) / ray;
+            QVERIFY2(left < 0.2, qPrintable(QStringLiteral("turn %1: %2 of the ray left").arg(turn).arg(left)));
+        }
+    }
+
+    // A saturated value is never replaced, not even where only one scan is saturated.
+    void raysSaturated() {
+        std::vector<Vec> f(5, Vec(500, 600.0));
+        f[1][200] = 65535;
+        QVERIFY(processing::meanWithoutRays(f) == meanFrames(f));
+        f[1][200] = 30000;
+        QCOMPARE(processing::meanWithoutRays(f)[200], 600.0);
+    }
+
     void standards() {
         const QJsonObject s = golden::load("standards.json");
         const QJsonArray all = s["standards"].toArray();

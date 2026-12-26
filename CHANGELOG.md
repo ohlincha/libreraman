@@ -6,7 +6,7 @@ Newest first. The program was called LibreRamen up to 0.3.9.
 
 Reference library: ethylene, ethyl methyl, diethyl, fluoroethylene and vinylene carbonate are among the solvents again. If you already have an entry of the same name, yours is used and the shipped one is left out; the log names it. When yours is gone, the shipped one comes at the next start.
 
-Calibration: cosmic rays are taken out of calibration and quick check spectra (three scans or more). In a simulation of 2000 calibrations (5 scans of 1 s) a ray or noise put a band more than 2 cm⁻¹ off in 33; now in 12, as many as without any rays (noise at weak bands). Spectra without rays are unchanged.
+Calibration: cosmic rays are taken out of calibration and quick check spectra (three scans or more). Only where one scan alone stands far above all the others, 3 pixels wide at most, is its value replaced by the one expected from the others; everywhere else the result is the plain mean, also when the scans differ in brightness or background. Saturated pixels are never changed. In a simulation of 2000 calibrations (5 scans of 1 s) a ray or noise put a band more than 2 cm⁻¹ off in 33; now in 12, as many as without any rays (noise at weak bands).
 
 Labels of reference lines in plots no longer touch the next line where there is room on the other side.
 
