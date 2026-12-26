@@ -49,7 +49,7 @@ Band bandFrom(const QString& name, const peaks::FitPeak& p) {
     b.fwhm = p.fwhm;
     b.fwhmErr = p.fwhmErr;
     b.area = p.area;
-    b.areaErr = std::abs(p.area) * std::hypot(relErr(p.height, p.heightErr), relErr(p.fwhm, p.fwhmErr));
+    b.areaErr = p.areaErr;
     b.uncertain = p.uncertainty();
     b.center = p.center;
     b.q = p.q;
