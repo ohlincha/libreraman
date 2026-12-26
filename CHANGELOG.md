@@ -13,7 +13,7 @@ Labels of reference lines in plots no longer touch the next line where there is 
 Peak fit, uncertainties: values of position, height, FWHM and area are the same as before, except that peaks which changed places during a fit are now listed in the order of the guesses. Repaired:
 
 - Carbon D/G: the standard errors of the band areas, of I_D/I_G (area) and of the L_a calculated from it left out the band shape and the link between height and width. On synthetic spectra the error of the area ratio is now 7 % smaller at the median for Lorentz + BWF (between 23 % smaller and 11 % larger), and 25 % larger for the five-band model (up to 38 %). The ratios themselves have not changed.
-- Strongly overlapping peaks with high counts: standard errors could come out several times too small, and "uncertain" could be missing.
+- Strongly overlapping peaks in spectra with very high counts: standard errors could come out too small (four times in a test spectrum with 3 × 10⁸ counts), and "uncertain" could be missing.
 - Files with a falling wavenumber axis: every fitted peak was marked "width uncertain". It no longer is.
 - A peak is marked "area uncertain" also where another solution fits as well with an area more than 30 % off.
 - Peaks that changed places during a fit could be marked uncertain by comparison with their neighbour. Breit-Wigner-Fano peaks are compared by their FWHM.
@@ -23,7 +23,7 @@ Peak table without a fit: a broad band with a shoulder added on its flank, or wi
 
 "Remove cosmic rays" on a single scan also lowers real bands with a FWHM of 2 pixels or less, to about half. This is not new; the program and docs/METHODS.md now say so.
 
-What to do: repeat carbon D/G analyses whose area errors you have quoted (the area errors were wrong in every version with the Carbon D/G window up to 0.7.10), and fits of strongly overlapping peaks where the uncertainty matters (all versions up to 0.7.10). Peak tables: look again at broad bands with a sharp peak or shoulder on them.
+What to do: repeat carbon D/G analyses whose area errors you have quoted (the area errors were wrong in 0.3.9 to 0.7.10), and fits of strongly overlapping peaks where the uncertainty matters (all versions up to 0.7.10). Peak tables: look again at broad bands with a sharp peak or shoulder on them.
 
 ## 0.7.10 (26 December 2026)
 

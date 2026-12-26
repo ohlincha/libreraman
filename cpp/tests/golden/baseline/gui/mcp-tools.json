@@ -285,7 +285,7 @@
                             "type": "integer"
                         },
                         "despike": {
-                            "description": "Remove cosmic-ray spikes",
+                            "description": "Remove cosmic-ray spikes; also lowers real bands with a FWHM of 2 pixels or less",
                             "type": "boolean"
                         },
                         "fit_min": {
@@ -385,7 +385,7 @@
                             "type": "integer"
                         },
                         "despike": {
-                            "description": "Remove cosmic-ray spikes",
+                            "description": "Remove cosmic-ray spikes; also lowers real bands with a FWHM of 2 pixels or less",
                             "type": "boolean"
                         },
                         "fit_min": {
