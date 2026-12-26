@@ -404,6 +404,7 @@ void markOverlaps(const Vec& x0, const Vec& y0, std::vector<Peak>& peaks) {
     struct Read {
         std::vector<int> near;
         double h = 0, lift = 0, half[2] = {NaN, NaN}, own = 0;         // height above it, highest valley / h, half widths
+        double beside = std::numeric_limits<double>::infinity();       // nearest sharp peak on this band
         int sharp = -1;                                                // sharp peak that lifts the summit or a half height
     };
     std::vector<Read> r(peaks.size());
@@ -451,6 +452,7 @@ void markOverlaps(const Vec& x0, const Vec& y0, std::vector<Peak>& peaks) {
         for (int j = 0; j < n; ++j) {
             if (j == k || !sharpOn(j, k)) continue;
             const Peak& o = peaks[size_t(j)];
+            if (std::abs(o.position - p.position) < std::abs(q.beside - p.position)) q.beside = o.position;
             for (double at0 : {p.position, p.position - q.half[0], p.position + q.half[1]}) {
                 const double u = 2 * (at0 - o.position) / o.width, t = o.snr * sigma / (1 + u * u);
                 if (t > most) { most = t; q.sharp = j; }
@@ -474,7 +476,15 @@ void markOverlaps(const Vec& x0, const Vec& y0, std::vector<Peak>& peaks) {
             p.overlap = peaks[size_t(q.sharp)].position;
             continue;
         }
-        if (q.near.empty() || q.lift < 0.1) continue;                  // stands alone: as measured
+        if (q.near.empty() || q.lift < 0.1) {                          // stands alone: as measured
+            // ... unless a sharp peak on it hides its foot: half the prominence is then not half the height
+            const double own = q.half[0] + q.half[1];
+            if (std::abs(q.beside - p.position) < 2 * std::max(p.width, own) && !(std::abs(p.fwhm - own) <= 0.15 * own)) {
+                p.fwhm = p.area = NaN;
+                p.overlap = q.beside;
+            }
+            continue;
+        }
         auto tail = [&](int j) {
             const Read& o = r[size_t(j)];
             const double u = 2 * (peaks[size_t(j)].position - p.position) / o.own;
@@ -760,11 +770,12 @@ FitResult solve(const Region& rg, const std::vector<int>& kinds, const QStringLi
             const double s = kind == 4 ? o2[3] : 0;
             const double w = kind == 3 ? 0.5346 * o2[3] + std::sqrt(0.2166 * o2[3] * o2[3] + o2[2] * o2[2]) : o2[2] * (1 + s * s) / (1 - s * s);
             const double dw = std::abs(w - fp.fwhm), da = std::abs((kind == 3 ? voigtArea(o2[0], o2[2], o2[3]) : *area(fp.shape, o2)) - fp.area);
-            if (dw > kUncertain * fp.fwhm) {
+            // bwf: another Γ with the same FWHM is a trade against the asymmetry, no less undecided
+            if (dw > kUncertain * fp.fwhm || (kind == 4 && std::abs(o2[2] - q[2]) > kUncertain * q[2])) {
                 fp.widthUncertain = true;
                 fp.fwhmErr = std::max(fp.fwhmErr, dw);
             }
-            if (dw > kUncertain * fp.fwhm || da > kUncertain * fp.area) fp.areaErr = std::max(fp.areaErr, da);
+            if (fp.widthUncertain || da > kUncertain * fp.area) fp.areaErr = std::max(fp.areaErr, da);
         }
         fp.areaUncertain = fp.widthUncertain || !(fp.areaErr <= kUncertain * fp.area);
         res.peaks.push_back(fp);

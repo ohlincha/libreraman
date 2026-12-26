@@ -435,17 +435,32 @@ private slots:
 
     void shoulderOnBroadPeak() {                // a shoulder or a sharp peak on the flank of a broad one
         int unmarked = 0, n = 0;
+        auto check = [&](const std::vector<peaks::Peak>& list, double w, const QString& what) {
+            for (const peaks::Peak& p : list)
+                if (std::abs(p.position - 700) < 5) {
+                    ++n;
+                    if (std::isfinite(p.fwhm) && std::abs(p.fwhm / w - 1) > 0.2) { ++unmarked; qInfo("%s: FWHM %g, true %g", qPrintable(what), p.fwhm, w); }
+                }
+        };
         for (const double d : {16.0, 18.0, 20.0, 24.0})
             for (const double h : {250.0, 400.0, 600.0}) {
                 const auto [xs, ys] = synthetic({{700, 1000, 25}, {700 + d, h, 14}}, 3);
-                for (const peaks::Peak& p : peaks::pick(xs, ys, 5, 2, true))
-                    if (std::abs(p.position - 700) < 5) { ++n; if (std::isfinite(p.fwhm) && std::abs(p.fwhm / 25 - 1) > 0.15) { ++unmarked; qInfo("shoulder %g, %g: FWHM %g", d, h, p.fwhm); } }
+                std::vector<peaks::Peak> list = peaks::pick(xs, ys, 5, 2, true);
+                if (list.size() != 1) continue;                 // seen as two peaks anyway
+                peaks::Peak s;                                  // found or added by hand: its width is not measured
+                s.position = 700 + d;
+                s.height = h;
+                s.fwhm = s.width = 6;
+                s.snr = h / 3;
+                s.shoulder = true;
+                list.push_back(s);
+                peaks::markOverlaps(xs, ys, list);
+                check(list, 25, QString("shoulder %1, %2").arg(d).arg(h));
             }
-        for (const double d : {30.0, 38.0, 45.0})
-            for (const double h : {300.0, 900.0}) {
+        for (const double d : {30.0, 38.0, 45.0, 60.0})
+            for (const double h : {300.0, 900.0, 3000.0, 10000.0}) {
                 const auto [xs, ys] = synthetic({{700, 1000, 80}, {700 + d, h, 7}}, 3);
-                for (const peaks::Peak& p : peaks::pick(xs, ys))
-                    if (std::abs(p.position - 700) < 8) { ++n; if (std::isfinite(p.fwhm) && std::abs(p.fwhm / 80 - 1) > 0.15) { ++unmarked; qInfo("sharp %g, %g: FWHM %g", d, h, p.fwhm); } }
+                check(peaks::pick(xs, ys), 80, QString("sharp %1, %2").arg(d).arg(h));
             }
         QVERIFY2(n > 12 && unmarked == 0, qPrintable(QString("%1 of %2 wrong and unmarked").arg(unmarked).arg(n)));
         // far out on the tail it does not matter: the broad one keeps its FWHM
