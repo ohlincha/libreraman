@@ -2,6 +2,14 @@
 
 Newest first. The program was called LibreRamen up to 0.3.9.
 
+## 0.7.11 (26 December 2026)
+
+Reference library: ethylene, ethyl methyl, diethyl, fluoroethylene and vinylene carbonate are among the solvents again. If you already have an entry of the same name, yours is used and the shipped one is left out; the log names it. When yours is gone, the shipped one comes at the next start.
+
+Calibration: cosmic rays are taken out of calibration and quick check spectra (three scans or more). In a simulation of 2000 calibrations (5 scans of 1 s) a ray or noise put a band more than 2 cm⁻¹ off in 33; now in 12, as many as without any rays (noise at weak bands). Spectra without rays are unchanged.
+
+Labels of reference lines in plots no longer touch the next line where there is room on the other side.
+
 ## 0.7.10 (26 December 2026)
 
 The reference library holds common substances; own reference libraries are read from a folder: every `*.json` file in `references`, beside the default library, at every start (docs/MANUAL.md, *Own reference libraries*). A file with a fault is named with the line.

@@ -327,6 +327,7 @@ calibration** returns to the factory one at any time.
 1. **Standards.** Tick the standard(s) you have. Below the list are the reference bands of the selected one.
 2. **Spectra.** Put the standard in, close the compartment, arm, press **MEASURE** (or *Load file…*). The
    table shows how many reference bands were found. Repeat for each ticked standard.
+   With 3 scans or more, cosmic rays are left out of the mean (also in the quick check).
 3. **Fit.** Choose the kind of calibration and press **Fit**:
    - *Polynomial correction*: a smooth correction to the factory calibration. *Degree auto* picks offset,
      linear, quadratic or cubic depending on how many bands there are and how much of the detector they cover.
