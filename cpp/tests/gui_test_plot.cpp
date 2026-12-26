@@ -624,7 +624,7 @@ void GuiTestPlot::statusStrip() {
     v.model = QStringLiteral("Cora 5000");
     v.serial = QStringLiteral("99002169");
     s.update(v);
-    QCOMPARE(s.instrumentTile()->mainText(), QStringLiteral("● CONNECTED"));
+    QCOMPARE(s.instrumentTile()->mainText(), QStringLiteral("● CONNECTED TO"));
     QCOMPARE(s.instrumentTile()->subText(), QStringLiteral("Cora 5000 · S/N 99002169"));
     QCOMPARE(s.laserTile()->mainText(), QStringLiteral("▲ ARMED"));
     QCOMPARE(s.laserTile()->tone(), theme::Tone::Orange);

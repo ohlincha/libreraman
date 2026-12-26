@@ -3,7 +3,7 @@
 Open software for Raman spectrometers: it measures single spectra and time series, identifies and analyses them, and calibrates against
 common standards.
 
-![LibreRaman: three solvents measured on the simulator](docs/screenshot-browser.png)
+![LibreRaman: a time series, simulated](docs/screenshot.png)
 
 ## Install
 
@@ -21,7 +21,7 @@ common standards.
 
 First start on macOS, access rights on Linux, repairing the USB drivers: [docs/INSTALL.md](docs/INSTALL.md).
 
-To try the program without an instrument, choose *Simulator* in the instrument menu, or start `LibreRaman --sim`.
+To try the program without an instrument, choose *Help > Practice run*, or start `LibreRaman --sim`.
 
 ## Instruments
 

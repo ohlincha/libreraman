@@ -1,5 +1,6 @@
 // Analysis area: data set, preprocessing with live preview, PCA / EFA / pure variables / MCR-ALS / NNLS /
 // peak trends.
+#include "setcommand.h"
 #include "analysispage.h"
 
 #include <QAbstractTableModel>
@@ -89,7 +90,7 @@ QString num(double v) { return QString::number(v, 'g', 10); }
 
 // Columns to CSV: optional text column first.
 bool writeCsv(const QString& path, const QStringList& comments, const QStringList& header, const QStringList& text,
-              const std::vector<Vec>& cols, QString& error) {
+              const std::vector<Vec>& cols, QString& error, const QStringList& last = {}) {
     QSaveFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
         error = QStringLiteral("cannot write %1").arg(path);
@@ -110,6 +111,10 @@ bool writeCsv(const QString& path, const QStringList& comments, const QStringLis
             cells << t;
         }
         for (const Vec& c : cols) cells << (r < c.size() && std::isfinite(c[r]) ? num(c[r]) : QString());
+        if (!last.isEmpty()) {                            // a text column after the numbers
+            const QString t = last.value(qsizetype(r));
+            cells << (t.contains(',') || t.contains('"') ? '"' + QString(t).replace('"', QStringLiteral("\"\"")) + '"' : t);
+        }
         o << cells.join(',') << "\n";
     }
     if (!f.commit()) {
@@ -193,6 +198,19 @@ AnalysisPage::AnalysisPage(QWidget* parent) : QWidget(parent) {
     lay->addWidget(split);
     m_updating = false;
     preprocessChanged();
+    setCommands("analysis", {
+        {m_tabs, "method"}, {m_regionOn, "region"}, {m_xmin, "region-from"}, {m_xmax, "region-to"}, {m_smooth, "smoothing"},
+        {m_smoothWindow, "smoothing-points"}, {m_baseline, "baseline"}, {m_normalize, "normalise"}, {m_band, "normalise-band"},
+        {m_derivative, "derivative"}, {m_derivWindow, "derivative-points"}, {m_previewMode, "preview-shows"}, {m_pcaK, "pca-components"},
+        {m_pcaScaling, "pca-scaling"}, {m_pcaView, "pca-view"}, {m_pcaX, "pca-x-component"}, {m_pcaY, "pca-y-component"},
+        {m_pcaLabels, "pca-labels"}, {m_efaK, "efa-components"}, {m_pureMethod, "pure-method"}, {m_pureK, "pure-components"},
+        {m_offset, "pure-offset"}, {m_mcrK, "mcr-components"}, {m_mcrInit, "mcr-start-from"}, {m_nnC, "mcr-non-negative-concentrations"},
+        {m_nnS, "mcr-non-negative-spectra"}, {m_unimodal, "mcr-unimodal-concentrations"}, {m_closure, "mcr-closure"},
+        {m_closureTotal, "mcr-closure-total"}, {m_maxIter, "mcr-max-iterations"}, {m_tol, "mcr-convergence"}, {m_runMcr, "mcr-run"},
+        {m_stopMcr, "mcr-stop"}, {m_bandsButton, "mcr-rotational-ambiguity"}, {m_showBands, "mcr-show-band-extremes"},
+        {m_nnlsTarget, "fit-spectrum"}, {m_nnlsSource, "fit-with"}, {m_nnlsOrder, "fit-background"}, {m_trendNorm, "trends-normalise"},
+        {m_trendRef, "trends-reference-band"}, {m_trendKinetic, "trends-kinetic-fit"}, {m_bandTable, "trends-bands"},
+        {m_addBand, "trends-add-band"}});
 }
 
 AnalysisPage::~AnalysisPage() {
@@ -215,6 +233,7 @@ PlotWidget* AnalysisPage::newPlot(const QString& xLabel, const QString& yLabel) 
 
 QWidget* AnalysisPage::titled(const QString& name, const QString& title, PlotWidget* plot) {
     m_plots.push_back({name, title, plot});
+    setCommand(plot, "analysis." + name + "-plot");
     auto* w = new QWidget;
     auto* v = new QVBoxLayout(w);
     v->setContentsMargins(0, 0, 0, 0);
@@ -233,6 +252,7 @@ QToolButton* AnalysisPage::exportButton(Method m) {
     b->setText(QStringLiteral("Export ▾"));
     b->setPopupMode(QToolButton::InstantPopup);
     b->setStyleSheet(QStringLiteral("QToolButton::menu-indicator { image: none; width: 0px; }"));
+    setCommand(b, QString("analysis.") + (m == Method::Pca ? "pca" : m == Method::Efa ? "efa" : m == Method::PureVariables ? "pure" : m == Method::Mcr ? "mcr" : m == Method::Nnls ? "fit" : "trends") + "-export");
     auto* menu = new QMenu(b);
     struct Item {
         QString label, kind;
@@ -280,6 +300,15 @@ QToolButton* AnalysisPage::exportButton(Method m) {
         QString title = name;
         for (const PlotEntry& e : m_plots)
             if (e.name == name) title = e.title;
+        static const QHash<QString, QString> readable{
+            {QStringLiteral("nnls-fit"), QStringLiteral("fit")}, {QStringLiteral("nnls-residual"), QStringLiteral("fit residual")},
+            {QStringLiteral("mcr-lof"), QStringLiteral("lack of fit")}, {QStringLiteral("mcr-spectra"), QStringLiteral("resolved spectra")},
+            {QStringLiteral("mcr-concentrations"), QStringLiteral("concentration profiles")}, {QStringLiteral("efa"), QStringLiteral("singular values (EFA)")},
+            {QStringLiteral("pca-scree"), QStringLiteral("explained variance")}, {QStringLiteral("pca-scores"), QStringLiteral("scores")},
+            {QStringLiteral("pca-loadings"), QStringLiteral("loadings")}, {QStringLiteral("pure-purity"), QStringLiteral("purity")},
+            {QStringLiteral("pure-spectra"), QStringLiteral("pure spectra")}, {QStringLiteral("trends"), QStringLiteral("trends")},
+            {QStringLiteral("trends-spectra"), QStringLiteral("trend spectra")}};
+        title = readable.value(name, title);
         menu->addAction(QStringLiteral("Plot: %1 (PNG/SVG)…").arg(title), this, [this, name] {
             const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Export plot"), name + ".png",
                                                               QStringLiteral("PNG image (*.png);;SVG image (*.svg)"));
@@ -304,6 +333,7 @@ QWidget* AnalysisPage::buildDataPanel() {
     auto* dv = new QVBoxLayout(dataBox);
     dv->setSpacing(4);
     m_list = new CompactList;
+    setCommand(m_list, "analysis.spectra");
     m_list->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_list->setToolTip(QStringLiteral("Checked spectra are analysed (resampled onto their common range if needed)"));
     m_list->setMinimumHeight(60);
@@ -326,6 +356,7 @@ QWidget* AnalysisPage::buildDataPanel() {
             if (!addFile(f)) emit statusMessage(m_error);
     });
     auto* remove = new QPushButton(QStringLiteral("Remove"));
+    setCommand(remove, "analysis.spectra-remove");
     connect(remove, &QPushButton::clicked, this, [this] {
         std::vector<int> rows;
         for (QListWidgetItem* it : m_list->selectedItems()) rows.push_back(m_list->row(it));
@@ -338,8 +369,10 @@ QWidget* AnalysisPage::buildDataPanel() {
         dataSetChanged();
     });
     auto* clear = new QPushButton(QStringLiteral("Clear"));
+    setCommand(clear, "analysis.spectra-clear");
     connect(clear, &QPushButton::clicked, this, &AnalysisPage::clearSpectra);
     auto* all = new QToolButton;
+    setCommand(all, "analysis.spectra-all-or-none");
     all->setText(QStringLiteral("All/none"));
     connect(all, &QToolButton::clicked, this, [this] {
         const bool any = std::find(m_checked.begin(), m_checked.end(), false) != m_checked.end();
@@ -467,6 +500,7 @@ QWidget* AnalysisPage::buildDataPanel() {
     pv->addWidget(m_previewMode);
     v->addLayout(pv);
     m_preview = newPlot(kShift, QStringLiteral("Intensity"));
+    setCommand(m_preview, "analysis.preview-plot");
     m_preview->setMinimumHeight(80);
     m_plots.push_back({QStringLiteral("preview"), QStringLiteral("Preview"), m_preview});
     v->addWidget(m_preview, 3);
@@ -504,7 +538,7 @@ QWidget* AnalysisPage::buildPcaTab() {
     bar->addSpacing(12);
     bar->addWidget(m_pcaView);
     bar->addWidget(m_pcaX);
-    bar->addWidget(new QLabel(QStringLiteral("vs")));
+    bar->addWidget(new QLabel(QStringLiteral("plotted against")));
     bar->addWidget(m_pcaY);
     bar->addWidget(m_pcaLabels);
     v->addLayout(wrapRow(bar, exportButton(Method::Pca)));
@@ -663,6 +697,7 @@ QWidget* AnalysisPage::buildMcrTab() {
     cv->addLayout(cl);
     auto* kn = new QHBoxLayout;
     auto* knownBtn = new QPushButton(QStringLiteral("Known spectra…"));
+    setCommand(knownBtn, "analysis.mcr-known-spectra");
     knownBtn->setToolTip(QStringLiteral("Spectra of known components; they are kept fixed (the first components)"));
     connect(knownBtn, &QPushButton::clicked, this, [this] {
         const QStringList files = QFileDialog::getOpenFileNames(this, QStringLiteral("Known spectra"), QString(),
@@ -679,6 +714,7 @@ QWidget* AnalysisPage::buildMcrTab() {
         setKnownSpectra(sp);
     });
     auto* knownClear = new QToolButton;
+    setCommand(knownClear, "analysis.mcr-known-spectra-clear");
     knownClear->setText(QStringLiteral("Clear"));
     connect(knownClear, &QToolButton::clicked, this, [this] { setKnownSpectra({}); });
     kn->addWidget(knownBtn, 1);
@@ -783,6 +819,7 @@ QWidget* AnalysisPage::buildNnlsTab() {
     m_nnlsOrder->setSpecialValueText(QStringLiteral("none"));
     m_nnlsOrder->setToolTip(QStringLiteral("Polynomial background fitted together with the spectra (order)"));
     auto* refs = new QPushButton(QStringLiteral("Reference spectra…"));
+    setCommand(refs, "analysis.fit-reference-spectra");
     connect(refs, &QPushButton::clicked, this, [this] {
         const QStringList files = QFileDialog::getOpenFileNames(this, QStringLiteral("Reference spectra"), QString(),
             QStringLiteral("Spectra (*.csv *.txt *.spc *.wdf *.jdx *.dx *.jcamp);;All files (*)"));
@@ -800,7 +837,7 @@ QWidget* AnalysisPage::buildNnlsTab() {
     });
     bar->addWidget(new QLabel(QStringLiteral("Fit")));
     bar->addWidget(m_nnlsTarget);
-    bar->addWidget(new QLabel(QStringLiteral("with")));
+    bar->addWidget(new QLabel(QStringLiteral("fitted with")));
     bar->addWidget(m_nnlsSource);
     bar->addWidget(refs);
     bar->addSpacing(6);
@@ -977,12 +1014,12 @@ void AnalysisPage::preprocessChanged() {
     } else if (m_spectra.empty()) {
         setInfo(m_dataInfo, QStringLiteral("No spectra. Add files or a time series."));
     } else if (!m_data.empty()) {
-        setInfo(m_dataInfo, QStringLiteral("%1 spectra × %2 points, %3–%4 cm⁻¹%5")
-                                .arg(m_data.rows())
+        setInfo(m_dataInfo, QStringLiteral("%1 × %2 points, %3 to %4 cm⁻¹%5")
+                                .arg(m_data.rows() == 1 ? QStringLiteral("1 spectrum") : QStringLiteral("%1 spectra").arg(m_data.rows()))
                                 .arg(m_data.cols())
                                 .arg(m_data.x.front(), 0, 'f', 0)
                                 .arg(m_data.x.back(), 0, 'f', 0)
-                                .arg(m_data.hasTimes ? QStringLiteral(", %1 s").arg(m_data.times.back(), 0, 'f', 0)
+                                .arg(m_data.hasTimes && m_data.rows() > 1 ? QStringLiteral(", 0 to %1 s").arg(m_data.times.back(), 0, 'f', 0)
                                                      : QString()));
     }
     for (PlotWidget* p : {m_efaPlot, m_mcrConc}) p->setLabel(Axis::Bottom, timeLabel());
@@ -1053,7 +1090,7 @@ void AnalysisPage::updatePreview() {
         auto* cv = m_preview->addCurve(d.x, d.row(i), QPen(c, 1.0));
         cv->setOpacity(n > 1 ? 0.8 : 1.0);
     }
-    m_preview->setLabel(Axis::Left, raw ? QStringLiteral("Intensity") : QStringLiteral("Preprocessed"));
+    m_preview->setLabel(Axis::Left, raw ? QStringLiteral("Intensity") : QStringLiteral("Preprocessed intensity"));
     if (raw) {
         const Preprocess p = preprocessSettings();
         const double lo = p.xmin.value_or(d.x.front()), hi = p.xmax.value_or(d.x.back());
@@ -1742,16 +1779,16 @@ void AnalysisPage::drawMcr() {
     m_mcrSpectra->autoRange();
     m_mcrConc->autoRange();
 
-    QString info = QStringLiteral("<b>%1</b><br>Lack of fit %2 %, explained variance %3 %")
+    QString info = QStringLiteral("<b>%1</b><br>Lack of fit %2 % (0: exact), explained variance %3 % of the data shown")
                        .arg(r.message.toHtmlEscaped())
                        .arg(r.lof, 0, 'f', 3)
                        .arg(r.r2, 0, 'f', 3);
     if (r.bestIteration != r.iterations) info += QStringLiteral(" (best: iteration %1)").arg(r.bestIteration);
     if (!m_bands.empty()) {
-        info += QStringLiteral("<br><br><b>Rotational ambiguity</b> (contribution f = ‖c s‖ / ‖C S‖):");
+        info += QStringLiteral("<br><br><b>Rotational ambiguity</b> (f: share of the component in the signal, ‖c s‖ / ‖C S‖):");
         for (size_t j = 0; j < m_bands.size(); ++j) {
             const AmbiguityBand& b = m_bands[j];
-            info += QStringLiteral("<br>%1: %2, feasible %3 – %4")
+            info += QStringLiteral("<br>%1: f = %2, possible %3–%4")
                         .arg(names.value(int(j)).toHtmlEscaped())
                         .arg(b.fOptimal, 0, 'f', 3)
                         .arg(b.fMin, 0, 'f', 3)
@@ -1872,7 +1909,7 @@ void AnalysisPage::drawNnls() {
         m_nnlsResidual->autoRange();
         double mean = 0;
         for (double v : r2) mean += v;
-        setInfo(m_nnlsInfo, QStringLiteral("%1 spectra fitted; mean R² %2.").arg(r2.size()).arg(mean / double(r2.size()), 0, 'f', 5));
+        setInfo(m_nnlsInfo, QStringLiteral("Spectra fitted: %1; mean R² %2 (ideal 1).").arg(r2.size()).arg(mean / double(r2.size()), 0, 'f', 5));
         return;
     }
     m_nnlsPlot->setLabel(Axis::Bottom, kShift);
@@ -1902,7 +1939,7 @@ void AnalysisPage::drawNnls() {
     for (size_t j = 0; j < f.coefficients.size(); ++j)
         parts << QStringLiteral("%1: %2").arg(m_nnlsNames.value(int(j))).arg(f.coefficients[j], 0, 'g', 5);
     setInfo(m_nnlsInfo, QStringLiteral("Amounts: ") + parts.join(QStringLiteral(", ")) +
-                            QStringLiteral(". R² %1, residual norm %2.").arg(f.r2, 0, 'f', 5).arg(f.residualNorm, 0, 'g', 4));
+                            QStringLiteral(". R² %1 (ideal 1), residual norm %2 (intensity).").arg(f.r2, 0, 'f', 5).arg(f.residualNorm, 0, 'g', 4));
 }
 
 // ============================================================================================ peak trends
@@ -1910,9 +1947,12 @@ void AnalysisPage::drawNnls() {
 class TrendModel : public QAbstractTableModel {
 public:
     using QAbstractTableModel::QAbstractTableModel;
-    // decimals per column of cols (-1 or missing: 6 significant digits)
-    void set(QStringList header, QStringList names, std::vector<Vec> cols, std::vector<int> decimals = {}) {
+    // decimals per column of cols (-1 or missing: 6 significant digits); undecided: per column of cols, the reason
+    // per row why the fit does not decide the value: shown with ≈, the reason as tooltip
+    void set(QStringList header, QStringList names, std::vector<Vec> cols, std::vector<int> decimals = {},
+             std::vector<QStringList> undecided = {}) {
         beginResetModel();
+        m_undecided = std::move(undecided);
         m_header = std::move(header);
         m_names = std::move(names);
         m_cols = std::move(cols);
@@ -1926,12 +1966,15 @@ public:
     QVariant data(const QModelIndex& index, int role) const override {
         const int r = index.row(), c = index.column();
         if (role == Qt::TextAlignmentRole && c > 0) return int(Qt::AlignRight | Qt::AlignVCenter);
+        const QString why = c > 0 && size_t(c - 1) < m_undecided.size() ? m_undecided[size_t(c - 1)].value(r) : QString();
+        if (role == Qt::ToolTipRole && !why.isEmpty()) return why;
         if (role != Qt::DisplayRole) return {};
         if (c == 0) return r < m_names.size() ? m_names[r] : QString();
         const Vec& v = m_cols[size_t(c - 1)];
         if (size_t(r) >= v.size() || !std::isfinite(v[size_t(r)])) return QString();
         const int dec = size_t(c - 1) < m_decimals.size() ? m_decimals[size_t(c - 1)] : -1;
-        return dec >= 0 ? QString::number(v[size_t(r)], 'f', dec) : QString::number(v[size_t(r)], 'g', 6);
+        return (why.isEmpty() ? QString() : QStringLiteral("≈ ")) +
+               (dec >= 0 ? QString::number(v[size_t(r)], 'f', dec) : QString::number(v[size_t(r)], 'g', 6));
     }
     QVariant headerData(int section, Qt::Orientation o, int role) const override {
         if (role != Qt::DisplayRole) return {};
@@ -1943,6 +1986,7 @@ private:
     QStringList m_header, m_names;
     std::vector<Vec> m_cols;
     std::vector<int> m_decimals;
+    std::vector<QStringList> m_undecided;
     qsizetype m_rows = 0;
 };
 
@@ -1989,6 +2033,7 @@ QWidget* AnalysisPage::buildTrendsTab() {
     m_addBand->setMenu(addMenu);
     connect(addMenu, &QMenu::aboutToShow, this, &AnalysisPage::fillAddBandMenu);
     auto* remove = new QPushButton(QStringLiteral("Remove band"));
+    setCommand(remove, "analysis.trends-remove-band");
     connect(remove, &QPushButton::clicked, this, [this] {
         const int r = m_bandTable->currentRow();
         if (r >= 0) removeTrendBand(r);
@@ -2045,7 +2090,7 @@ QWidget* AnalysisPage::buildTrendsTab() {
     m_trendPlot->setPanY(true);
 
     m_bandTable = new QTableWidget(0, BandColumns);
-    m_bandTable->setHorizontalHeaderLabels({QString(), QStringLiteral("Name"), QStringLiteral("From"), QStringLiteral("To"),
+    m_bandTable->setHorizontalHeaderLabels({QString(), QStringLiteral("Band"), QStringLiteral("From (cm⁻¹)"), QStringLiteral("To (cm⁻¹)"),
                                             QStringLiteral("Quantity"), QStringLiteral("Baseline"), QStringLiteral("Profile")});
     m_bandTable->horizontalHeaderItem(ColBaseline)->setToolTip(QStringLiteral("Local linear baseline between the band edges"));
     m_bandTable->horizontalHeaderItem(ColProfile)->setToolTip(QStringLiteral("Peak profile of the fitted quantities"));
@@ -2098,7 +2143,7 @@ QWidget* AnalysisPage::buildTrendsTab() {
     auto* vl = new QVBoxLayout(valuePanel);
     vl->setContentsMargins(0, 0, 0, 0);
     vl->setSpacing(2);
-    vl->addWidget(boldLabel(QStringLiteral("Values")));
+    vl->addWidget(boldLabel(QStringLiteral("Band values")));
     vl->addWidget(m_trendTable, 1);
 
     auto* top = new QSplitter(Qt::Horizontal);
@@ -2130,7 +2175,7 @@ QString AnalysisPage::trendKey(const bandtrend::Band& b) {
     if (bandtrend::needsFit(b.quantity)) {
         k += QStringLiteral("|fit|%1|%2").arg(b.profile).arg(b.main);
         if (bandtrend::isCarbon(b.quantity)) k += QStringLiteral("|carbon");   // carbon and profile fits fill different fields
-        for (const peaks::Peak& p : b.guesses) k += QStringLiteral("|%1/%2").arg(p.position, 0, 'g', 17).arg(p.fwhm, 0, 'g', 17);
+        for (const peaks::Peak& p : b.guesses) k += QStringLiteral("|%1/%2").arg(p.position, 0, 'g', 17).arg(p.startWidth(), 0, 'g', 17);
     }
     return k;
 }
@@ -2578,6 +2623,7 @@ void AnalysisPage::drawTrends() {
     const PlotPalette& pal = m_trendPlot->plotPalette();
     QStringList head{QStringLiteral("Spectrum"), m_data.hasTimes ? QStringLiteral("Time (%1)").arg(unit) : QStringLiteral("Index")};
     std::vector<Vec> cols{Vec(tplot.begin(), tplot.begin() + std::min<std::ptrdiff_t>(n, std::ptrdiff_t(tplot.size())))};
+    std::vector<QStringList> undecided(1);
     QStringList fitText, notes;
     std::vector<Quantity> plotted;
     bool pending = false;
@@ -2604,7 +2650,7 @@ void AnalysisPage::drawTrends() {
         if (bandtrend::isCarbon(tb.band.quantity)) {
             int left = 0, poor = 0;
             for (const Measure& m : rows) left += m.noCarbon, poor += m.fitR2 < carbon::kPoorCarbonR2;
-            if (left) notes << QStringLiteral("%1 of %2 spectra left out: the D and G bands do not describe them").arg(left).arg(rows.size());
+            if (left) notes << QStringLiteral("%1 of %2 spectra left out: no D and G bands").arg(left).arg(rows.size());
             if (poor) notes << QStringLiteral("%1 of %2 spectra: poor D/G fit (R² below 0.85)").arg(poor).arg(rows.size());
         }
         if (tb.band.quantity == Quantity::CarbonLa) {
@@ -2656,7 +2702,19 @@ void AnalysisPage::drawTrends() {
         const QString u = quantityUnit(tb.band.quantity);
         head << (u.isEmpty() ? tb.band.name : QStringLiteral("%1 (%2)").arg(tb.band.name, u));
         cols.push_back(s.value);
+        QStringList why;
+        qsizetype open = 0;
+        for (size_t i = 0; i < len && i < rows.size(); ++i) {
+            why << rows[i].undecided(tb.band.quantity);
+            open += !why.last().isEmpty();
+        }
+        undecided.push_back(why);
+        if (open > 0)
+            notes << QStringLiteral("%1: %2 uncertain in %3 of %4 spectra (≈ in the table)")
+                         .arg(tb.band.name, tb.band.quantity == Quantity::FitFwhm ? QStringLiteral("width") : QStringLiteral("area"))
+                         .arg(open).arg(len);
         if (hasErr) {
+            undecided.push_back({});
             head << QStringLiteral("± %1").arg(tb.band.name);
             cols.push_back(s.error);
         }
@@ -2682,7 +2740,7 @@ void AnalysisPage::drawTrends() {
         m_trendPlot->addHLine(0, QPen(faded(pal.reference, 120), 1, Qt::DashLine))->setAutoScale(false);
     std::vector<int> decimals(cols.size(), -1);
     decimals[0] = !m_data.hasTimes ? 0 : scale >= 3600 ? 3 : scale >= 60 ? 2 : 1;
-    m_trendModel->set(head, QStringList(m_data.names.mid(0, n)), cols, decimals);
+    m_trendModel->set(head, QStringList(m_data.names.mid(0, n)), cols, decimals, undecided);
 
     QStringList info;
     if (m_trendBands.empty())
@@ -2715,7 +2773,8 @@ void AnalysisPage::fillAddBandMenu() {
     std::sort(pk.begin(), pk.end(), [](const peaks::Peak& a, const peaks::Peak& b) { return a.position < b.position; });
     if (pk.empty()) m->addAction(QStringLiteral("(no peaks in the mean spectrum)"))->setEnabled(false);
     for (const peaks::Peak& p : pk)
-        m->addAction(QStringLiteral("%1 cm⁻¹   (FWHM %2)").arg(p.position, 0, 'f', 0).arg(p.fwhm, 0, 'f', 1), this,
+        m->addAction((std::isfinite(p.fwhm) ? tr("%1 cm⁻¹   (FWHM %2 cm⁻¹)").arg(QString::number(p.position, 'f', 0), QString::number(p.fwhm, 'f', 1))
+                                            : tr("%1 cm⁻¹   (overlaps with %2 cm⁻¹)").arg(QString::number(p.position, 'f', 0), QString::number(p.overlap, 'f', 0))), this,
                      [this, p] { addBand(bandtrend::bandAround(p, m_data.x)); });
     m->addSeparator();
     m->addAction(QStringLiteral("Right-click in the spectra for a band anywhere"))->setEnabled(false);
@@ -2787,7 +2846,7 @@ bool AnalysisPage::exportCsv(const QString& kind, const QString& path) {
         m_error = QStringLiteral("No %1 results to export").arg(what);
         return false;
     };
-    const QString tcol = m_data.hasTimes ? QStringLiteral("time_s") : QStringLiteral("index");
+    const QString tcol = m_data.hasTimes ? QStringLiteral("time_s") : QStringLiteral("spectrum_number");
     if (kind == QLatin1String("scores") || kind == QLatin1String("loadings") || kind == QLatin1String("variance")) {
         if (!m_pca) return none(QStringLiteral("PCA"));
         const PcaResult& r = *m_pca;
@@ -2802,10 +2861,10 @@ bool AnalysisPage::exportCsv(const QString& kind, const QString& path) {
                 head << QStringLiteral("PC%1").arg(j + 1);
                 cols.push_back(col(r.scores, j));
             }
-            head << QStringLiteral("Q") << QStringLiteral("T2");
+            head << QStringLiteral("Q_residual") << QStringLiteral("Hotelling_T2");
             cols.push_back(r.q);
             cols.push_back(r.t2);
-            c << QStringLiteral("Q limit (95 %): %1, T2 limit (95 %): %2").arg(r.qLimit).arg(r.t2Limit);
+            c << QStringLiteral("Q residual limit (95 %): %1, Hotelling T2 limit (95 %): %2").arg(r.qLimit).arg(r.t2Limit);
             return writeCsv(path, c, head, m_data.names, cols, m_error);
         }
         if (kind == QLatin1String("loadings")) {
@@ -2817,8 +2876,8 @@ bool AnalysisPage::exportCsv(const QString& kind, const QString& path) {
             }
             return writeCsv(path, c, head, {}, cols, m_error);
         }
-        head << QStringLiteral("component") << QStringLiteral("singular_value") << QStringLiteral("explained")
-             << QStringLiteral("cumulative");
+        head << QStringLiteral("component") << QStringLiteral("singular_value") << QStringLiteral("explained_variance_fraction")
+             << QStringLiteral("cumulative_fraction");
         cols = {seq(int(r.explained.size())), r.singularValues, r.explained, r.cumulative};
         return writeCsv(path, c, head, {}, cols, m_error);
     }
@@ -2827,15 +2886,15 @@ bool AnalysisPage::exportCsv(const QString& kind, const QString& path) {
         QStringList head{QStringLiteral("name"), tcol};
         std::vector<Vec> cols{m_data.times};
         for (Eigen::Index j = 0; j < m_efa->forward.cols(); ++j) {
-            head << QStringLiteral("forward_%1").arg(j + 1);
+            head << QStringLiteral("forward_singular_value_%1").arg(j + 1);
             cols.push_back(col(m_efa->forward, j));
         }
         for (Eigen::Index j = 0; j < m_efa->backward.cols(); ++j) {
-            head << QStringLiteral("backward_%1").arg(j + 1);
+            head << QStringLiteral("backward_singular_value_%1").arg(j + 1);
             cols.push_back(col(m_efa->backward, j));
         }
         QStringList c = common;
-        c << QStringLiteral("threshold: %1, noise: %2").arg(m_efa->threshold).arg(m_efa->noise);
+        c << QStringLiteral("threshold for significant singular values: %1, noise level: %2").arg(m_efa->threshold).arg(m_efa->noise);
         return writeCsv(path, c, head, m_data.names, cols, m_error);
     }
     if (kind == QLatin1String("pure")) {
@@ -2858,10 +2917,11 @@ bool AnalysisPage::exportCsv(const QString& kind, const QString& path) {
         QStringList c = common;
         c << QStringLiteral("method: %1").arg(m_pureMethod->currentText());
         QStringList s;
-        for (int v : sel) s << QString::number(v);
-        c << QStringLiteral("selected indices: %1").arg(s.join(' '));
+        const bool rows = !m_simplisma && m_pureMethod->currentIndex() == 1;   // whole spectra, else wavenumbers
+        for (int v : sel) s << (rows ? QString::number(v + 1) : QString::number(m_data.x[size_t(v)], 'f', 1));
+        c << (rows ? QStringLiteral("purest spectra (number in the data set): %1") : QStringLiteral("pure variables (cm-1): %1")).arg(s.join(' '));
         for (Eigen::Index j = 0; j < S.rows(); ++j) {
-            head << QStringLiteral("estimate_%1").arg(j + 1);
+            head << QStringLiteral("estimated_spectrum_%1").arg(j + 1);
             cols.push_back(rowv(S, j));
         }
         return writeCsv(path, c, head, {}, cols, m_error);
@@ -2880,7 +2940,7 @@ bool AnalysisPage::exportCsv(const QString& kind, const QString& path) {
         c << QStringLiteral("constraints: %1").arg(cons.join(QStringLiteral(", ")));
         const QStringList names = componentNames(int(r.S.rows()));
         for (size_t j = 0; j < m_bands.size(); ++j)
-            c << QStringLiteral("ambiguity %1: f %2, min %3, max %4")
+            c << QStringLiteral("rotational ambiguity of %1: signal contribution %2, lowest %3, highest %4")
                      .arg(names.value(int(j)))
                      .arg(m_bands[j].fOptimal)
                      .arg(m_bands[j].fMin)
@@ -2948,11 +3008,15 @@ bool AnalysisPage::exportCsv(const QString& kind, const QString& path) {
                  .arg(m_trendNorm->currentText())
                  .arg(norm == TrendNormalisation::Ratio ? QStringLiteral(" (%1)").arg(m_trendRef->currentText()) : QString());
         QStringList head{QStringLiteral("name"), tcol};
+        c << QStringLiteral("height, area: read from the data; fit_...: of the fitted band. centroid, positions and FWHM in cm-1, "
+                            "La in nm, areas in intensity x cm-1");
         std::vector<Vec> cols{m_data.times};
         if (!m_data.hasTimes) {
             cols[0].clear();
             for (int i = 0; i < m_data.rows(); ++i) cols[0].push_back(i + 1);
         }
+        QStringList uncertain;                             // per spectrum: the undecided fits of all bands
+        bool anyFit = false;
         for (size_t b = 0; b < m_trendBands.size(); ++b) {
             const Band& band = m_trendBands[b].band;
             QString def = QStringLiteral("band %1: %2-%3 cm-1, %4, local baseline %5")
@@ -3002,9 +3066,20 @@ bool AnalysisPage::exportCsv(const QString& kind, const QString& path) {
                 for (const Measure& m : rows) r2.push_back(m.fitR2);
                 head << QStringLiteral("%1 fit_r2").arg(band.name);
                 cols.push_back(r2);
+                anyFit = true;
+                uncertain.resize(std::max(uncertain.size(), qsizetype(rows.size())));
+                for (size_t i = 0; i < rows.size(); ++i)
+                    if (!rows[i].uncertain.isEmpty()) {
+                        QString& u = uncertain[qsizetype(i)];
+                        u += (u.isEmpty() ? QString() : QStringLiteral("; ")) + band.name + QStringLiteral(": ") + rows[i].uncertain;
+                    }
             }
         }
-        return writeCsv(path, c, head, m_data.names, cols, m_error);
+        if (anyFit) {
+            head << QStringLiteral("uncertain");
+            c << QStringLiteral("uncertain: the fit does not decide this width or area; do not use the value");
+        }
+        return writeCsv(path, c, head, m_data.names, cols, m_error, anyFit ? uncertain : QStringList());
     }
     m_error = QStringLiteral("unknown export %1").arg(kind);
     return false;

@@ -13,7 +13,7 @@ namespace lr::gui {
 
 // What the strip shows; filled by the controller from the instrument status (GUI-side, no core types).
 struct StatusView {
-    QString connection;         // "connected", "initialising", "lost", "not found", "files only", "not connected", other: searching
+    QString connection;         // "connected", "initialising", "lost", "not found", "not connected", other: searching
     bool simulated = false;
     bool armed = false;
     bool compartmentOpen = false;

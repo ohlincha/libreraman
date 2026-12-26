@@ -12,6 +12,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "calibration.h"
@@ -139,7 +140,8 @@ protected:
 
 std::unique_ptr<Instrument> makeCora(const Calibration& cal, LogFn log);       // real hardware (cora.cpp)
 // Simulator; extra controls via the SimControls interface (simulator.h).
-std::unique_ptr<Instrument> makeSimulator(const Calibration& cal, LogFn log, double speed = 1.0);
+std::unique_ptr<Instrument> makeSimulator(const Calibration& cal, LogFn log, double speed = 1.0,
+                                          std::optional<uint64_t> seed = std::nullopt);   // seed: the same noise every time (tests)
 
 Vec meanFrames(const std::vector<Vec>& frames);
 

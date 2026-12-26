@@ -6,6 +6,7 @@
 
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QDir>
 #include <QJsonObject>
 #include <QSet>
 #include <cstdio>
@@ -96,7 +97,31 @@ QString describeJob(const QJsonObject& j) {
 
 }  // namespace
 
+// Commands of the window (gui/windowcommands.h): everything that is not one of the commands below. Always JSON.
+static bool isWindowCommand(const QString& c) {
+    return c.contains('.') || QStringList{"commands", "state", "page", "open", "answer", "wait", "picture", "practice", "quit"}.contains(c);
+}
+static int runWindowCommand(QStringList a) {
+    QString api;
+    if (a.value(0) == "--api-file") api = a.value(1), a = a.mid(2);
+    lr::api::Reply r;
+    double seconds = a.value(0) == "wait" ? qBound(0.0, a.value(1, "60").toDouble(), 86400.0) : 600;
+    try {
+        r = lr::api::request(lr::api::findServer(api), "POST", QStringLiteral("/window"),
+                             QJsonObject{{"command", a.value(0)}, {"args", QJsonArray::fromStringList(a.mid(1))}, {"cwd", QDir::currentPath()}},
+                             int((seconds + 30) * 1000), QStringLiteral("cli"));
+    } catch (const lr::Error& e) {
+        printJson(QJsonObject{{"ok", false}, {"error", QString::fromUtf8(e.what())}});
+        return kNotRunning;
+    }
+    QJsonObject o = r.json.toObject();
+    if (!o.contains("ok")) o["ok"] = false;
+    printJson(o);
+    return o["ok"].toBool() ? kOk : r.status == 401 || r.status == 403 ? kDenied : r.ok() ? kFailed : r.status ? kFailed : kNotRunning;
+}
+
 int runRemote(const QStringList& argv) {
+    if (isWindowCommand(argv.value(argv.value(0) == "--api-file" ? 2 : 0))) return runWindowCommand(argv);
     // ---- options
     const std::map<QString, QString> alias = {{"-e", "--exposure"}, {"-n", "--averages"}, {"-o", "--output"}};
     const QSet<QString> withValue = {"--exposure", "--averages", "--sample",   "--background", "--prebleach",
@@ -312,15 +337,17 @@ int runRemote(const QStringList& argv) {
             printJson(r.json);
             return kOk;
         }
-        print(QStringLiteral("position (cm-1)    height      FWHM     S/N"));
+        print(QStringLiteral("position (cm-1)    height  FWHM (cm-1)     S/N"));
         for (const QJsonValue& v : r.json.toObject().value("peaks").toArray()) {
             const QJsonObject p = v.toObject();
-            print(QStringLiteral("%1 %2 %3 %4%5")
+            const QJsonValue w = p.value("fwhm"), o = p.value("overlaps_with");
+            print(QStringLiteral("%1 %2 %3 %4%5%6")
                       .arg(p.value("position").toDouble(), 15, 'f', 1)
                       .arg(p.value("height").toDouble(), 9, 'f', 0)
-                      .arg(p.value("fwhm").toDouble(), 9, 'f', 1)
+                      .arg(w.isDouble() ? QString::number(w.toDouble(), 'f', 1) : QStringLiteral("-"), 12)
                       .arg(p.value("snr").toDouble(), 7, 'f', 0)
-                      .arg(p.value("shoulder").toBool() ? "  shoulder" : ""));
+                      .arg(p.value("shoulder").toBool() ? "  shoulder" : "")
+                      .arg(o.isDouble() ? QStringLiteral("  overlaps with %1: fit the peaks").arg(o.toDouble(), 0, 'f', 0) : QString()));
         }
         return kOk;
     }

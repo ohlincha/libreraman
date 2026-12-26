@@ -66,6 +66,7 @@ struct Band {
     QString shape;                           // peaks::profiles() name
     double position = 0, positionErr = 0;    // maximum (bwf: x0 + Γ/(2q))
     double height = 0, heightErr = 0, fwhm = 0, fwhmErr = 0, area = 0, areaErr = 0;
+    QString uncertain;                       // peaks::FitPeak::uncertainty(): "width uncertain: overlaps with 1590", or empty
     std::optional<double> center, q, qErr;   // bwf
 };
 

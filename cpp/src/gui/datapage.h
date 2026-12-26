@@ -252,6 +252,7 @@ private:
     void openPaths(const QStringList& paths, QStringList& errors);
     void onItemChanged(QListWidgetItem* it);
     void listContextMenu(const QPoint& pos);
+    void setAreaHeading(bool fitted);
     void updatePeaks();
     void updatePeakOverlay();
     void plotClicked(const QPointF& data, Qt::MouseButton button);
@@ -325,10 +326,13 @@ private:
     Vec m_fitResultPositions;                    // fitted positions (same order)
     std::vector<peaks::FitPeak> m_fitPeaks;
     QString m_fitShape;                          // profile (or "carbon <model>") of m_fitPeaks, for the export
+    void markUncertain(const peaks::FitPeak& p);         // the note of an undecided width or area, in the last table row
     void drawFit(const peaks::FitResult& res, int row);   // model and component curves where `row` is drawn
     // carbon D/G
     std::optional<carbon::Result> m_carbon;
+    double m_baseHeadroom = 0.08;                // above the curves, without stacked peak labels
     QString m_carbonSpectrum;                    // name of the analysed spectrum
+    bool m_carbonLaserKnown = false;   // else 532 nm assumed
     QDialog* m_carbonDlg = nullptr;
     QComboBox* m_carbonModel = nullptr;
     QTableWidget* m_carbonTable = nullptr;

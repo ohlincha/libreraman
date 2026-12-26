@@ -141,10 +141,10 @@ private slots:
         QVERIFY(std::isnan(r.value("no such key")));
         for (const QString& k : carbon::Result::keys()) QVERIFY2(k == "d_prime_position" || std::isfinite(r.value(k)), qPrintable(k));
         const QString t = r.table();
-        QVERIFY(t.contains("L_a (Cançado, from the area ratio, λ = 532 nm)"));
+        QVERIFY(t.contains("L_a (Cançado, from the area ratio, 532 nm laser)"));
         QVERIFY(t.contains("G q (BWF)"));
         QVERIFY(t.contains("D′ not resolved"));
-        QVERIFY(r.csv("sample").startsWith("spectrum,quantity,value,error,unit\nsample,model,"));
+        QVERIFY(r.csv("sample").startsWith("spectrum,quantity,value,standard_error,unit\nsample,model,"));
     }
 
     void dPrimeResolved() {
@@ -209,7 +209,7 @@ private slots:
         const carbon::Result r = carbon::analyse(x, y, o);
         COMPARE_NUM(r.la, assumed.la * std::pow(405.0 / 532.0, 4), 0.0, 1e-9, "L_a at 405 nm");
         QVERIFY(!r.notes.join(' ').contains("laser not known"));
-        QVERIFY(r.table().contains(QStringLiteral("λ = 405 nm")));
+        QVERIFY(r.table().contains(QStringLiteral("405 nm laser")));
 
         fileio::DataSpectrum sp;
         sp.name = "cathode_405nm_10s_5percent";

@@ -77,6 +77,14 @@ double Measure::value(Quantity q) const {
     return kNaN;
 }
 
+QString Measure::undecided(Quantity q) const {
+    const bool concerned = q == Quantity::FitFwhm                                         ? widthUncertain
+                           : q == Quantity::FitArea || q == Quantity::CarbonIdIgArea ||
+                                   q == Quantity::CarbonLa                                ? areaUncertain
+                                                                                          : false;
+    return concerned && std::isfinite(value(q)) ? uncertain : QString();
+}
+
 double Measure::error(Quantity q) const {
     switch (q) {
     case Quantity::FitArea: return fitAreaErr;
@@ -191,6 +199,12 @@ Measure measure(const Vec& x, const Vec& y, const Band& band, bool fit, double l
             m.gPosition = c.value(QStringLiteral("g_position"));
             m.gPositionErr = c.error(QStringLiteral("g_position"));
             m.fitR2 = c.fit.r2;
+            QStringList reasons;
+            for (int k : {c.d, c.g})
+                if (k >= 0 && !c.bands[size_t(k)].uncertain.isEmpty())
+                    reasons << c.bands[size_t(k)].name + QStringLiteral(" ") + c.bands[size_t(k)].uncertain;
+            m.uncertain = reasons.join(QStringLiteral(", "));
+            m.areaUncertain = !reasons.isEmpty();
         } catch (const carbon::NoCarbon&) {
             m.noCarbon = true;
         } catch (const std::exception&) {              // D/G not covered, fit failed: NaN
@@ -226,10 +240,10 @@ Measure measure(const Vec& x, const Vec& y, const Band& band, bool fit, double l
                 m.fitFwhm = p.fwhm;
                 m.fitFwhmErr = p.fwhmErr;
                 m.fitR2 = f.r2;
-                double rel = 0;
-                if (p.height != 0) rel += std::pow(p.heightErr / p.height, 2);
-                if (p.fwhm != 0) rel += std::pow(p.fwhmErr / p.fwhm, 2);
-                m.fitAreaErr = std::abs(p.area) * std::sqrt(rel);
+                m.fitAreaErr = p.areaErr;
+                m.uncertain = p.uncertainty();
+                m.widthUncertain = p.widthUncertain;
+                m.areaUncertain = p.areaUncertain;
             }
         } catch (const std::exception&) {              // no peak, too few points: NaN
         }
@@ -268,7 +282,7 @@ void setGuesses(Band& band, const Vec& x, const Vec& y) {
 Band bandAround(const peaks::Peak& p, const Vec& x) {
     double step = 1.0;
     if (x.size() >= 2) step = std::abs(x.back() - x.front()) / double(x.size() - 1);
-    const double half = std::max({2 * p.fwhm, 3 * step, 5.0});
+    const double half = std::max({2 * p.startWidth(), 3 * step, 5.0});
     Band b;
     b.name = defaultName(p.position);
     b.lo = p.position - half;

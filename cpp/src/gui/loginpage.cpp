@@ -1,3 +1,4 @@
+#include "setcommand.h"
 #include "gui/loginpage.h"
 
 #include "core/usage.h"
@@ -106,6 +107,7 @@ LoginPage::LoginPage(QWidget* parent) : QWidget(parent) {
     connect(m_search, &QLineEdit::returnPressed, this, &LoginPage::start);
     v->addWidget(m_search);
     m_list = new QListWidget;
+    setCommand(m_list, "window.users");
     m_list->setObjectName("userList");
     m_list->setItemDelegate(new UserDelegate(m_list));
     m_list->setMouseTracking(true);

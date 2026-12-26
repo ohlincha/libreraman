@@ -84,7 +84,7 @@ Decoded and tested on the real instrument (see `PROTOCOL.md`):
 - **Splash screen** with logo, version, citation note; shows start-up progress (searching →
   instrument found → initialising). Click to skip.
 - Instrument not found: a checklist (cable, power, On pressed, vendor software closed, drivers or
-  permissions) and the options *Simulator* or *Offline (analysis only)*.
+  permissions) and the option *Practice run* (the simulator); opening files needs no instrument.
 - Automatic initialisation after connecting (configurable).
 - On exit: ask whether to shut the instrument down or leave it on ("remember my choice").
 

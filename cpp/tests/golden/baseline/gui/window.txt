@@ -34,6 +34,7 @@ Tools
     After 120 min checkable
 Help
   Quick start  [F1]
+  Practice run checkable
   Manual
   Methods and references
   Molly network set-up
@@ -46,7 +47,7 @@ edit placeholder "Type to find your name" #userSearch
 button "Start" #start
 button "New user…"
 label "INSTRUMENT"
-label "○ FILES ONLY"
+label "○ NOT CONNECTED"
 label "LASER"
 label "—"
 label "COMPARTMENT"
@@ -57,7 +58,7 @@ label "REMOTE"
 label "READ-ONLY"
 label "127.0.0.1:<port>"
 button "■  STOP"
-combo [Files only | Cora 5000 | Molly | Simulator] #instrumentMenu
+combo [Cora 5000 | Molly] #instrumentMenu
 button "Connect" #connectBtn
 label "<b>Simulator:</b>"
 combo [Cora 5000 | Molly] #simKind
@@ -180,14 +181,14 @@ tabs [Chemometrics | Computed spectra]
   button "Remove"
   label "<i>Open the output of a frequency calculation with Raman activities.</i>"
   group "Intensities"
-    label "Show"
+    label "Quantity"
     combo [cross-section (laser, T) | Raman activity]
     label "Laser"
     spin QDoubleSpinBox 200..2000  nm
     label "Temperature"
     spin QDoubleSpinBox 1..2000  K
   group "Frequency scaling (current structure)"
-    label "Factor"
+    label "Shift scale factor"
     spin QDoubleSpinBox 0.5..1.5 
     button "two regions" checkable
     label "Split at"
@@ -196,7 +197,7 @@ tabs [Chemometrics | Computed spectra]
     spin QDoubleSpinBox 0.5..1.5 
     label "Matching"
     combo [Hungarian (optimal) | nearest]
-    label "Tolerance"
+    label "Match tolerance"
     spin QDoubleSpinBox 1..200  cm⁻¹
     button "Fit to experimental"
     button "Compare all"
@@ -220,7 +221,7 @@ tabs [Chemometrics | Computed spectra]
     label "Kinetic fit"
     combo [None | Exponential  A + B·e^(−t/τ) | Linear  a + b·t]
     button "Export ▾"
-    label "Values"
+    label "Band values"
     button ""
     label "Trends"
     label "Bands"
@@ -229,7 +230,7 @@ tabs [Chemometrics | Computed spectra]
     label "Add a band: from the peaks of the mean spectrum (Add band) or by right-clicking in the spectra."
     label "Fit"
     combo []
-    label "with"
+    label "fitted with"
     combo [MCR-ALS spectra | Reference spectra | Pure-variable estimates]
     button "Reference spectra…"
     label "Background"
@@ -284,7 +285,7 @@ tabs [Chemometrics | Computed spectra]
     combo [None | Mean-centred | Autoscaled]
     combo [Scores | Scores vs time | Q vs T²]
     spin QSpinBox 1..20 
-    label "vs"
+    label "plotted against"
     spin QSpinBox 1..20 
     combo [No labels | Number | Name | Time]
     button "Export ▾"
@@ -361,7 +362,7 @@ spin QSpinBox 0..1000  cm⁻¹
 button "difference A − B" checkable
 label "Stacked:  offset"
 spin QSpinBox 0..100  %
-label "angle"
+label "Stacking angle"
 spin QSpinBox -60..60 °
 button "one colour" checkable
 label "Band help:"
@@ -370,20 +371,19 @@ button "inorganic" checkable
 button "intensity correction" checkable
 button "Calculator…"
 button "Add to library…"
-button "Match"
+button "Match library"
 button "Export ▾"
 label "<b>Peaks</b>"
 label "S/N ≥"
 spin QDoubleSpinBox 1..10000 
-label "on"
+label "in"
 combo [processed | raw]
 label "labels"
 combo [off | current | all ticked]
 label "fit"
 combo [pvoigt | voigt | lorentz | gauss]
-label "max."
-spin QSpinBox 1..40 
-button "Fit peaks in view"
+spin QSpinBox 1..40  peaks
+button "Fit peaks"
 button "Clear fit"
 button ""
 label "<b>Spectra</b> (tick to show; drop files here)"
@@ -394,9 +394,9 @@ button "All"
 button "None"
 tabs [Latest | All loaded] #plotTabs
   label "<b>Baseline</b>"
-  combo [No baseline correction | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
+  combo [none | ALS (Eilers) | arPLS | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP | SNIP, 4th order | Adaptive iteratively reweighted penalized least squares (airPLS)]
   label "strength"
-  label "show"
+  label "Show"
   combo [raw | corrected | both] #showMode
   button "baseline" checkable
   button "earlier spectra" checkable
@@ -405,27 +405,27 @@ tabs [Latest | All loaded] #plotTabs
 group "Series"
   label "Spectrum"
   label "—"
-  label "Next in"
+  label "Next spectrum in"
   label "—"
-  label "Elapsed"
+  label "Series elapsed"
   label "—"
-  label "Ends"
+  label "Series ends"
   label "—"
 group "Trend"
-  label "band at"
+  label "Band at"
   spin QSpinBox 100..4000  cm⁻¹
   button "peaks ▾"
   combo [trend | waterfall]
 group "Detector"
-  label "Signal"
+  label "Signal (of max.)"
   label "—"
-  label "Dark level"
+  label "Mean dark level"
   label "—"
   label "Saturation"
   label "—"
   label "Fluorescence"
   label "—"
-  label "Laser"
+  label "Laser damage"
 group "Last spectrum"
   label "Time"
   label "—"
@@ -442,7 +442,7 @@ button "■  Stop"
 button "❚❚  Pause" checkable
 button "◎  Focus…" #focus
 group "Sample"
-  label "Name"
+  label "Sample"
   edit placeholder "sample name"
   edit placeholder "comment" #comment
     button ""
@@ -454,7 +454,7 @@ group "Spectrum"
   spin QDoubleSpinBox 0.01..600  s
   label "Scans"
   spin QSpinBox 1..10000 
-  label "Acquisition"
+  label "In total"
   spin QDoubleSpinBox 0..36000  s
   label "Pre-bleach"
   spin QDoubleSpinBox 0..3600  s
@@ -490,9 +490,9 @@ button ""
 == page Measure
 tabs [Latest | All loaded] #plotTabs
   label "<b>Baseline</b>"
-  combo [No baseline correction | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
+  combo [none | ALS (Eilers) | arPLS | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP | SNIP, 4th order | Adaptive iteratively reweighted penalized least squares (airPLS)]
   label "strength"
-  label "show"
+  label "Show"
   combo [raw | corrected | both] #showMode
   button "baseline" checkable
   button "earlier spectra" checkable
@@ -501,27 +501,27 @@ tabs [Latest | All loaded] #plotTabs
 group "Series"
   label "Spectrum"
   label "—"
-  label "Next in"
+  label "Next spectrum in"
   label "—"
-  label "Elapsed"
+  label "Series elapsed"
   label "—"
-  label "Ends"
+  label "Series ends"
   label "—"
 group "Trend"
-  label "band at"
+  label "Band at"
   spin QSpinBox 100..4000  cm⁻¹
   button "peaks ▾"
   combo [trend | waterfall]
 group "Detector"
-  label "Signal"
+  label "Signal (of max.)"
   label "—"
-  label "Dark level"
+  label "Mean dark level"
   label "—"
   label "Saturation"
   label "—"
   label "Fluorescence"
   label "—"
-  label "Laser"
+  label "Laser damage"
 group "Last spectrum"
   label "Time"
   label "—"
@@ -538,7 +538,7 @@ button "■  Stop"
 button "❚❚  Pause" checkable
 button "◎  Focus…" #focus
 group "Sample"
-  label "Name"
+  label "Sample"
   edit placeholder "sample name"
   edit placeholder "comment" #comment
     button ""
@@ -550,7 +550,7 @@ group "Spectrum"
   spin QDoubleSpinBox 0.01..600  s
   label "Scans"
   spin QSpinBox 1..10000 
-  label "Acquisition"
+  label "In total"
   spin QDoubleSpinBox 0..36000  s
   label "Pre-bleach"
   spin QDoubleSpinBox 0..3600  s
@@ -594,7 +594,7 @@ spin QSpinBox 0..1000  cm⁻¹
 button "difference A − B" checkable
 label "Stacked:  offset"
 spin QSpinBox 0..100  %
-label "angle"
+label "Stacking angle"
 spin QSpinBox -60..60 °
 button "one colour" checkable
 label "Band help:"
@@ -603,20 +603,19 @@ button "inorganic" checkable
 button "intensity correction" checkable
 button "Calculator…"
 button "Add to library…"
-button "Match"
+button "Match library"
 button "Export ▾"
 label "<b>Peaks</b>"
 label "S/N ≥"
 spin QDoubleSpinBox 1..10000 
-label "on"
+label "in"
 combo [processed | raw]
 label "labels"
 combo [off | current | all ticked]
 label "fit"
 combo [pvoigt | voigt | lorentz | gauss]
-label "max."
-spin QSpinBox 1..40 
-button "Fit peaks in view"
+spin QSpinBox 1..40  peaks
+button "Fit peaks"
 button "Clear fit"
 button ""
 label "<b>Spectra</b> (tick to show; drop files here)"
@@ -668,14 +667,14 @@ tabs [Chemometrics | Computed spectra]
   button "Remove"
   label "<i>Open the output of a frequency calculation with Raman activities.</i>"
   group "Intensities"
-    label "Show"
+    label "Quantity"
     combo [cross-section (laser, T) | Raman activity]
     label "Laser"
     spin QDoubleSpinBox 200..2000  nm
     label "Temperature"
     spin QDoubleSpinBox 1..2000  K
   group "Frequency scaling (current structure)"
-    label "Factor"
+    label "Shift scale factor"
     spin QDoubleSpinBox 0.5..1.5 
     button "two regions" checkable
     label "Split at"
@@ -684,7 +683,7 @@ tabs [Chemometrics | Computed spectra]
     spin QDoubleSpinBox 0.5..1.5 
     label "Matching"
     combo [Hungarian (optimal) | nearest]
-    label "Tolerance"
+    label "Match tolerance"
     spin QDoubleSpinBox 1..200  cm⁻¹
     button "Fit to experimental"
     button "Compare all"
@@ -708,7 +707,7 @@ tabs [Chemometrics | Computed spectra]
     label "Kinetic fit"
     combo [None | Exponential  A + B·e^(−t/τ) | Linear  a + b·t]
     button "Export ▾"
-    label "Values"
+    label "Band values"
     button ""
     label "Trends"
     label "Bands"
@@ -717,7 +716,7 @@ tabs [Chemometrics | Computed spectra]
     label "Add a band: from the peaks of the mean spectrum (Add band) or by right-clicking in the spectra."
     label "Fit"
     combo []
-    label "with"
+    label "fitted with"
     combo [MCR-ALS spectra | Reference spectra | Pure-variable estimates]
     button "Reference spectra…"
     label "Background"
@@ -772,7 +771,7 @@ tabs [Chemometrics | Computed spectra]
     combo [None | Mean-centred | Autoscaled]
     combo [Scores | Scores vs time | Q vs T²]
     spin QSpinBox 1..20 
-    label "vs"
+    label "plotted against"
     spin QSpinBox 1..20 
     combo [No labels | Number | Name | Time]
     button "Export ▾"
@@ -918,7 +917,7 @@ label "REMOTE"
 label "READ-ONLY"
 label "127.0.0.1:<port>"
 button "■  STOP"
-combo [Files only | Cora 5000 | Molly | Simulator] #instrumentMenu
+combo [Cora 5000 | Molly] #instrumentMenu
 button "Disconnect" #connectBtn
 label "<b>Simulator:</b>"
 combo [Cora 5000 | Molly] #simKind
@@ -1041,14 +1040,14 @@ tabs [Chemometrics | Computed spectra]
   button "Remove"
   label "<i>Open the output of a frequency calculation with Raman activities.</i>"
   group "Intensities"
-    label "Show"
+    label "Quantity"
     combo [cross-section (laser, T) | Raman activity]
     label "Laser"
     spin QDoubleSpinBox 200..2000  nm
     label "Temperature"
     spin QDoubleSpinBox 1..2000  K
   group "Frequency scaling (current structure)"
-    label "Factor"
+    label "Shift scale factor"
     spin QDoubleSpinBox 0.5..1.5 
     button "two regions" checkable
     label "Split at"
@@ -1057,7 +1056,7 @@ tabs [Chemometrics | Computed spectra]
     spin QDoubleSpinBox 0.5..1.5 
     label "Matching"
     combo [Hungarian (optimal) | nearest]
-    label "Tolerance"
+    label "Match tolerance"
     spin QDoubleSpinBox 1..200  cm⁻¹
     button "Fit to experimental"
     button "Compare all"
@@ -1081,7 +1080,7 @@ tabs [Chemometrics | Computed spectra]
     label "Kinetic fit"
     combo [None | Exponential  A + B·e^(−t/τ) | Linear  a + b·t]
     button "Export ▾"
-    label "Values"
+    label "Band values"
     button ""
     label "Trends"
     label "Bands"
@@ -1090,7 +1089,7 @@ tabs [Chemometrics | Computed spectra]
     label "Add a band: from the peaks of the mean spectrum (Add band) or by right-clicking in the spectra."
     label "Fit"
     combo []
-    label "with"
+    label "fitted with"
     combo [MCR-ALS spectra | Reference spectra | Pure-variable estimates]
     button "Reference spectra…"
     label "Background"
@@ -1145,7 +1144,7 @@ tabs [Chemometrics | Computed spectra]
     combo [None | Mean-centred | Autoscaled]
     combo [Scores | Scores vs time | Q vs T²]
     spin QSpinBox 1..20 
-    label "vs"
+    label "plotted against"
     spin QSpinBox 1..20 
     combo [No labels | Number | Name | Time]
     button "Export ▾"
@@ -1223,7 +1222,7 @@ spin QSpinBox 0..1000  cm⁻¹
 button "difference A − B" checkable
 label "Stacked:  offset"
 spin QSpinBox 0..100  %
-label "angle"
+label "Stacking angle"
 spin QSpinBox -60..60 °
 button "one colour" checkable
 label "Band help:"
@@ -1232,20 +1231,19 @@ button "inorganic" checkable
 button "intensity correction" checkable
 button "Calculator…"
 button "Add to library…"
-button "Match"
+button "Match library"
 button "Export ▾"
 label "<b>Peaks</b>"
 label "S/N ≥"
 spin QDoubleSpinBox 1..10000 
-label "on"
+label "in"
 combo [processed | raw]
 label "labels"
 combo [off | current | all ticked]
 label "fit"
 combo [pvoigt | voigt | lorentz | gauss]
-label "max."
-spin QSpinBox 1..40 
-button "Fit peaks in view"
+spin QSpinBox 1..40  peaks
+button "Fit peaks"
 button "Clear fit"
 button ""
 label "<b>Spectra</b> (tick to show; drop files here)"
@@ -1256,9 +1254,9 @@ button "All"
 button "None"
 tabs [Latest | All loaded] #plotTabs
   label "<b>Baseline</b>"
-  combo [No baseline correction | Asymmetric least squares (Eilers) | Asymmetrically reweighted penalized least squares | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP (statistics-sensitive non-linear iterative peak clipping) | SNIP, 4th order, decreasing window (curved/fluorescent backgrounds) | Adaptive iteratively reweighted penalized least squares (airPLS)]
+  combo [none | ALS (Eilers) | arPLS | Polynomial (iterative; order 1 = straight line) | Rolling ball | SNIP | SNIP, 4th order | Adaptive iteratively reweighted penalized least squares (airPLS)]
   label "strength"
-  label "show"
+  label "Show"
   combo [raw | corrected | both] #showMode
   button "baseline" checkable
   button "earlier spectra" checkable
@@ -1267,27 +1265,27 @@ tabs [Latest | All loaded] #plotTabs
 group "Series"
   label "Spectrum"
   label "—"
-  label "Next in"
+  label "Next spectrum in"
   label "—"
-  label "Elapsed"
+  label "Series elapsed"
   label "—"
-  label "Ends"
+  label "Series ends"
   label "—"
 group "Trend"
-  label "band at"
+  label "Band at"
   spin QSpinBox 100..4000  cm⁻¹
   button "peaks ▾"
   combo [trend | waterfall]
 group "Detector"
-  label "Signal"
+  label "Signal (of max.)"
   label "—"
-  label "Dark level"
+  label "Mean dark level"
   label "—"
   label "Saturation"
   label "—"
   label "Fluorescence"
   label "—"
-  label "Laser"
+  label "Laser damage"
 group "Last spectrum"
   label "Time"
   label "—"
@@ -1304,7 +1302,7 @@ button "■  Stop"
 button "❚❚  Pause" checkable
 button "◎  Focus…" #focus
 group "Sample"
-  label "Name"
+  label "Sample"
   edit placeholder "sample name"
   edit placeholder "comment" #comment
     button ""
@@ -1316,7 +1314,7 @@ group "Spectrum"
   spin QDoubleSpinBox 0.01..600  s
   label "Scans"
   spin QSpinBox 1..10000 
-  label "Acquisition"
+  label "In total"
   spin QDoubleSpinBox 0..36000  s
   label "Pre-bleach"
   spin QDoubleSpinBox 0..3600  s

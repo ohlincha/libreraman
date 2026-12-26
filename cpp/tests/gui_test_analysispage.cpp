@@ -6,6 +6,8 @@
 #include "gui/plotwidget.h"
 #include "gui/theme.h"
 
+#include <QRegularExpression>
+#include <QTableView>
 #include <QApplication>
 #include <QComboBox>
 #include <QDir>
@@ -275,6 +277,67 @@ private slots:
         for (const QLabel* l : page.findChildren<QLabel*>())
             told = told || (l->text().contains("no L_a for 1 of 3 spectra") && l->text().contains("405, 532 nm"));
         QVERIFY(told);
+    }
+
+    void trendOfUndecidedWidths() {               // the reason stands in the note, the table and the export
+        using namespace lr::bandtrend;
+        std::mt19937 rng(5);
+        std::normal_distribution<double> noise(0, 1);
+        std::vector<fileio::DataSpectrum> all;
+        for (int k = 0; k < 4; ++k) {
+            fileio::DataSpectrum d;
+            d.name = QStringLiteral("spectrum %1").arg(k + 1);
+            for (double x = 500; x < 1100; x += 1.5) {
+                auto lor = [x](double p, double w) { return 1 / (1 + std::pow((x - p) / (w / 2), 2)); };
+                d.x.push_back(x);
+                d.y.push_back(k < 2 ? 1500 * lor(740, 25) + 1200 * lor(800, 25) + 3 * noise(rng)           // apart
+                                    : 1500 * lor(740, 25) + 900 * lor(752, 30) + 120 * noise(rng));        // merged, noisy
+            }
+            all.push_back(d);
+        }
+        AnalysisPage page;
+        page.resize(1366, 700);
+        page.show();
+        page.setSpectra(all);
+        chemo::Preprocess p;
+        p.baseline = "none";
+        page.setPreprocess(p);
+        page.showMethod(AnalysisPage::Method::Trends);
+        const int b = page.addTrendBand(690, 850, "740 band");
+        page.setTrendQuantity(b, Quantity::FitFwhm);
+        Band band = page.trendBand(b);
+        peaks::Peak g1, g2;
+        g1.position = 740, g1.fwhm = 25, g1.height = 1500;
+        g2.position = 756, g2.fwhm = 25, g2.height = 900;
+        band.guesses = {g1, g2};
+        page.setTrendBand(b, band);
+        page.runTrends(true);
+        QTemporaryDir dir;
+        const QString path = dir.filePath("t.csv");
+        QVERIFY(page.exportCsv("trends", path));
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QStringList lines = QString::fromUtf8(f.readAll()).remove('\r').trimmed().split('\n').filter(QRegularExpression("^[^#]"));   // CRLF on Windows
+        QCOMPARE(lines.size(), 5);
+        QVERIFY(lines[0].endsWith(",uncertain"));
+        int open = 0;
+        for (int k = 1; k < 5; ++k) open += lines[k].contains("width uncertain");
+        QVERIFY2(open >= 1 && !lines[1].contains("uncertain") && !lines[2].contains("uncertain"), qPrintable(lines.join('\n')));
+        bool told = false;
+        for (const QLabel* l : page.findChildren<QLabel*>())
+            told = told || l->text().contains(QStringLiteral("740 band: width uncertain in %1 of 4 spectra").arg(open));
+        QVERIFY(told);
+        int marked = 0;
+        for (const QTableView* v : page.findChildren<QTableView*>())
+            for (int r = 0; v->isVisible() && r < v->model()->rowCount(); ++r)
+                for (int c = 1; c < v->model()->columnCount(); ++c) {
+                    const QModelIndex i = v->model()->index(r, c);
+                    if (!i.data().toString().startsWith(QStringLiteral("≈"))) continue;
+                    ++marked;
+                    QVERIFY(i.data(Qt::ToolTipRole).toString().startsWith("width uncertain"));
+                }
+        QCOMPARE(marked, open);
+        if (const QString d = qEnvironmentVariable("LR_PIC"); !d.isEmpty()) page.grab().save(d + "/trends.png");
     }
 
     void peakTrends() {

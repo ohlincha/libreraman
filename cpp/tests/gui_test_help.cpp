@@ -152,16 +152,16 @@ private slots:
         QVERIFY(help);
         QStringList items;
         for (QAction* a : help->actions()) items << a->text();
-        QCOMPARE(items, (QStringList{QStringLiteral("Quick start"), QStringLiteral("Manual"),
+        QCOMPARE(items, (QStringList{QStringLiteral("Quick start"), QStringLiteral("Practice run"), QStringLiteral("Manual"),
                                      QStringLiteral("Methods and references"), QStringLiteral("Molly network set-up"), QStringLiteral("Molly connection test…"),
                                      QString(), QStringLiteral("About LibreRaman")}));
         QVERIFY(!win.helpWindow());
-        help->actions().at(1)->trigger();
+        help->actions().at(2)->trigger();
         QVERIFY(win.helpWindow() && win.helpWindow()->isVisible());
         QCOMPARE(win.helpWindow()->browser()->source(), HelpWindow::docUrl(HelpWindow::Doc::Manual));
         help->actions().at(0)->trigger();                                  // the same window, other document
         QCOMPARE(win.helpWindow()->browser()->source(), HelpWindow::docUrl(HelpWindow::Doc::QuickStart));
-        help->actions().at(2)->trigger();
+        help->actions().at(3)->trigger();
         QCOMPARE(win.helpWindow()->browser()->source(), HelpWindow::docUrl(HelpWindow::Doc::Methods));
         win.close();
     }

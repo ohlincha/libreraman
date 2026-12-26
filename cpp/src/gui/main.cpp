@@ -414,7 +414,7 @@ int main(int argc, char** argv) {
     }
     QTimer::singleShot(200, &ctl, [&] {
         if (simulate) return win.connectInstrument(true);
-        win.detectInstrument();                             // files only, or the instrument found on USB (not connected)
+        win.detectInstrument();                             // not connected; the instrument found on USB (not connected)
         if (!win.isVisible()) showWin();
         splash.finish(&win);
     });

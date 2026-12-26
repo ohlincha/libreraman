@@ -1,3 +1,4 @@
+#include "setcommand.h"
 #include "librarypage.h"
 
 #include <QApplication>
@@ -260,6 +261,10 @@ LibraryPage::LibraryPage(QWidget* parent) : QWidget(parent), m_lib(std::make_uni
     updateFilters();
     fillTable();
     showNothing();
+    setCommands("library", {
+        {m_search, "search"}, {m_class, "class"}, {m_source, "source"}, {m_laser, "laser-wavelength"}, {m_table, "entries"}, {m_plot, "plot"},
+        {m_tabs, "tab"}, {m_addFile, "add-from-file"}, {m_method, "match-method"}, {m_baseline, "match-baseline"}, {m_deriv, "match-derivative"},
+        {m_tol, "match-peak-tolerance"}, {m_topN, "results-shown"}, {m_useFilters, "match-only-filtered"}, {m_results, "results"}});
 }
 
 LibraryPage::~LibraryPage() = default;
@@ -494,6 +499,7 @@ QWidget* LibraryPage::buildMatchPanel() {
     m_useFilters = new QCheckBox(QStringLiteral("Filters"));
     m_useFilters->setToolTip(QStringLiteral("Only search entries passing the class/source/laser filters of the list"));
     m_matchButton = new QPushButton(QStringLiteral("Match"));
+    setCommand(m_matchButton, "library.match-query");
     m_matchButton->setStyleSheet(QStringLiteral(
         "QPushButton { background: %1; color: white; font-weight: bold; border-radius: 4px; padding: 4px 16px; }"
         "QPushButton:pressed { background: %2; } QPushButton:disabled { background: %3; }")
@@ -997,9 +1003,9 @@ void LibraryPage::fillResults() {
     m_results->setRowCount(0);
     const bool mix = !m_mixtures.empty();
     m_results->setHorizontalHeaderLabels({QStringLiteral("#"), mix ? QStringLiteral("Components") : QStringLiteral("Name"),
-                                          mix || m_hitsMethod == Method::Spectrum ? QStringLiteral("HQI")
-                                                                                  : QStringLiteral("Score"),
-                                          mix ? QStringLiteral("Fractions") : QStringLiteral("Source"),
+                                          mix || m_hitsMethod == Method::Spectrum ? QStringLiteral("HQI (0–100)")
+                                                                                  : QStringLiteral("Score (0–100)"),
+                                          mix ? QStringLiteral("Signal fractions") : QStringLiteral("Source"),
                                           mix ? QStringLiteral("Residual") : QStringLiteral("Licence")});
     auto scoreItem = [](double s) {
         auto* it = new QTableWidgetItem(QString::number(100 * s, 'f', 1));
@@ -1063,24 +1069,24 @@ void LibraryPage::fillResults() {
         m_matchButton->setEnabled(false);
     }
     if (!m_qx.empty() && m_hits.empty() && m_mixtures.empty() && m_resultInfo->text().isEmpty())
-        m_resultInfo->setText(QStringLiteral("No results."));
+        m_resultInfo->setText(QStringLiteral("No hits."));
     else if (!m_hits.empty() || !m_mixtures.empty()) {
         QString info = m_hitsMethod == Method::Spectrum
-                           ? QStringLiteral("HQI = squared correlation after resampling, %1 baseline%2; 100 = identical "
-                                            "shape.")
+                           ? QStringLiteral("HQI: squared correlation × 100 of query and entry over their common Raman shift range "
+                                            "(%1 baseline%2). 100: same shape; below 60: no match.")
                                  .arg(m_matcher.preprocess().baseline.toUpper(),
                                       m_matcher.preprocess().derivative > 0 ? QStringLiteral(", derivative") : QString())
                            : m_hitsMethod == Method::Peaks
-                                 ? QStringLiteral("Score from peak positions within ±%1 cm⁻¹ (100 = all peaks match).")
+                                 ? QStringLiteral("Score: peak positions that agree within ±%1 cm⁻¹. 100: all.")
                                        .arg(m_tol->value())
-                                 : QStringLiteral("Non-negative least squares on the top hits; fractions refer to "
-                                                  "normalised reference spectra.");
-        info += QStringLiteral(" Searched %1 entries.").arg(m_matcher.size());
+                                 : QStringLiteral("Fractions: shares of the signal (normalised reference spectra), not of mass or volume."
+                                                  "");
+        info += QStringLiteral(" Entries compared: %1.").arg(m_matcher.size());
         if (m_hitsMethod == Method::Spectrum && !m_hits.empty() && m_hits.front().score < 0.6)
-            info += QStringLiteral(" No good match (below 60): do not name a compound from these hits.");
+            info += QStringLiteral(" <b>No match: best HQI below 60.</b>");
         if (match::carbonDominates(m_qx, m_qy))
-            info += QStringLiteral(" The strongest bands are the D and G bands of carbon: the search ranks the carbon; "
-                                   "weaker compounds beside it are not judged.");
+            info += QStringLiteral(" Carbon D and G bands dominate: other compounds not judged."
+                                   "");
         m_resultInfo->setText(info);
     }
 }

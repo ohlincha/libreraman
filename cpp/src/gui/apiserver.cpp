@@ -718,10 +718,12 @@ void ApiServer::postPeaks(const Call& c, const Reply& reply) {
         return;
     const lr::Vec py = lr::processing::process(x, y, s).first;
     QJsonArray peaks;
+    auto num = [](double v) { return std::isfinite(v) ? QJsonValue(v) : QJsonValue(QJsonValue::Null); };
     for (const lr::peaks::Peak& p : lr::peaks::pick(x, py, snr, minFwhm, shoulders, xmin, xmax))
         peaks.append(QJsonObject{{QStringLiteral("position"), p.position}, {QStringLiteral("height"), p.height},
-                                 {QStringLiteral("fwhm"), p.fwhm},         {QStringLiteral("area"), p.area},
-                                 {QStringLiteral("snr"), p.snr},           {QStringLiteral("shoulder"), p.shoulder}});
+                                 {QStringLiteral("fwhm"), num(p.fwhm)},    {QStringLiteral("area"), num(p.area)},
+                                 {QStringLiteral("snr"), p.snr},           {QStringLiteral("shoulder"), p.shoulder},
+                                 {QStringLiteral("overlaps_with"), num(p.overlap)}});
     reply(Response::json(200, QJsonObject{{QStringLiteral("peaks"), peaks},
                                           {QStringLiteral("noise"), lr::peaks::noiseLevel(py)},
                                           {QStringLiteral("settings"), settingsJson(s)}}));

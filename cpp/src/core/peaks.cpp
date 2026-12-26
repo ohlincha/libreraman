@@ -2,6 +2,7 @@
 
 #include <Eigen/Dense>
 #include <algorithm>
+#include <tuple>
 #include <cmath>
 #include <limits>
 
@@ -12,6 +13,7 @@ namespace lr::peaks {
 
 namespace {
 
+constexpr double NaN = std::numeric_limits<double>::quiet_NaN();
 const double kLn2 = std::log(2.0);
 const double kSqrtPi = std::sqrt(M_PI);
 
@@ -169,8 +171,10 @@ struct Model {
     }
 };
 
+// ftol: relative gain of the last step at which it stops; 1e-15 is the minimum itself, larger values are for comparing
+// starts. `sse`: residual sum of squares at the result.
 Eigen::VectorXd boundedLeastSquares(const Model& f, Eigen::VectorXd p, const Eigen::VectorXd& lo,
-                                    const Eigen::VectorXd& hi) {
+                                    const Eigen::VectorXd& hi, double ftol = 1e-15, double* sse = nullptr, int maxEval = 20000) {
     const Eigen::Index m = p.size();
     p = p.cwiseMax(lo).cwiseMin(hi);
     Eigen::VectorXd r, rn;
@@ -180,10 +184,16 @@ Eigen::VectorXd boundedLeastSquares(const Model& f, Eigen::VectorXd p, const Eig
     Eigen::VectorXd D = J.colwise().norm().transpose();
     for (Eigen::Index j = 0; j < m; ++j)
         if (D(j) == 0) D(j) = 1;
-    double mu = 1e-3, nu = 2;
+    double mu = 1e-3, nu = 2, checked = cost;
     int nfev = 1;
-    while (nfev < 20000) {
-        const Eigen::VectorXd g = J.transpose() * r;
+    Eigen::MatrixXd JtJ = J.transpose() * J;
+    Eigen::VectorXd g = J.transpose() * r;
+    while (nfev < maxEval) {
+        // creeping along a flat valley (parameters the data do not decide): below 1e-7 of the residual in 50 steps
+        if (nfev % 50 == 0) {
+            if (checked - cost <= 1e-7 * cost) break;
+            checked = cost;
+        }
         std::vector<Eigen::Index> free;
         for (Eigen::Index j = 0; j < m; ++j)
             if (!((p(j) <= lo(j) && g(j) > 0) || (p(j) >= hi(j) && g(j) < 0))) free.push_back(j);
@@ -191,7 +201,6 @@ Eigen::VectorXd boundedLeastSquares(const Model& f, Eigen::VectorXd p, const Eig
         const Eigen::Index nf = Eigen::Index(free.size());
         Eigen::MatrixXd A(nf, nf);
         Eigen::VectorXd b(nf);
-        const Eigen::MatrixXd JtJ = J.transpose() * J;
         for (Eigen::Index a = 0; a < nf; ++a) {
             b(a) = -g(free[size_t(a)]);
             for (Eigen::Index c = 0; c < nf; ++c) A(a, c) = JtJ(free[size_t(a)], free[size_t(c)]);
@@ -209,11 +218,13 @@ Eigen::VectorXd boundedLeastSquares(const Model& f, Eigen::VectorXd p, const Eig
         const double pred = -g.dot(s) - 0.5 * (J * s).squaredNorm();
         if (costn < cost) {
             const double rho = pred > 0 ? (cost - costn) / pred : 1.0;
-            const bool tiny = cost - costn <= 1e-15 * cost;
+            const bool tiny = cost - costn <= ftol * cost;
             p = pn;
             r = rn;
             cost = costn;
             f.eval(p, r, &J);
+            JtJ.noalias() = J.transpose() * J;
+            g.noalias() = J.transpose() * r;
             D = D.cwiseMax(J.colwise().norm().transpose());
             mu *= std::max(1.0 / 3.0, 1.0 - std::pow(2 * rho - 1, 3));
             nu = 2;
@@ -224,6 +235,7 @@ Eigen::VectorXd boundedLeastSquares(const Model& f, Eigen::VectorXd p, const Eig
             if (mu > 1e30) break;
         }
     }
+    if (sse) *sse = 2 * cost;
     return p;
 }
 
@@ -360,7 +372,117 @@ std::vector<Peak> pick(const Vec& x0, const Vec& y0, double snr, double minFwhm,
         }
     }
     std::stable_sort(out.begin(), out.end(), [](const Peak& a, const Peak& b) { return a.position < b.position; });
+    for (Peak& p : out) p.width = p.fwhm;
+    markOverlaps(x, y, out);
     return out;
+}
+
+void markOverlaps(const Vec& x0, const Vec& y0, std::vector<Peak>& peaks) {
+    const int n = int(peaks.size());
+    if (n == 0 || x0.size() < 7) return;
+    Vec x = x0, y = y0;
+    if (x.front() > x.back()) {
+        std::reverse(x.begin(), x.end());
+        std::reverse(y.begin(), y.end());
+    }
+    const Vec ys = sig::savgolFilter(y, 7, 3);
+    const int m = int(x.size());
+    std::vector<int> at;
+    for (const Peak& p : peaks) {
+        const int i = int(std::lower_bound(x.begin(), x.end(), p.position) - x.begin());
+        at.push_back(i >= m || (i > 0 && p.position - x[size_t(i - 1)] <= x[size_t(i)] - p.position) ? i - 1 : i);
+    }
+    // Peak j is a broad background under the sharp peak k: at least 5 times as wide, a tenth of the curvature.
+    auto under = [&](int j, int k) {
+        const Peak &a = peaks[size_t(j)], &b = peaks[size_t(k)];
+        return a.width >= 5 * b.width && b.snr / (b.width * b.width) >= 10 * a.snr / (a.width * a.width);
+    };
+    // Own baseline: the line through the lowest points on both sides of the peak and its neighbours.
+    struct Read {
+        std::vector<int> near;
+        double h = 0, lift = 0, half[2] = {NaN, NaN}, own = 0;         // height above it, highest valley / h, half widths
+    };
+    std::vector<Read> r(peaks.size());
+    for (int k = 0; k < n; ++k) {
+        Read& q = r[size_t(k)];
+        const Peak& p = peaks[size_t(k)];
+        double reach = p.width;
+        int side[2] = {-1, -1};
+        for (int s = 0; s < 2; ++s) {
+            const int d = s ? 1 : -1;
+            int j = k + d;
+            while (j >= 0 && j < n && (under(j, k) || under(k, j))) j += d;
+            if (j < 0 || j >= n) continue;
+            const Peak& o = peaks[size_t(j)];
+            if (!(std::abs(o.position - p.position) < 4 * std::max(o.width, p.width))) continue;
+            side[s] = j;
+            q.near.push_back(j);
+            reach = std::max(reach, std::min(o.width, 5 * p.width));
+        }
+        reach *= 2.5;
+        const int first = q.near.empty() ? k : std::min(k, q.near.front()), last = q.near.empty() ? k : std::max(k, q.near.back());
+        const int a = int(std::lower_bound(x.begin(), x.end(), peaks[size_t(first)].position - reach) - x.begin());
+        const int b = int(std::upper_bound(x.begin(), x.end(), peaks[size_t(last)].position + reach) - x.begin());
+        const int fa = at[size_t(first)], la = at[size_t(last)], ka = at[size_t(k)];
+        const int ia = int(std::min_element(ys.begin() + std::min(a, fa), ys.begin() + fa + 1) - ys.begin());
+        const int ib = int(std::min_element(ys.begin() + la, ys.begin() + std::max(b, la + 1)) - ys.begin());
+        const double slope = ib > ia ? (ys[size_t(ib)] - ys[size_t(ia)]) / (x[size_t(ib)] - x[size_t(ia)]) : 0.0;
+        auto z = [&](int i) { return ys[size_t(i)] - ys[size_t(ia)] - slope * (x[size_t(i)] - x[size_t(ia)]); };
+        q.h = z(ka);
+        for (int s = 0; s < 2; ++s) {
+            const int d = s ? 1 : -1;
+            const int stop = side[s] >= 0 ? at[size_t(side[s])] : (s ? m - 1 : 0);
+            int i = ka;
+            while (i != stop && z(i) > q.h / 2) i += d;
+            if (i == ka || z(i) > q.h / 2) continue;
+            const double z0 = z(i - d), z1 = z(i);
+            q.half[s] = std::abs(x[size_t(i - d)] + (z0 - q.h / 2) / (z0 - z1) * (x[size_t(i)] - x[size_t(i - d)]) - p.position);
+        }
+        for (int j : q.near) {
+            double low = std::numeric_limits<double>::infinity();
+            for (int i = std::min(at[size_t(j)], ka); i <= std::max(at[size_t(j)], ka); ++i) low = std::min(low, z(i));
+            q.lift = std::max(q.lift, q.h > 0 ? low / q.h : 1.0);
+        }
+        const double least = std::fmin(q.half[0], q.half[1]);
+        q.own = std::isfinite(least) ? 2 * least : p.width;            // for the estimate of this peak's tail
+    }
+    for (int k = 0; k < n; ++k) {
+        Peak& p = peaks[size_t(k)];
+        const Read& q = r[size_t(k)];
+        if (p.shoulder) {
+            p.fwhm = p.area = NaN;
+            for (int j : {k - 1, k + 1})
+                if (j >= 0 && j < n && !(std::abs(peaks[size_t(j)].position - p.position) >= std::abs(p.overlap - p.position)))
+                    p.overlap = peaks[size_t(j)].position;
+            continue;
+        }
+        if (q.near.empty() || q.lift < 0.1) continue;                  // stands alone: as measured
+        auto tail = [&](int j) {
+            const Read& o = r[size_t(j)];
+            const double u = 2 * (peaks[size_t(j)].position - p.position) / o.own;
+            return o.h / (1 + u * u);
+        };
+        double tails = 0;
+        for (int j : q.near) tails += tail(j);
+        const double lo = std::min(q.half[0], q.half[1]), hi = std::max(q.half[0], q.half[1]);
+        if (q.h > 0 && std::isfinite(q.half[0]) && std::isfinite(q.half[1]) && hi <= 1.25 * lo && tails <= 0.08 * q.h) {
+            p.fwhm = lo + hi;
+            p.area = p.height * p.fwhm * 1.064;
+            continue;
+        }
+        p.fwhm = p.area = NaN;
+        // the neighbour in the way: one not separated at half height, else the one with the larger tail
+        int best = -1;
+        bool bestShut = false;
+        for (int j : q.near) {
+            const bool shut = !std::isfinite(q.half[j < k ? 0 : 1]);
+            if (best < 0 || (shut && !bestShut) || (shut == bestShut && tail(j) > tail(best))) {
+                best = j;
+                bestShut = shut;
+            }
+        }
+        p.overlap = peaks[size_t(best)].position;
+    }
 }
 
 // ----------------------------------------------------------------------------- profiles
@@ -410,11 +532,20 @@ QString FitResult::table() const {
     QStringList rows;
     rows << QString("%1 %2 %3 %4 %5 %6").arg("position", 10).arg(QString("±"), 6).arg("height", 10).arg("fwhm", 8)
                 .arg(QString("±"), 6).arg("area", 12);
-    for (const FitPeak& p : peaks)
+    for (const FitPeak& p : peaks) {
+        const QString note = p.uncertainty();
         rows << QString("%1 %2 %3 %4 %5 %6").arg(p.position, 10, 'f', 2).arg(p.positionErr, 6, 'f', 2)
-                    .arg(p.height, 10, 'f', 1).arg(p.fwhm, 8, 'f', 2).arg(p.fwhmErr, 6, 'f', 2).arg(p.area, 12, 'f', 1);
+                    .arg(p.height, 10, 'f', 1).arg(p.fwhm, 8, 'f', 2).arg(p.fwhmErr, 6, 'f', 2).arg(p.area, 12, 'f', 1) +
+                    (note.isEmpty() ? QString() : QStringLiteral("  ") + note);
+    }
     rows << QString("R² = %1, RMS residual = %2").arg(r2, 0, 'f', 5).arg(rms, 0, 'f', 2);
     return rows.join("\n");
+}
+
+QString FitPeak::uncertainty() const {
+    if (!widthUncertain && !areaUncertain) return {};
+    const QString what = widthUncertain ? QStringLiteral("width uncertain") : QStringLiteral("area uncertain");
+    return std::isfinite(overlap) ? QStringLiteral("%1: overlaps with %2").arg(what).arg(overlap, 0, 'f', 0) : what;
 }
 
 namespace {
@@ -452,8 +583,21 @@ double propagate(const Eigen::MatrixXd& cov, int o, const double* g, int n) {
 }
 
 // Bounded least squares from p0 within [lo, hi] (baseline offset and slope first, then the components).
+//
+// Overlapping peaks have several minima, and the start widths read from them are poor: `others` are further starts
+// (fitImpl()). Each is followed until it gains little, the best one to its minimum; the first start keeps the
+// result unless another is really lower. A start that ends as low as the best within the noise, with another
+// width, makes that width uncertain.
+constexpr double kSameChi2 = 4;                               // chi² difference the noise explains (2 sigma)
+constexpr double kUncertain = 0.3;                            // relative standard error that is no longer a result
+
+double voigtArea(double h, double wg, double wl) {            // closed form, for the error only
+    return h * wg * std::sqrt(M_PI / (4 * kLn2)) / faddeeva({0, std::sqrt(kLn2) * wl / wg}).real();
+}
+
 FitResult solve(const Region& rg, const std::vector<int>& kinds, const QStringList& shapes, std::vector<double> p0,
-                std::vector<double> lo, std::vector<double> hi, const QString& label) {
+                std::vector<double> lo, std::vector<double> hi, const QString& label,
+                const std::vector<std::vector<double>>& others = {}) {
     const Vec& xr = rg.x;
     const Vec& yr = rg.y;
     std::vector<int> offsets;
@@ -464,9 +608,42 @@ FitResult solve(const Region& rg, const std::vector<int>& kinds, const QStringLi
     }
     const Eigen::Index m = Eigen::Index(p0.size());
     const Model model{xr, yr, rg.xc, kinds, offsets};
-    const Eigen::VectorXd p = boundedLeastSquares(model, Eigen::Map<Eigen::VectorXd>(p0.data(), m),
-                                                  Eigen::Map<Eigen::VectorXd>(lo.data(), m),
-                                                  Eigen::Map<Eigen::VectorXd>(hi.data(), m));
+    const Eigen::VectorXd vlo = Eigen::Map<Eigen::VectorXd>(lo.data(), m), vhi = Eigen::Map<Eigen::VectorXd>(hi.data(), m);
+    double sse = 0;
+    Eigen::VectorXd p = boundedLeastSquares(model, Eigen::Map<Eigen::VectorXd>(p0.data(), m), vlo, vhi, 1e-15, &sse);
+    auto widthOf = [&](const Eigen::VectorXd& v, size_t k) {
+        const double* q = v.data() + offsets[k];
+        return kinds[k] == 3 ? 0.5346 * q[3] + std::sqrt(0.2166 * q[3] * q[3] + q[2] * q[2]) : q[2];
+    };
+    std::vector<Eigen::VectorXd> ends;
+    if (!others.empty()) {
+        std::vector<double> endSse;
+        size_t best = 0;
+        for (const std::vector<double>& start : others) {
+            double e = 0;
+            Eigen::VectorXd v = boundedLeastSquares(model, Eigen::Map<const Eigen::VectorXd>(start.data(), m), vlo, vhi, 1e-4, &e, 60);
+            for (size_t k = 1; k < kinds.size(); ++k)         // two peaks that changed places: named as in the guesses
+                for (size_t j = k; j > 0 && kinds[j] == kinds[j - 1] && p0[size_t(offsets[j]) + 1] > p0[size_t(offsets[j - 1]) + 1] &&
+                                   v(offsets[j] + 1) < v(offsets[j - 1] + 1); --j) {
+                    const int n = offsets[j] - offsets[j - 1];
+                    const Eigen::VectorXd t = v.segment(offsets[j], n);
+                    v.segment(offsets[j], n) = v.segment(offsets[j - 1], n).eval();
+                    v.segment(offsets[j - 1], n) = t;
+                }
+            if ((v.array() < vlo.array()).any() || (v.array() > vhi.array()).any()) continue;
+            ends.push_back(v);
+            endSse.push_back(e);
+            if (e < endSse[best]) best = endSse.size() - 1;
+        }
+        ends.push_back(p);
+        endSse.push_back(sse);
+        const double dof = double(std::max<Eigen::Index>(1, Eigen::Index(yr.size()) - m));
+        if (endSse[best] < sse * (1 - 1e-6)) p = boundedLeastSquares(model, ends[best], vlo, vhi, 1e-15, &sse);
+        size_t n = 0;                                         // only those the noise cannot tell from the best
+        for (size_t i = 0; i < ends.size(); ++i)
+            if (endSse[i] - sse < kSameChi2 * sse / dof) ends[n++] = ends[i];
+        ends.resize(n);
+    }
     Eigen::VectorXd resid;
     Eigen::MatrixXd J;
     model.eval(p, resid, &J);
@@ -504,7 +681,9 @@ FitResult solve(const Region& rg, const std::vector<int>& kinds, const QStringLi
         if (kind == 3) {
             const double fg = q[2], fl = q[3];
             fp.fwhm = 0.5346 * fl + std::sqrt(0.2166 * fl * fl + fg * fg);
-            fp.fwhmErr = std::hypot(e[2], e[3]);
+            const double root = std::sqrt(0.2166 * fl * fl + fg * fg);
+            const double gw[4] = {0, 0, fg / root, 0.5346 + 0.2166 * fl / root};
+            fp.fwhmErr = propagate(cov, off, gw, 4);         // the two widths are strongly correlated
             const Vec dense = linspace(q[1] - 50 * fp.fwhm, q[1] + 50 * fp.fwhm, 20001);
             double a = 0.0, prev = profileGrad(kind, dense[0], q, nullptr);
             for (size_t i = 1; i < dense.size(); ++i) {
@@ -513,6 +692,12 @@ FitResult solve(const Region& rg, const std::vector<int>& kinds, const QStringLi
                 prev = cur;
             }
             fp.area = a;
+            double ga[4] = {0, 0, 0, 0};
+            const double a0 = voigtArea(q[0], fg, fl), dw = 1e-4 * fp.fwhm;
+            ga[0] = q[0] > 0 ? a0 / q[0] : 0;
+            ga[2] = (voigtArea(q[0], fg + dw, fl) - a0) / dw;
+            ga[3] = (voigtArea(q[0], fg, fl + dw) - a0) / dw;
+            fp.areaErr = propagate(cov, off, ga, 4);
         } else if (kind == 4) {                               // bwf: report the maximum (see peaks.h)
             const double a = q[0], w = q[2], s = q[3];
             fp.position = q[1] + w * s / 2;
@@ -526,6 +711,8 @@ FitResult solve(const Region& rg, const std::vector<int>& kinds, const QStringLi
             const double gw[4] = {0, 0, (1 + s * s) / (1 - s * s), dfs};
             fp.fwhmErr = propagate(cov, off, gw, 4);
             fp.area = *area(QStringLiteral("bwf"), q);
+            const double ga[4] = {M_PI * w * (1 - s * s) / 2, 0, M_PI * a * (1 - s * s) / 2, -M_PI * a * w * s};
+            fp.areaErr = propagate(cov, off, ga, 4);
             fp.center = q[1];
             fp.centerErr = e[1];
             fp.q = s != 0 ? 1 / s : -std::numeric_limits<double>::infinity();
@@ -534,9 +721,33 @@ FitResult solve(const Region& rg, const std::vector<int>& kinds, const QStringLi
             fp.fwhm = q[2];
             fp.fwhmErr = e[2];
             fp.area = *area(fp.shape, q);
+            const double cg = std::sqrt(M_PI / (4 * kLn2)), cl = M_PI / 2, n = q[0] * q[2];
+            const double f = kind == 0 ? cl : kind == 1 ? cg : q[3] * cl + (1 - q[3]) * cg;
+            const double ga[4] = {f * q[2], 0, f * q[0], n * (cl - cg)};
+            fp.areaErr = propagate(cov, off, ga, kind == 2 ? 4 : 3);
         }
         if (kind == 2) fp.eta = q[3];
+        // a peak below 3 standard errors of its height has no width; pinv gives no error at height 0
+        fp.widthUncertain = !(fp.fwhmErr <= kUncertain * fp.fwhm) || !(fp.height > 3 * fp.heightErr) ||
+                            fp.fwhm <= rg.step * 1.001 || fp.fwhm >= xr.back() - xr.front();
+        if (kind != 3) fp.widthUncertain |= q[2] <= vlo(off + 2) * 1.001 || q[2] >= vhi(off + 2) * 0.999;
+        for (const Eigen::VectorXd& v : ends) {               // solutions that fit as well: the error spans them
+            const double w = widthOf(p, k), dw = std::abs(widthOf(v, k) - w);
+            if (dw <= kUncertain * w) continue;
+            fp.widthUncertain = true;
+            fp.fwhmErr = std::max(fp.fwhmErr, dw);
+            const double* o2 = v.data() + off;
+            fp.areaErr = std::max(fp.areaErr, std::abs((kind == 3 ? voigtArea(o2[0], o2[2], o2[3]) : *area(fp.shape, o2)) - fp.area));
+        }
+        fp.areaUncertain = fp.widthUncertain || !(fp.areaErr <= kUncertain * fp.area);
         res.peaks.push_back(fp);
+    }
+    for (FitPeak& a : res.peaks) {
+        double near = std::numeric_limits<double>::infinity();
+        for (const FitPeak& b : res.peaks) {
+            const double d = std::abs(a.position - b.position);
+            if (&a != &b && d < a.fwhm + b.fwhm && d < near) { near = d; a.overlap = b.position; }
+        }
     }
     res.model.resize(xr.size());
     double ssRes = 0.0, mean = 0.0, ssTot = 0.0;
@@ -560,33 +771,64 @@ FitResult fitImpl(const Vec& x, const Vec& y, std::pair<double, double> region, 
     const Region rg = regionData(x, y, region);
     const double step = rg.step, ymin = rg.ymin;
     const double inf = std::numeric_limits<double>::infinity();
-    std::vector<double> p0 = {ymin, 0.0}, lo = {-inf, -inf}, hi = {inf, inf};
+    std::vector<double> width;
+    for (const auto& f : fwhm) width.push_back(std::max(f.value_or(10.0), 3 * step));
+    // groups of peaks that may overlap: `common` is the geometric mean of the start widths of a group, `wide` the largest
+    std::vector<double> common = width, wide = width;
+    bool overlapping = false;
+    std::vector<size_t> order(pos.size());
+    for (size_t k = 0; k < order.size(); ++k) order[k] = k;
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return pos[a] < pos[b]; });
+    for (size_t a = 0; a < order.size();) {
+        size_t b = a + 1;
+        double sum = std::log(width[order[a]]), top = width[order[a]];
+        for (; b < order.size() && pos[order[b]] - pos[order[b - 1]] < 1.5 * (width[order[b]] + width[order[b - 1]]); ++b) {
+            sum += std::log(width[order[b]]);
+            top = std::max(top, width[order[b]]);
+        }
+        for (size_t k = a; k < b; ++k) {
+            common[order[k]] = std::exp(sum / double(b - a));
+            wide[order[k]] = top;
+        }
+        overlapping |= b - a > 1;
+        a = b;
+    }
+    auto start = [&](const std::vector<double>& ws, double eta) {
+        std::vector<double> p = {ymin, 0.0};
+        for (size_t k = 0; k < pos.size(); ++k) {
+            const double h = startHeight(rg, pos[k]), w = std::max(ws[k], 1.5 * step);
+            if (kind == 3) p.insert(p.end(), {h, pos[k], w * (1 - eta), w * eta});
+            else p.insert(p.end(), {h, pos[k], w});
+            if (kind == 2) p.push_back(eta);
+            if (kind == 4) p.push_back(-0.1);
+        }
+        return p;
+    };
+    const std::vector<double> p0 = start(width, 0.5);
+    std::vector<double> lo = {-inf, -inf}, hi = {inf, inf};
     for (int k = 0; k < npk; ++k) {
-        const double x0 = pos[size_t(k)];
-        const double h = startHeight(rg, x0);
-        const double w = std::max(fwhm[size_t(k)].value_or(10.0), 3 * step);
+        const double x0 = pos[size_t(k)], w = wide[size_t(k)];
         const double tol = fixPositions ? 1e-6 : std::max(3 * w, 10 * step);
-        if (kind < 2) {
-            p0.insert(p0.end(), {h, x0, w});
-            lo.insert(lo.end(), {0, x0 - tol, step});
-            hi.insert(hi.end(), {inf, x0 + tol, 20 * w + 50});
-        } else if (kind == 2) {
-            p0.insert(p0.end(), {h, x0, w, 0.5});
-            lo.insert(lo.end(), {0, x0 - tol, step, 0});
-            hi.insert(hi.end(), {inf, x0 + tol, 20 * w + 50, 1});
-        } else if (kind == 4) {
-            p0.insert(p0.end(), {h, x0, w, -0.1});
-            lo.insert(lo.end(), {0, x0 - tol, step, -0.5});
-            hi.insert(hi.end(), {inf, x0 + tol, 20 * w + 50, 0.5});
-        } else {
-            p0.insert(p0.end(), {h, x0, w / 2, w / 2});
-            lo.insert(lo.end(), {0, x0 - tol, 1e-3, 1e-3});
-            hi.insert(hi.end(), {inf, x0 + tol, 20 * w + 50, 20 * w + 50});
+        lo.insert(lo.end(), {0, x0 - tol, kind == 3 ? 1e-3 : step});
+        hi.insert(hi.end(), {inf, x0 + tol, 20 * w + 50});
+        if (kind >= 2) {
+            lo.push_back(kind == 2 ? 0 : kind == 3 ? 1e-3 : -0.5);
+            hi.push_back(kind == 2 ? 1 : kind == 3 ? 20 * w + 50 : 0.5);
+        }
+    }
+    std::vector<std::vector<double>> others;
+    if (overlapping) {
+        // equal widths, equal and half or double, and every second peak of a group wide or narrow
+        for (const auto [even, odd, eta] : {std::tuple{1.0, 1.0, 0.9}, {0.5, 0.5, 0.5}, {2.0, 2.0, 0.5}, {2.0, 0.6, 0.5}, {0.6, 2.0, 0.5}}) {
+            std::vector<double> w = width;
+            for (size_t i = 0; i < order.size(); ++i)
+                if (const size_t k = order[i]; common[k] != width[k] || wide[k] != width[k]) w[k] = common[k] * (i % 2 ? odd : even);
+            others.push_back(start(w, eta));
         }
     }
     QStringList shapes;
     for (int k = 0; k < npk; ++k) shapes << shape;
-    return solve(rg, std::vector<int>(size_t(npk), kind), shapes, p0, lo, hi, shape);
+    return solve(rg, std::vector<int>(size_t(npk), kind), shapes, p0, lo, hi, shape, others);
 }
 
 }  // namespace
@@ -647,7 +889,7 @@ FitResult fit(const Vec& x, const Vec& y, std::pair<double, double> region,
         pos.push_back(p.position);
         std::optional<double> f;
         for (const Peak& q : g)                               // the first guess at this position
-            if (q.position == p.position) { f = q.fwhm; break; }
+            if (q.position == p.position) { f = q.startWidth(); break; }
         w.push_back(f);
     }
     return fitImpl(x, y, region, pos, w, shape, fixPositions);

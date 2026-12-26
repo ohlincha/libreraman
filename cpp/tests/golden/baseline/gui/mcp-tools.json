@@ -246,7 +246,7 @@
             "readOnlyHint": true,
             "title": "Find peaks"
         },
-        "description": "Peaks of a spectrum (position cm-1, height, FWHM, area, S/N) after baseline processing.",
+        "description": "Peaks of a spectrum (position cm-1, height, FWHM, area, S/N) after baseline processing. area is height x FWHM x 1.064 (Gaussian; a Lorentzian band has 1.48 times this). fwhm and area are null where the peak overlaps with a neighbour (overlaps_with, cm-1).",
         "inputSchema": {
             "additionalProperties": false,
             "properties": {

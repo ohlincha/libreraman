@@ -1,3 +1,4 @@
+#include "setcommand.h"
 #include "intensitypanel.h"
 
 #include "controller.h"
@@ -195,6 +196,11 @@ IntensityPanel::IntensityPanel(Host host, QWidget* parent) : QWidget(parent), m_
 
     updateForm();
     refresh();
+    setCommands("calibration", {
+        {m_kind, "intensity-reference"}, {m_temp, "intensity-lamp-temperature"}, {m_btnTable, "intensity-choose-table"},
+        {m_exposure, "intensity-exposure"}, {m_scans, "intensity-scans"}, {m_btnMeasure, "intensity-measure-reference"},
+        {m_btnLoad, "intensity-saved-spectrum"}, {m_btnAccept, "intensity-accept"}, {m_btnDiscard, "intensity-discard"},
+        {m_btnRemove, "intensity-remove-correction"}, {m_curvePlot, "intensity-reference-plot"}, {m_factorPlot, "intensity-factor-plot"}});
 }
 
 void IntensityPanel::setController(Controller* c) {

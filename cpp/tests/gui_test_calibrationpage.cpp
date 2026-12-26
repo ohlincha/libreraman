@@ -87,6 +87,9 @@ void GuiTestCalibrationPage::initTestCase() {
     setDialogsEnabled(false);
     m_ctl = new Controller;
     m_ctl->setSimulatorSpeed(200);
+    // The same noise and cosmic rays in every run. The number of bands a wrong calibration finds by chance is in
+    // test_calibrate, wrongCalibrationIsNeverAccepted (1000 measurements).
+    m_ctl->setSimulatorSeed(1);
     m_ctl->setPollInterval(50);
     m_win = new MainWindow(m_ctl);
     m_win->resize(1440, 900);
@@ -499,7 +502,7 @@ void GuiTestCalibrationPage::wrongCalibrationInUse() {
     m_page->setSelectedStandards({QStringLiteral("ethanol")});
     measure(QStringLiteral("ethanol"));
     const int found = int(m_page->sample(QStringLiteral("ethanol"))->matches.size());
-    QVERIFY2(found >= 1 && found <= 3, qPrintable(QString::number(found)));   // 433, 882 (+ a stray one, noise)
+    QVERIFY2(found >= 1 && found <= 3, qPrintable(QString::number(found)));   // 433, 882 (+ 1096 at the edge of the window)
     QVERIFY(m_page->fit());
     QVERIFY(!m_page->acceptable());
     QVERIFY(!m_page->acceptButton()->isEnabled());

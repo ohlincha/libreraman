@@ -601,7 +601,7 @@ private slots:
             if (pk.size() > 40) pk.resize(40);
             const double hmax = pk.empty() ? 1.0 : pk.front().height;
             std::vector<PeakEntry> out;
-            for (const auto& q : pk) out.push_back({q.position, q.height / hmax, q.fwhm, {}});
+            for (const auto& q : pk) out.push_back({q.position, q.height / hmax, q.width, {}});
             std::sort(out.begin(), out.end(), [](const auto& a, const auto& c) { return a.position < c.position; });
             return out;
         };

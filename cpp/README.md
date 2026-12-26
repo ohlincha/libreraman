@@ -134,9 +134,10 @@ The running application owns the instrument; scripts and AI agents talk to it th
 | `POST /series` | `{"sample":"x","exposure_s":1,"averages":1,"background":"each\|once\|none","interval_s":10,"count":12}` (or `duration_s`; `start_delay_s`, `laser_stays_on`) | 202 job |
 | `GET /series/progress` | | `{"running":true,"paused":false,"n":3,"total":12,"elapsed_s":31.2,"next_in_s":8.8,"end":"…","done":false}` |
 | `GET /jobs/{id}` | | job (`running`, `done`, `failed`, `stopped`) |
+| `POST /window` | `{"command":"page","args":["Library"],"cwd":"/data"}` | everything else in the window (`gui/windowcommands.h`, AGENTS.md): `{"ok":true,…}` or `{"ok":false,"error":"…","choices":[…]}` |
 | `POST /stop` | | `{"stopped":true,"was_busy":true,"laser_on":false}` |
 | `POST /process` | `{"id":7}` or `{"x":[…],"y":[…]}`, optional `"settings":{"baseline":"snip","strength":5,"despike":true,…}` (default: the Measure page's) | `{"x","y","baseline","settings"}` |
-| `POST /peaks` | as `/process`, plus `snr`, `min_fwhm`, `shoulders`, `xmin`, `xmax` | `{"peaks":[{"position":459.1,"height":…,"fwhm":…,"area":…,"snr":…,"shoulder":false}],"noise":…}` |
+| `POST /peaks` | as `/process`, plus `snr`, `min_fwhm`, `shoulders`, `xmin`, `xmax` | `{"peaks":[{"position":459.1,"height":…,"fwhm":…,"area":…,"snr":…,"shoulder":false,"overlaps_with":null}],"noise":…}`; `fwhm` and `area` are null where `overlaps_with` names a neighbour (cm⁻¹); `area` = height × FWHM × 1.064 (Gaussian; a Lorentzian band has 1.48 times this) |
 | `GET /standards` | | reference standards with bands |
 | `POST /match` | | 501 until the library registers a handler (`ApiServer::addRoute`) |
 | `GET /log?since=N` | | `{"lines":[{"seq":12,"time":"…","text":"API (cli): measure …"}],"next":12}` |

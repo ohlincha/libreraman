@@ -1,4 +1,5 @@
 // Molly connection test (mollytest.h). TEMPORARY: removed in a later release.
+#include "setcommand.h"
 #include "mollytest.h"
 
 #include <QDialogButtonBox>
@@ -44,6 +45,7 @@ MollyTestDialog::MollyTestDialog(QWidget* parent) : QDialog(parent) {
     form->addRow(QStringLiteral("User name"), m_user);
     form->addRow(QStringLiteral("Password"), m_password);
     m_out = new QPlainTextEdit;
+    setCommand(m_out, "molly-connection-test.report");
     m_out->setObjectName(QStringLiteral("mollyTestOutput"));
     m_out->setReadOnly(true);
     m_out->setLineWrapMode(QPlainTextEdit::NoWrap);

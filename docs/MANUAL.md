@@ -23,10 +23,16 @@ the first time it starts; **File → Put an icon on the desktop** makes one at a
 adds LibreRaman to the applications menu). On GNOME the desktop shows icons only with the *Desktop Icons NG*
 extension.
 
-**Instrument menu (top left).** *Files only* at the start: opening and analysing spectra, nothing is connected.
-Choose *Cora 5000* or *Molly* and press **Connect** (a Cora found on USB is already selected; connecting switches it
-on), or the *Simulator*, which is ready at once; its bar chooses the instrument it plays. The choice is locked while
-a measurement runs, and the last instrument chosen is selected again at the next start (not connected). **Disconnect** ends the connection and leaves the instrument on.
+**Instrument menu (top left).** Choose *Cora 5000* or *Molly* and press **Connect** (a Cora found on USB is already
+selected; connecting switches it on). The status says *Connected to* the instrument or *Not connected*. Files open
+always, without an instrument. The choice is locked while a measurement runs, and the last instrument chosen is
+selected again at the next start (not connected). **Disconnect** ends the connection and leaves the instrument on.
+
+**Practice run (Help menu).** A simulated instrument with calculated spectra and no laser; its bar chooses the instrument
+it plays. Choose it again to end it.
+
+**From outside.** Every control has a command: `LibreRamanCLI --remote commands` lists them, with values and choices
+(AGENTS.md).
 
 **Areas (left).** Measure, Data, Library, Analysis and Calibration. The log at the bottom shows what the
 program and the instrument did; the **Instrument** menu has *Shut down instrument…* and what to do with the
@@ -54,7 +60,7 @@ log); **Tools → Sign out when idle** sets the time.
    spectra at a fixed interval (or *as fast as possible*, laser stays on; the background is then measured once
    at the start, or not at all with *background: none*, and a pre-bleach runs once before the first spectrum).
    **❚❚ Pause** / **■ Stop** control the series.
-4. To try a series without the instrument: choose **Simulator** at the top left, then a *reaction:* sample in the
+4. To try a series without the instrument: choose **Help → Practice run**, then a *reaction:* sample in the
    simulator bar (its spectra change with time), press *Press ARM* and *Close compartment*. The sample
    *demo: sample changing under the laser* fades and shifts while the laser is on (to try the damage check).
 5. During a series the *Trend* plot follows one peak; right-click a peak and choose *Use peak … for the trend*.
@@ -183,7 +189,7 @@ Open spectra (CSV, TXT, SPC, WDF files of Renishaw microscopes with single spect
   cm⁻¹). For imported spectra from other instruments with real bands below 150 cm⁻¹, set it to 0. The page's
   baseline method, strength and *fit from* are kept for the next start of the program.
 - **Peaks:** peaks are picked automatically; Ctrl+click (⌘+click on a Mac) the plot to add one, right-click near one to remove it.
-- **Fitting:** zoom in on the bands of interest and press **Fit peaks in view**. The fitted window is shaded;
+- **Fitting:** zoom in on the bands of interest and press **Fit peaks**. The fitted window is shaded;
   drag it or its edges to fit another range. The table gives position, height, FWHM and area per band.
 - **Carbon D/G** (**Tools ▸ Carbon D/G analysis…**, or right-click the plot): D and G bands of carbons (anodes,
   conductive carbons, chars) in the current spectrum as shown (baseline-corrected), fitted in 950–1800 cm⁻¹ with
@@ -199,6 +205,7 @@ Open spectra (CSV, TXT, SPC, WDF files of Renishaw microscopes with single spect
     For spectra from other instruments λ is taken from the file, or from its name (`..._405nm_...`); if neither names the
     laser, 532 nm is used and the result says so.
     Valid for nanocrystalline graphite (L_a ≳ 2 nm); for amorphous carbon it is meaningless.
+  - A row *uncertain* names a band whose width or area the fit does not decide: do not use that value.
   - For a series, use the *Carbon* quantities in **Analysis ▸ Peak trends**.
   If the D and G bands do not describe the spectrum (R² below 0.5) there is no ratio and no L_a; below 0.85 a note asks
   to check the fit by eye.
@@ -279,7 +286,8 @@ searches; a spectrum of your own in such an entry is.
 
 Multivariate analysis of a data set (e.g. a time series): **PCA**, **EFA**, **MCR-ALS** (with
 non-negativity, unimodality and closure constraints), **NNLS fit** against known spectra, and **Peak trends**
-(band areas vs time with kinetic fits). Peak trends also offer the carbon D/G quantities *Carbon I_D/I_G
+(band areas vs time with kinetic fits). "≈" in the table of band values marks
+a fitted width or area that the spectrum does not decide (the reason is in the tooltip and in the exported CSV). Peak trends also offer the carbon D/G quantities *Carbon I_D/I_G
 (area)*, *(height)*, *Carbon L_a* and *Carbon G position* (D Lorentzian + G BWF as in **Tools ▸ Carbon D/G
 analysis…**; the fit region is the band's range if it spans 1300–1620 cm⁻¹, else 950–1800 cm⁻¹). *Carbon L_a* is calculated with the laser of each spectrum, taken from
 the file or its name; a spectrum whose laser is not known gets no L_a, and the note below the plot says so. Computed spectra from Gaussian, ORCA, xtb and others can be loaded for
@@ -371,7 +379,7 @@ Qt sets, which an administrator can still read). If Molly does not reveal its na
 LibreRaman remembers Molly's certificate (the log shows its SHA-256 fingerprint) and from then on refuses any
 other; loading a connection file again keeps it. Make the first connection through the dock's cable rather than a
 shared Wi-Fi network. **Instrument → Forget Molly's certificate** is for a repaired or replaced instrument.
-**Simulator** at the top left, with *Molly* in its bar, gives a simulated Molly.
+**Help → Practice run**, with *Molly* in its bar, gives a simulated Molly.
 
 **Connection test.** **Help → Molly connection test…** (Address, User name, Password, **Run**) sends Molly two
 reading requests (its service description, `GET /soap/Info?wsdl`, and one status request) and shows the TLS

@@ -87,6 +87,11 @@ struct Measure {
     bool noCarbon = false;   // the D and G bands do not describe the spectrum: no carbon quantity
     double idigArea = kNaN, idigAreaErr = kNaN, idigHeight = kNaN, idigHeightErr = kNaN;   // carbon (fit)
     double la = kNaN, laErr = kNaN, gPosition = kNaN, gPositionErr = kNaN;
+    // The fit of this spectrum does not decide the width or area (peaks::FitPeak::uncertainty()); for a carbon
+    // quantity the D or G band's area.
+    QString uncertain;
+    bool widthUncertain = false, areaUncertain = false;
+    QString undecided(Quantity q) const;               // the reason if it concerns this quantity, else empty
     double value(Quantity q) const;
     double error(Quantity q) const;                    // NaN for the quantities without an error estimate
 };

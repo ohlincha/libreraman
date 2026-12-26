@@ -148,7 +148,9 @@ QJsonArray tools() {
         tool("get_spectrum", "Spectrum data", "Data of one spectrum: Raman shift (cm-1) and intensity, metadata.",
              schema(getProps, {"id"}), true),
         tool("find_peaks", "Find peaks",
-             "Peaks of a spectrum (position cm-1, height, FWHM, area, S/N) after baseline processing.",
+             "Peaks of a spectrum (position cm-1, height, FWHM, area, S/N) after baseline processing. "
+             "area is height x FWHM x 1.064 (Gaussian; a Lorentzian band has 1.48 times this). fwhm and area are null "
+             "where the peak overlaps with a neighbour (overlaps_with, cm-1).",
              schema(peakProps, {"id"}), true),
         tool("process", "Process spectrum",
              "Apply processing (baseline, despike, smoothing, derivative, normalisation) to a spectrum; returns "

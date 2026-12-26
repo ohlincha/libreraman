@@ -118,7 +118,7 @@ void GuiTestMolly::cleanup() {
 
 void GuiTestMolly::coraByDefault() {
     QCOMPARE(m_ctl->kind(), Controller::Kind::Cora);
-    QVERIFY(menu(m_win)->filesOnly());                  // nothing chosen, nothing connected
+    QVERIFY(!menu(m_win)->simulator());                 // nothing chosen, nothing connected
     QVERIFY(!action("mollyConnection")->isVisible());
     QVERIFY(!action("mollyAddress")->isVisible());
     QVERIFY(!action("mollyForgetCertificate")->isVisible());

@@ -280,7 +280,7 @@ void GuiTestApi::measureAllowed() {
     QCOMPARE(job.value("origin").toString(), QStringLiteral("API (test)"));
     QCOMPARE(job.value("spectra").toArray().size(), 1);
     const int id = job.value("spectra").toArray().at(0).toInt();
-    QVERIFY(log().contains("API (test): measure \"CCl4 api\": 0.05 s × 2"));
+    QVERIFY(log().contains("API (test): measure \"CCl4 api\": exposure 0.05 s, scans: 2"));
 
     r = call("GET", QStringLiteral("/spectra/%1").arg(id));
     QCOMPARE(r.status, 200);
@@ -451,6 +451,17 @@ void GuiTestApi::processingAndPeaks() {
     QCOMPARE(up.size(), 1);
     QVERIFY(std::abs(up.at(0).toObject().value("position").toDouble() - 1000) < 0.5);
     QVERIFY(std::abs(up.at(0).toObject().value("fwhm").toDouble() - 10) < 1.5);
+    // two bands that overlap: null, with the neighbour
+    QJsonArray pair;
+    for (int i = 0; i < 400; ++i)
+        pair.append(800.0 / (1 + std::pow((800 + i - 987) / 15.5, 2)) + 780.0 / (1 + std::pow((800 + i - 1013) / 15.5, 2)) + (i % 2 ? 1 : -1));
+    r = call("POST", "/peaks", QJsonObject{{"x", x}, {"y", pair}, {"settings", QJsonObject{{"baseline", "none"}}}});
+    const QJsonArray two = r.json.toObject().value("peaks").toArray();
+    QCOMPARE(two.size(), 2);
+    for (const QJsonValue& v : two) {
+        QVERIFY(v["fwhm"].isNull() && v["area"].isNull());
+        QVERIFY(v["overlaps_with"].isDouble() && v["height"].toDouble() > 700);
+    }
     QCOMPARE(call("POST", "/peaks", QJsonObject{{"x", QJsonArray{1, 2}}, {"y", QJsonArray{1, 2}}}).status, 400);
 }
 

@@ -121,6 +121,12 @@ bool Controller::run(Job job, bool series) {
     return true;
 }
 
+bool Controller::startRefused() {
+    const QString why = m_startGuard ? m_startGuard() : QString();
+    if (!why.isEmpty()) emit error(why);
+    return !why.isEmpty();
+}
+
 void Controller::jobFinished() {
     if (deliveryPending()) {                           // results still on their way: finish after them
         QMetaObject::invokeMethod(this, [this] { jobFinished(); }, Qt::QueuedConnection);
@@ -187,9 +193,10 @@ void Controller::connectInstrument(bool simulate) {
     m_info = {};
     m_conn = Connection::Searching;
     const double speed = m_simSpeed;
+    const std::optional<uint64_t> seed = m_simSeed;
     const Kind kind = m_kind;
     m_connectJob = true;   // (GUI thread, as run() and jobFinished())
-    run([this, simulate, speed, old, kind] {
+    run([this, simulate, speed, seed, old, kind] {
         if (*old) {                                    // reconnect: release the old instrument (laser off)
             try {
                 (*old)->close();
@@ -222,7 +229,7 @@ void Controller::connectInstrument(bool simulate) {
                     emit log(QStringLiteral("Molly's certificate remembered (SHA-256 %1)").arg(QString::fromLatin1(sha)));
                 });
             } else {
-                *inst = simulate ? lr::makeSimulator(lr::defaultCalibration(), logFn, speed)
+                *inst = simulate ? lr::makeSimulator(lr::defaultCalibration(), logFn, speed, seed)
                                  : lr::makeCora(lr::defaultCalibration(), logFn);
             }
             (*inst)->connect();
@@ -374,6 +381,7 @@ QString num(double d) { return QString::number(d, 'g', 6); }
 }  // namespace
 
 bool Controller::measureOnce(const MeasureSettings& s, const QString& origin) {
+    if (startRefused()) return false;
     if (!m_inst || m_conn != Connection::Connected) {
         emit error(QStringLiteral("No instrument connected."));
         return false;
@@ -389,10 +397,10 @@ bool Controller::measureOnce(const MeasureSettings& s, const QString& origin) {
         }
     }
     if (connectedToMolly())
-        emit log(s.exposure_s > 0 ? QStringLiteral("%1: measure \"%2\": %3 s × %4").arg(origin, s.sample, num(s.exposure_s)).arg(s.averages)
+        emit log(s.exposure_s > 0 ? QStringLiteral("%1: measure \"%2\": exposure %3 s, scans: %4").arg(origin, s.sample, num(s.exposure_s)).arg(s.averages)
                                   : QStringLiteral("%1: measure \"%2\": automatic").arg(origin, s.sample));
     else
-        emit log(QStringLiteral("%1: measure \"%2\": %3 s × %4, background %5%6")
+        emit log(QStringLiteral("%1: measure \"%2\": exposure %3 s, scans: %4, background %5%6")
                      .arg(origin, s.sample, num(s.exposure_s))
                      .arg(s.averages)
                      .arg(s.background, s.prebleach_s > 0 ? QStringLiteral(", pre-bleach %1 s").arg(num(s.prebleach_s)) : QString()));
@@ -453,6 +461,7 @@ QString Controller::mollyRefusal(const QString& background, double prebleach_s, 
 }
 
 bool Controller::measureUntilSnr(const MeasureSettings& s, const lr::acq::SnrTarget& target, const QString& origin) {
+    if (startRefused()) return false;
     if (!m_inst || m_conn != Connection::Connected) {
         emit error(QStringLiteral("No instrument connected."));
         return false;
@@ -465,7 +474,7 @@ bool Controller::measureUntilSnr(const MeasureSettings& s, const lr::acq::SnrTar
         emit error(QStringLiteral("Busy: stop the current measurement first."));
         return false;
     }
-    emit log(QStringLiteral("%1: measure \"%2\" until S/N %3 (%4): %5 s frames, at most %6 min%7")
+    emit log(QStringLiteral("%1: measure \"%2\" until S/N %3 (%4): exposure %5 s per frame, at most %6 min%7")
                  .arg(origin, s.sample, num(target.target),
                       target.band ? QStringLiteral("band at %1 cm-1").arg(num(*target.band)) : QStringLiteral("strongest band"),
                       num(s.exposure_s), num(target.maxSeconds / 60),
@@ -533,13 +542,14 @@ bool Controller::measureUntilSnr(const MeasureSettings& s, const lr::acq::SnrTar
                    target.band ? QStringLiteral("band at %1 cm-1").arg(num(*target.band)) : QStringLiteral("strongest band")));
         sp.setMeta(QStringLiteral("stop_reason"), why);
         if (n >= 2) lr::acq::setDamageMeta(sp, lr::acq::checkFrames(sp.shift, run.store()));
-        emit log(QStringLiteral("Until S/N: %1 after %2 frames (%3 s), S/N %4").arg(why).arg(n)
+        emit log(QStringLiteral("Until S/N: %1. Frames: %2, elapsed: %3 s, S/N reached: %4").arg(why).arg(n)
                      .arg(clock.elapsed() / 1000.0, 0, 'f', 1).arg(run.snr().snr, 0, 'f', 0));
         saveAndDeliver(sp, s);
     });
 }
 
 bool Controller::acquire(const MeasureSettings& s, const QString& tag) {
+    if (startRefused()) return false;
     if (!m_inst || m_conn != Connection::Connected) {
         emit error(QStringLiteral("No instrument connected."));
         return false;
@@ -559,6 +569,7 @@ bool Controller::acquire(const MeasureSettings& s, const QString& tag) {
 }
 
 bool Controller::startFocus(double exposure_s, int channel, double maxSeconds, const QString& origin) {
+    if (startRefused()) return false;
     if (!m_inst || m_conn != Connection::Connected) {
         emit error(QStringLiteral("No instrument connected."));
         return false;
@@ -571,7 +582,7 @@ bool Controller::startFocus(double exposure_s, int channel, double maxSeconds, c
         emit error(QStringLiteral("Not available on Molly."));
         return false;
     }
-    emit log(QStringLiteral("%1: focus mode, %2 s spectra, laser on continuously (at most %3 min)")
+    emit log(QStringLiteral("%1: focus mode, exposure %2 s per spectrum, laser on continuously (at most %3 min)")
                  .arg(origin, num(exposure_s), num(maxSeconds / 60)));
     return run([this, exposure_s, channel, maxSeconds] {
         selectChannel(channel);
@@ -594,6 +605,7 @@ bool Controller::startFocus(double exposure_s, int channel, double maxSeconds, c
 }
 
 bool Controller::startSeries(const lr::SeriesSettings& s, int channel, const QString& origin) {
+    if (startRefused()) return false;
     if (!m_inst || m_conn != Connection::Connected) {
         emit error(QStringLiteral("No instrument connected."));
         return false;
@@ -609,10 +621,10 @@ bool Controller::startSeries(const lr::SeriesSettings& s, int channel, const QSt
             return false;
         }
     }
-    emit log(QStringLiteral("%1: series \"%2\": %3 every %4 s, %5%6")
+    emit log(QStringLiteral("%1: series \"%2\": %3, a spectrum every %4 s, %5%6")
                  .arg(origin, s.sample,
                       connectedToMolly() && s.exposure_s <= 0 ? QStringLiteral("automatic")
-                                                              : QStringLiteral("%1 s × %2").arg(num(s.exposure_s)).arg(s.averages))
+                                                              : QStringLiteral("exposure %1 s, scans: %2").arg(num(s.exposure_s)).arg(s.averages))
                  .arg(num(s.interval_s),
                       s.stopByCount ? QStringLiteral("%1 spectra").arg(s.count)
                                     : QStringLiteral("for %1 h").arg(num(s.duration_s / 3600)),

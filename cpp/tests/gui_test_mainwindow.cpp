@@ -183,14 +183,14 @@ void GuiTestMainWindow::connectSimulator() {
     QSignalSpy progress(m_ctl, &Controller::initProgress);
     auto* menu = static_cast<InstrumentMenu*>(m_win->findChild<QComboBox*>(QStringLiteral("instrumentMenu")));
     auto* connectBtn = m_win->findChild<QPushButton*>(QStringLiteral("connectBtn"));
-    QVERIFY(menu->filesOnly());                          // the start: nothing chosen, nothing looked for
-    QVERIFY(!connectBtn->isVisible());
-    QCOMPARE(m_win->statusStrip()->instrumentTile()->mainText(), QStringLiteral("○ FILES ONLY"));
+    QCOMPARE(menu->key(), QStringLiteral("cora"));       // the start: nothing looked for
+    QCOMPARE(menu->count(), 2);                          // instruments only
+    QCOMPARE(m_win->statusStrip()->instrumentTile()->mainText(), QStringLiteral("○ NOT CONNECTED"));
     menu->choose(QStringLiteral("cora"));                // chosen, not connected
     QVERIFY(connectBtn->isVisible());
     QVERIFY(!m_ctl->isBusy() && !m_ctl->instrument());
     QCOMPARE(m_win->statusStrip()->instrumentTile()->mainText(), QStringLiteral("○ NOT CONNECTED"));
-    menu->choose(InstrumentMenu::simulatorKey());        // ready by itself
+    m_win->practiceAction()->trigger();        // ready by itself
     QVERIFY(!connectBtn->isVisible());
     QVERIFY(connected.wait(10000));
     const auto info = connected.at(0).at(0).value<InstrumentInfo>();
@@ -286,25 +286,26 @@ QAction* menuAction(QMainWindow* w, const QString& name) {
 }
 
 // #9: the damage check runs on every multi-scan spectrum; the note appears only when it fires.
-void GuiTestMainWindow::instrumentMenu() {       // locked while measuring; files only ends the connection
+void GuiTestMainWindow::instrumentMenu() {       // locked while measuring; ending the practice run ends the connection
     auto* menu = static_cast<InstrumentMenu*>(m_win->findChild<QComboBox*>(QStringLiteral("instrumentMenu")));
     QSignalSpy spectra(m_ctl, &Controller::spectrum);
     QTest::mouseClick(m_win->measurePage()->measureButton(), Qt::LeftButton);
     QVERIFY(m_ctl->isBusy());
     QVERIFY(!menu->isEnabled());
-    menu->choose(InstrumentMenu::filesKey());
+    QVERIFY(!m_win->practiceAction()->isEnabled());
+    m_win->practiceAction()->trigger();
     QVERIFY(menu->simulator());
     QVERIFY(m_ctl->instrument());
     QTRY_VERIFY_WITH_TIMEOUT(!m_ctl->isBusy(), 15000);
     QTRY_VERIFY(menu->isEnabled());
     QTRY_VERIFY(!m_win->statusStrip()->status().laserOn);
-    menu->choose(InstrumentMenu::filesKey());
-    QVERIFY(menu->filesOnly());
+    m_win->practiceAction()->trigger();
+    QVERIFY(!menu->simulator());
     QVERIFY(!m_ctl->instrument());
     QVERIFY(!m_win->measurePage()->measureButton()->isEnabled());
-    QCOMPARE(m_win->statusStrip()->instrumentTile()->mainText(), QStringLiteral("○ FILES ONLY"));
+    QCOMPARE(m_win->statusStrip()->instrumentTile()->mainText(), QStringLiteral("○ NOT CONNECTED"));
     QSignalSpy connected(m_ctl, &Controller::connected);
-    menu->choose(InstrumentMenu::simulatorKey());
+    m_win->practiceAction()->trigger();
     QVERIFY(connected.wait(10000));
     m_ctl->simPressArm();                                // (a new simulated instrument: not armed)
     m_ctl->simCloseCompartment();
@@ -324,7 +325,7 @@ void GuiTestMainWindow::damageNote() {
     QCOMPARE(sp.metaValue(QStringLiteral("laser_damage")), QStringLiteral("suspected"));
     QVERIFY(!sp.metaValue(QStringLiteral("snr")).isEmpty());
     QVERIFY(m->damageNoteVisible());
-    QVERIFY(m->damageLabel()->text().contains(QStringLiteral("shorten the exposure")));
+    QVERIFY(m->damageLabel()->text().contains(QStringLiteral("Shorten the exposure")));
     QVERIFY(log().contains(QStringLiteral("Laser-damage check")));
     QFile f(sp.metaValue(QStringLiteral("file")));
     QVERIFY(f.open(QIODevice::ReadOnly | QIODevice::Text));
@@ -378,7 +379,7 @@ void GuiTestMainWindow::acquireUntilSnr() {
     QCOMPARE(sp.metaValue(QStringLiteral("stop_reason")), QStringLiteral("sample changing under the laser"));
     QCOMPARE(sp.metaValue(QStringLiteral("laser_damage")), QStringLiteral("suspected"));
     QVERIFY(m->damageNoteVisible());
-    QVERIFY(d->resultLabel()->text().contains(QStringLiteral("shorten the exposure")));
+    QVERIFY(d->resultLabel()->text().contains(QStringLiteral("Shorten the exposure")));
     d->close();
     m_win->simulatorSample()->setCurrentText(QStringLiteral("carbon tetrachloride"));
 }

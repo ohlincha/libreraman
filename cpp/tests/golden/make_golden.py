@@ -143,8 +143,9 @@ def gold_processing():
 
 # ----------------------------------------------------------------------------- peaks
 def peak_dict(p):
-    return {"position": p.position, "height": p.height, "fwhm": p.fwhm, "area": p.area, "snr": p.snr,
-            "shoulder": p.shoulder}
+    d = {"position": p.position, "height": p.height, "fwhm": p.fwhm, "area": p.area, "snr": p.snr,
+         "shoulder": p.shoulder, "width": p.width, "overlap": p.overlap}
+    return {k: None if v != v else v for k, v in d.items()}         # NaN: null
 
 
 def fit_dict(r):

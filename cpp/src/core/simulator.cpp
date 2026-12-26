@@ -75,8 +75,9 @@ SimCora::SimCora(const Calibration& cal, LogFn log, double speed, std::optional<
     : Instrument(cal, std::move(log)), data_(simulatorData()), speed_(speed > 0 ? speed : 1.0),
       rng_(seed ? *seed : std::random_device{}()) {}
 
-std::unique_ptr<Instrument> makeSimulator(const Calibration& cal, LogFn log, double speed) {
-    return std::make_unique<SimCora>(cal, std::move(log), speed);
+std::unique_ptr<Instrument> makeSimulator(const Calibration& cal, LogFn log, double speed,
+                                          std::optional<uint64_t> seed) {
+    return std::make_unique<SimCora>(cal, std::move(log), speed, seed);
 }
 
 void SimCora::sleepScaled(double s, const std::atomic<bool>* stop) const {

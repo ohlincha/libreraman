@@ -12,6 +12,7 @@
 #include "core/calibrate.h"
 #include "core/calibration.h"
 #include "core/errors.h"
+#include "core/simulator.h"
 #include "core/standards.h"
 #include "golden_util.h"
 
@@ -284,6 +285,46 @@ private slots:
         // matched against the wrong calibration but fitted to the factory one: still a sane curve
         const calib::Result e = calib::calibrate({samples()[2]}, f, std::nullopt, 12.0, f);
         QCOMPARE(e.degree, 2);
+    }
+
+    void wrongCalibrationIsNeverAccepted() {
+        // 1000 simulated measurements, each with its own noise and cosmic rays: the old CCl4-only cubic is the
+        // calibration in use, ethanol is matched against it. Usually 2 or 3 of the 8 bands are found: the cubic
+        // decides whether the band at 1096 falls inside the window. Cosmic rays add one now and then (4 or more bands
+        // in about 1 of 100). It must be refused every time: too few bands, a strong band missing, or residuals of
+        // the new fit above the limit (rules a and d of the calibration page).
+        const calib::ShiftFn f = factory();
+        SimCora sim(defaultCalibration(), [](const QString&) {}, 1e7, uint64_t(7));
+        sim.connect();
+        sim.initialize();
+        sim.selectChannel(532);
+        sim.closeCompartment();
+        const auto measure = [&](const QString& name) {
+            sim.setSample(name);
+            sim.pressArm();
+            AcquireOptions o;
+            o.averages = 5;                                             // as on the calibration page
+            const Spectrum sp = sim.acquire(o);
+            Vec y(sp.signal.size());
+            for (size_t i = 0; i < y.size(); ++i) y[i] = sp.signal[i] - sp.background[i];
+            return y;
+        };
+        int four = 0, accepted = 0;
+        for (int k = 0; k < 1000; ++k) {
+            const auto ccl4 = calib::match(calib::findPeaks(measure("carbon tetrachloride")), f, "carbon tetrachloride");
+            const Poly cubic = calib::fit(ccl4, 3).poly;
+            const auto m = calib::match(calib::findPeaks(measure("ethanol")), [&](double p) { return cubic(p); }, "ethanol");
+            int strong = 0;
+            Vec px;
+            for (const calib::Match& b : m) {
+                strong += b.strength >= standards::S;
+                px.push_back(b.pixel);
+            }
+            four += m.size() >= 4;
+            if (m.size() >= 6 && strong == 4 && calib::fit(m, calib::autoDegree(px, 2048), f, 2048).rms <= 3.0) ++accepted;
+        }
+        QCOMPARE(accepted, 0);
+        QVERIFY2(four <= 25, qPrintable(QString::number(four)));
     }
 
     void saveAndLoad() {

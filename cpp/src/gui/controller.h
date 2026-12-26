@@ -101,6 +101,7 @@ public:
     // Simulator speed (all waits divided by it) for simulators created from now on, and the current one.
     void setSimulatorSpeed(double speed);
     double simulatorSpeed() const { return m_simSpeed; }
+    void setSimulatorSeed(uint64_t seed) { m_simSeed = seed; }   // before connecting: the same noise every time (tests)
     void setPollInterval(int ms);             // default 500
 
     // Python _save: <folder>/<safe sample>_yyyyMMdd_HHmmss.csv (time of the spectrum); sets meta "file".
@@ -135,6 +136,8 @@ public slots:
     bool startFocus(double exposure_s, int channel = 0, double maxSeconds = 300, const QString& origin = QStringLiteral("GUI"));
     // Stop button: stop flag + laser(s) off right away, without waiting for the running job.
     void stop();
+    // asked before every measurement, focus and series: the reason why not ("" = go on). For commands from outside.
+    void setStartGuard(std::function<QString()> g) { m_startGuard = std::move(g); }
     void setPaused(bool paused);              // series waits before its next spectrum while paused
     // Before quitting: stop, wait for the worker, watchdog "quit", close the instrument (powerDown: vendor
     // shutdown, the instrument switches off).
@@ -169,6 +172,8 @@ private:
     using Job = std::function<void()>;
     bool run(Job job, bool series = false);   // false (and error()) if a job is running
     void jobFinished();
+    bool startRefused();                      // error() when the start guard says no
+    std::function<QString()> m_startGuard;
     void startWatchdog();
     void stopWatchdog();
     void ping(bool laserOn);
@@ -192,6 +197,7 @@ private:
     InstrumentInfo m_info;
     StatusView m_last;
     double m_simSpeed = 1.0;
+    std::optional<uint64_t> m_simSeed;
 
     std::thread m_worker;
     bool m_busy = false;                      // GUI thread

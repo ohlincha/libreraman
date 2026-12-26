@@ -2,6 +2,26 @@
 
 Newest first. The program was called LibreRamen up to 0.3.9.
 
+## 0.7.9 (26 December 2026)
+
+Everything in the window can be done from the command line and by AI agents: `LibreRamanCLI --remote commands` (AGENTS.md). Measurements from outside keep their conditions. The instrument menu names only instruments: files open always, and the simulator is Help > Practice run.
+
+Every command is named after what it sets (`library.results-shown`, `analysis.region-from`), also in the dialogs. Labels say what a number is: "Series elapsed: 1 h 25 min", "Band at", units in the headings of the peak trend and quick check tables.
+
+Peak table without a fit: where a neighbour makes the width at half height unreadable, FWHM and area are empty ("overlaps with 788: fit the peaks"); until now a wrong number stood there. Position and height stay. Beside a neighbour that leaves it readable, the FWHM is read at half height above the peak's own baseline instead of half its prominence. The same in the CSV, in `LibreRamanCLI peaks`, in the API (`null`, with `overlaps_with`) and in the library search.
+
+The Carbon D/G window names the laser wavelength used for L_a and says when 532 nm is only assumed. Library: what the HQI compares, and "No match" below 60. Texts are shorter and name quantity and basis.
+
+Exports: the peak table (CSV) has a new last column, `overlaps_with_cm-1`; in the carbon D/G table `error` is now `standard_error`, and heights and areas have units.
+
+Fit of overlapping peaks: the widths and areas could be wrong although the curve looked right (two equal bands of 31 cm⁻¹, 26 cm⁻¹ apart, came out as 54 and 14). The fit now starts from several widths and keeps the best solution. This concerns every earlier version: fit overlapping peaks again. Where the spectrum does not decide the width, the row says so ("width uncertain: overlaps with 789") and the value is marked ≈. The standard error of a Voigt FWHM was too large. The CSV after a fit has three new last columns: `fwhm_err`, `area_err`, `uncertain`. Fits of single peaks and carbon D/G values are unchanged.
+
+Area in the peak table: without a fit it is height × FWHM × 1.064 and is now called "area (Gaussian)", in the CSV `area_gaussian`; a Lorentzian band has 1.48 times this. After a fit it is "area (fit)", in the CSV `area_fit`. The numbers are unchanged; the JSON key is still `area`.
+
+New headings in the analysis exports: `spectrum_number` (was `index`), `Q_residual`, `Hotelling_T2`, `explained_variance_fraction`, `cumulative_fraction`, `forward_singular_value_N`, `backward_singular_value_N`, `estimated_spectrum_N`. Pure variables are listed in cm⁻¹ (were indices).
+
+Peak trends and Carbon D/G also say when a fit does not decide a width or an area: "≈" in the table of band values with the reason as tooltip, a note below the trends, a last column `uncertain` in the trends CSV, and rows `uncertain` in the D/G table and CSV. The D/G window is wider, and its texts are no longer cut. Labels of neighbouring peaks at the top of the plot are no longer cut.
+
 ## 0.7.8 (23 December 2026)
 
 Windows: an update from LibreRamen (the name until 0.3.9) removes the old program and its icons, which went on starting the old version.

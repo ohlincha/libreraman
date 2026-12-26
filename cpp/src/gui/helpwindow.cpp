@@ -1,3 +1,4 @@
+#include "setcommand.h"
 #include "helpwindow.h"
 
 #include <QAbstractTextDocumentLayout>
@@ -90,6 +91,7 @@ HelpWindow::HelpWindow(QWidget* parent) : QWidget(parent, Qt::Window) {
     bar->addStretch();
     v->addLayout(bar);
     m_browser = new HelpBrowser;
+    setCommand(m_browser, "help-window.text");
     v->addWidget(m_browser, 1);
     connect(m_back, &QPushButton::clicked, m_browser, &QTextBrowser::backward);
     connect(m_browser, &QTextBrowser::backwardAvailable, m_back, &QWidget::setEnabled);

@@ -1,3 +1,4 @@
+#include "setcommand.h"
 #include "core/calibration.h"
 #include "mainwindow.h"
 #include "datapage.h"
@@ -8,6 +9,7 @@
 #include "desktopentry.h"
 #include "helpwindow.h"
 #include "instrumentmenu.h"
+#include "windowcommands.h"
 
 #include "measurepage.h"
 #include "spectrumbrowser.h"
@@ -99,7 +101,7 @@ MainWindow::MainWindow(Controller* ctl, QWidget* parent) : QMainWindow(parent), 
     m_instrument->chosen = [this](const QString& to, const QString&) { return onInstrumentChosen(to); };
     m_instrument->remember = [](const QString& key) { QSettings().setValue(QStringLiteral("gui/instrument_menu"), key); };
     m_instrument->restore(QSettings().value(QStringLiteral("gui/instrument_menu")).toString());
-    if (!m_instrument->filesOnly()) {                 // the kind follows what the menu shows
+    {                                                 // the kind follows what the menu shows
         const auto k = m_instrument->key() == kindKey(Controller::Kind::Molly) ? Controller::Kind::Molly : Controller::Kind::Cora;
         if (k != m_ctl->kind()) m_ctl->setKind(k);
     }
@@ -220,8 +222,20 @@ MainWindow::MainWindow(Controller* ctl, QWidget* parent) : QMainWindow(parent), 
     m_api = new ApiServer(ctl, this);
     m_api->setDataFolder([m = m_measure] { return m->folder(); });
     m_api->setMeasureRefusal([this] {
-        return signInOn() && !m_signedIn ? QStringLiteral("Nobody is signed in at LibreRaman: sign in at the instrument first.")
+        return signInOn() && (!m_signedIn || m_signedInFromOutside) ? QStringLiteral("Nobody is signed in at LibreRaman: sign in at the instrument first.")
                                          : QString();
+    });
+    m_commands = new WindowCommands(this);
+    m_commands->setPermission([this]() -> QString {
+        if (!m_api->remoteControl()) return QStringLiteral("Remote measurements are not allowed. Switch on Instrument > Allow remote measurements at the instrument.");
+        if (signInOn() && (!m_signedIn || m_signedInFromOutside)) return QStringLiteral("Nobody is signed in at LibreRaman: sign in at the instrument first.");
+        return {};
+    });
+    m_api->addRoute("POST", QStringLiteral("/window"), [this](const ApiServer::Call& c, const lr::http::Reply& reply) {
+        QJsonObject body;
+        QString why;
+        if (!c.request.jsonBody(&body, &why)) return reply(lr::http::Response::error(400, why));
+        m_commands->run(body, [reply](const QJsonObject& o) { reply(lr::http::Response::json(200, o)); });
     });
     m_api->setProcessing([m = m_measure] { return m->processingSettings(); });
     m_api->setRemoteControl(QSettings().value(QLatin1String(kRemoteControlKey), false).toBool());
@@ -264,6 +278,7 @@ MainWindow::MainWindow(Controller* ctl, QWidget* parent) : QMainWindow(parent), 
     Tile* inst = m_strip->instrumentTile();
     inst->setContextMenuPolicy(Qt::ActionsContextMenu);
     inst->addAction(m_shutDownAction);
+    setCommands("window", {{m_log, "log"}, {m_simKind, "practice-instrument"}, {m_simSample, "practice-sample"}, {m_simMollyTip, "practice-optic"}, {m_simMollyArmed, "practice-laser-armed"}});
 }
 
 bool MainWindow::addToLibrary(const lr::Spectrum& sp) {
@@ -608,6 +623,19 @@ void MainWindow::buildMenus() {
     m = menuBar()->addMenu(QStringLiteral("&Help"));
     QAction* qs = m->addAction(QStringLiteral("Quick start"), this, [this] { showHelp(HelpWindow::Doc::QuickStart); });
     qs->setShortcut(QKeySequence::HelpContents);
+    m_practice = m->addAction(QStringLiteral("Practice run"));
+    m_practice->setCheckable(true);
+    m_practice->setToolTip(QStringLiteral("Simulated instrument: no laser, calculated spectra"));
+    connect(m_practice, &QAction::triggered, this, [this](bool on) {
+        if (const QString why = changeRefusal(); !why.isEmpty()) {
+            updateInstrument();
+            return onError(why);
+        }
+        leaveInstrument();
+        m_instrument->select(on ? InstrumentMenu::simulatorKey() : InstrumentMenu::filesKey());
+        if (on) connectInstrument(true);
+        else onStatus(m_status);
+    });
     m->addAction(QStringLiteral("Manual"), this, [this] { showHelp(HelpWindow::Doc::Manual); });
     m->addAction(QStringLiteral("Methods and references"), this, [this] { showHelp(HelpWindow::Doc::Methods); })
         ->setObjectName(QStringLiteral("methodsHelp"));
@@ -696,17 +724,14 @@ void MainWindow::leaveInstrument() {
     onStatus(m_status);
 }
 
-// The instrument menu: files only and an instrument just end the connection there is (Connect connects), the simulator
-// starts at once.
+// The instrument menu: another instrument ends the connection there is (Connect connects).
 bool MainWindow::onInstrumentChosen(const QString& to) {
     if (const QString why = changeRefusal(); !why.isEmpty()) {
         QTimer::singleShot(0, this, [this, why] { onError(why); });   // (a dialog: once the menu shows the old one again)
         return false;
     }
     leaveInstrument();
-    if (to == InstrumentMenu::simulatorKey()) {
-        connectInstrument(true);
-    } else if (to != InstrumentMenu::filesKey()) {
+    {
         const auto k = to == kindKey(Controller::Kind::Molly) ? Controller::Kind::Molly : Controller::Kind::Cora;
         if (k != m_ctl->kind()) m_ctl->setKind(k);
         addLog(QStringLiteral("Instrument: %1").arg(Controller::kindName(k)));
@@ -719,15 +744,21 @@ void MainWindow::detectInstrument() {
     if (!m_instrument->following()) return m_detect->stop();
     if (!m_detect->isActive()) m_detect->start(3000);
     if (!m_instrument->setDetected(Controller::coraOnUsb() ? kindKey(Controller::Kind::Cora) : QString())) return;
-    if (!m_instrument->filesOnly())
-        m_ctl->setKind(m_instrument->key() == kindKey(Controller::Kind::Molly) ? Controller::Kind::Molly : Controller::Kind::Cora);
+    m_ctl->setKind(m_instrument->key() == kindKey(Controller::Kind::Molly) ? Controller::Kind::Molly : Controller::Kind::Cora);
     onStatus(m_status);
 }
 
+QString MainWindow::instrumentText() const {
+    const QString name = Controller::kindName(m_ctl->kind());
+    if (m_ctl->connection() != Controller::Connection::Connected || !m_ctl->instrument()) return QStringLiteral("Not connected (%1)").arg(name);
+    return m_ctl->simulated() ? QStringLiteral("Practice run: simulated %1").arg(name) : QStringLiteral("Connected to %1 S/N %2").arg(name, m_info.serial);
+}
+
 void MainWindow::updateInstrument() {
-    const bool instrument = !m_instrument->filesOnly() && !m_instrument->simulator();
+    const bool instrument = !m_instrument->simulator();
+    if (m_practice) m_practice->setChecked(!instrument), m_practice->setEnabled(!m_ctl->isBusy());
     m_instrument->setEnabled(!m_ctl->isBusy());
-    m_connect->setVisible(instrument);                // files and the simulator have nothing to connect
+    m_connect->setVisible(instrument);                // the practice run has nothing to connect
     m_connect->setEnabled(!m_ctl->isBusy());
     if (m_simKind) m_simKind->setEnabled(!m_ctl->isBusy());
     m_connect->setText(m_ctl->connection() == Controller::Connection::Connected && m_ctl->instrument() ? QStringLiteral("Disconnect")
@@ -751,7 +782,7 @@ QString MainWindow::mollyFileRefusal() const {
 }
 
 void MainWindow::reconnectMolly() {
-    if (m_instrument->key() == kindKey(Controller::Kind::Molly) && m_connectTried && !m_ctl->isBusy())   // (never the first connection)
+    if (!m_instrument->simulator() && m_instrument->key() == kindKey(Controller::Kind::Molly) && m_connectTried && !m_ctl->isBusy())   // (never the first connection)
         connectInstrument(false);
 }
 
@@ -769,7 +800,7 @@ MollyConnectDialog* MainWindow::openMollyConnect() {
     connect(d, &MollyConnectDialog::stored, this, [this](const QString& ns) {
         addLog(ns == lr::molly::kPlaceholderNs ? QStringLiteral("Molly connection stored")
                                                : QStringLiteral("Molly connection stored (namespace from the device)"));
-        if (!m_ctl->isBusy() && m_instrument->key() == kindKey(Controller::Kind::Molly)) connectInstrument(false);
+        if (!m_ctl->isBusy() && !m_instrument->simulator() && m_instrument->key() == kindKey(Controller::Kind::Molly)) connectInstrument(false);
     });
     connect(d, &QDialog::finished, this, [this](int r) {
         if (r != MollyConnectDialog::kLoadFile)
@@ -934,8 +965,7 @@ void MainWindow::onStatus(const StatusView& status) {
     m_status = status;
     StatusView st = status;
     if (!m_ctl->instrument() && !m_ctl->isBusy()) {   // nothing connected, and nothing being looked for
-        if (m_instrument->filesOnly()) st.connection = QStringLiteral("files only");
-        else if (!m_connectTried) st.connection = QStringLiteral("not connected");
+        if (!m_connectTried) st.connection = QStringLiteral("not connected");
     }
     m_strip->update(st);
     updateInstrument();
@@ -963,7 +993,7 @@ void MainWindow::onConnected(const InstrumentInfo& info) {
 
 void MainWindow::onConnectFailed(const QString& msg) {
     addLog(QStringLiteral("No instrument: ") + msg.section(QLatin1Char('\n'), 0, 0));
-    if (m_instrument->simulator()) {                  // nothing to connect again: files only
+    if (m_instrument->simulator()) {                  // nothing to connect again
         m_instrument->select(InstrumentMenu::filesKey());
         m_connectTried = false;
         updateInstrument();
@@ -1059,7 +1089,7 @@ void MainWindow::repairDrivers() {
         return;
     }
     // connected again afterwards only when the Cora was connected, or Connect had failed for want of the driver
-    const auto coraWanted = [this] { return m_instrument->key() == kindKey(Controller::Kind::Cora) && m_connectTried; };
+    const auto coraWanted = [this] { return !m_instrument->simulator() && m_instrument->key() == kindKey(Controller::Kind::Cora) && m_connectTried; };
     const bool again = coraWanted();
     if (m_ctl->instrument() && !m_ctl->simulated() && !m_ctl->connectedToMolly()) {   // (Molly: the network, no USB driver)
         m_measure->setReady(false);
@@ -1219,6 +1249,7 @@ void MainWindow::signIn(const lr::User& user) {
     }
     m_user = user;
     m_signedIn = true;
+    m_signedInFromOutside = m_commands && m_commands->running();   // may not measure: nobody is at the instrument
     MeasurePage::setUserSlug(user.slug);
     const bool resumed = !m_resumeSlug.isEmpty() && m_resumeSlug == user.slug;
     if (resumed && !m_resumeFolder.isEmpty() && QDir(m_resumeFolder).exists()) m_measure->setFolder(m_resumeFolder);

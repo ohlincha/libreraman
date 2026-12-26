@@ -13,6 +13,7 @@ endpoints:
   GET /standards
   GET /log
   POST /match
+  POST /window
 limits:
 {
     "averages": [

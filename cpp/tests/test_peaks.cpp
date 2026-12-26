@@ -9,6 +9,8 @@
 //    |delta| <= 0.01 * stderr + 1e-8 |value| (observed: < 2e-4 * stderr); standard errors 1 %, eta 0.01,
 //    areas 1e-4 relative + 0.02 * error-derived spread, R^2 1e-8, RMS 1e-6 relative, model and
 //    component curves 1e-4 of the model's maximum.
+#include <array>
+#include <random>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QtTest>
@@ -26,8 +28,10 @@ peaks::Peak peakFrom(const QJsonObject& o) {
     peaks::Peak p;
     p.position = o["position"].toDouble();
     p.height = o["height"].toDouble();
-    p.fwhm = o["fwhm"].toDouble();
-    p.area = o["area"].toDouble();
+    p.fwhm = o["fwhm"].toDouble(NAN);                    // null: a neighbour makes it unreadable
+    p.area = o["area"].toDouble(NAN);
+    p.width = o["width"].toDouble(NAN);
+    p.overlap = o["overlap"].toDouble(NAN);
     p.snr = o["snr"].toDouble();
     p.shoulder = o["shoulder"].toBool();
     return p;
@@ -37,14 +41,45 @@ QString comparePeaks(const std::vector<peaks::Peak>& a, const QJsonArray& e, dou
     if (a.size() != size_t(e.size())) return QString("%1 peaks, expected %2").arg(a.size()).arg(e.size());
     for (size_t i = 0; i < a.size(); ++i) {
         const peaks::Peak p = peakFrom(e[int(i)].toObject());
-        const double av[] = {a[i].position, a[i].height, a[i].fwhm, a[i].area, a[i].snr};
-        const double ev[] = {p.position, p.height, p.fwhm, p.area, p.snr};
-        for (int k = 0; k < 5; ++k)
-            if (!golden::close(av[k], ev[k], 1e-12, rtol))
+        const double av[] = {a[i].position, a[i].height, a[i].fwhm, a[i].area, a[i].snr, a[i].width, a[i].overlap};
+        const double ev[] = {p.position, p.height, p.fwhm, p.area, p.snr, p.width, p.overlap};
+        for (int k = 0; k < 7; ++k)
+            if (std::isnan(av[k]) != std::isnan(ev[k]) || (!std::isnan(av[k]) && !golden::close(av[k], ev[k], 1e-12, rtol)))
                 return QString("peak %1 field %2: %3 vs %4").arg(i).arg(k).arg(av[k], 0, 'g', 17).arg(ev[k], 0, 'g', 17);
         if (a[i].shoulder != p.shoulder) return QString("peak %1: shoulder flag").arg(i);
     }
     return {};
+}
+
+}  // namespace
+
+namespace {
+
+// Synthetic bands on a slope with a fixed noise pattern; the widths must come back with every shape that can
+// describe them, whatever start widths the overlapped picks give.
+struct Band { double x0, h, w; };
+std::pair<Vec, Vec> synthetic(const std::vector<Band>& bands, double noise) {
+    Vec xs, ys;
+    quint32 state = 12345;
+    auto uniform = [&] { state = state * 1664525u + 1013904223u; return (state >> 8) / 16777216.0; };
+    for (double v = 100; v < 1900; v += 1.5) {
+        double s = 20 + 0.02 * v, n = 0;
+        for (const Band& b : bands) s += peaks::lorentz(v, b.h, b.x0, b.w);
+        for (int i = 0; i < 12; ++i) n += uniform();
+        xs.push_back(v);
+        ys.push_back(s + noise * (n - 6));
+    }
+    return {xs, ys};
+}
+std::vector<peaks::Peak> guess(const std::vector<std::pair<double, double>>& posWidth) {
+    std::vector<peaks::Peak> g;
+    for (const auto& [pos, w] : posWidth) {
+        peaks::Peak p;
+        p.position = pos;
+        p.fwhm = p.width = w;
+        g.push_back(p);
+    }
+    return g;
 }
 
 }  // namespace
@@ -86,6 +121,67 @@ private slots:
             sawShoulder |= v.toObject()["shoulder"].toBool();
         QVERIFY(sawShoulder);
         QVERIFY(peaks::pick({1, 2, 3}, {1, 5, 1}).empty());
+    }
+
+    // Pairs with known widths: a FWHM that is shown is right, an unreadable one is empty with the neighbour's position.
+    void overlappingPairs() {
+        std::mt19937 rng(7);
+        std::normal_distribution<double> gauss;
+        Vec px;
+        for (double v = 100; v < 1900; v += 1.5) px.push_back(v);
+        auto noisy = [&](bool g2, const std::vector<std::array<double, 3>>& bands, double slope, double sigma) {
+            Vec v;
+            for (double t : px) {
+                double s = slope * (t - 100) + sigma * gauss(rng);
+                for (const auto& b : bands) s += g2 ? peaks::gauss(t, b[0], b[1], b[2]) : peaks::lorentz(t, b[0], b[1], b[2]);
+                v.push_back(s);
+            }
+            return v;
+        };
+        int shown = 0, wrong = 0, empty = 0;
+        double worst = 0;
+        for (bool g2 : {false, true})
+            for (double ratio : {1.0, 1.5, 2.0, 3.0, 5.0, 10.0})
+                for (double sep : {0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0})
+                    for (double w : {12.0, 30.0})
+                        for (double slope : {0.0, 0.2})
+                            for (int t = 0; t < 3; ++t) {
+                                const double p2 = 1000 + sep * w;
+                                std::vector<peaks::Peak> pk;
+                                for (const auto& p : peaks::pick(px, noisy(g2, {{1000, 1000, w}, {1000 / ratio, p2, w}}, slope, 5)))
+                                    if (p.position > 1000 - w / 2 && p.position < p2 + w / 2 && p.width > w / 4) pk.push_back(p);
+                                if (pk.size() < 2) continue;                  // one maximum: one band
+                                for (const auto& p : pk) {
+                                    QCOMPARE(std::isnan(p.fwhm), std::isnan(p.area));
+                                    QCOMPARE(std::isnan(p.fwhm), !std::isnan(p.overlap));
+                                    if (std::isnan(p.fwhm)) { ++empty; continue; }
+                                    ++shown;
+                                    worst = std::max(worst, std::abs(p.fwhm / w - 1));
+                                    wrong += std::abs(p.fwhm / w - 1) > 0.15;
+                                }
+                            }
+        qInfo("pairs: %d shown, %d over 15 %%, worst %.0f %%, %d empty", shown, wrong, 100 * worst, empty);
+        QVERIFY(shown > 400 && empty > 300);
+        QVERIFY2(wrong <= shown / 50 && worst < 0.3, "FWHM shown for overlapping peaks");
+        // a peak that stands alone, also with a weak shoulder, keeps its numbers
+        for (bool g2 : {false, true})
+            for (double w : {8.0, 15.0, 40.0})
+                for (double slope : {0.0, 0.3})
+                    for (double weak : {0.0, 0.05, 0.1})
+                        for (double sigma : {5.0, 50.0}) {
+                            const auto all = peaks::pick(px, noisy(g2, {{1000, 1000, w}, {1000 * weak, 1000 + w, w}}, slope, sigma));
+                            const auto it = std::max_element(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.height < b.height; });
+                            QVERIFY(it != all.end());
+                            QVERIFY(std::isfinite(it->fwhm) && std::isfinite(it->area) && std::isnan(it->overlap));
+                        }
+        // two strong bands 26 cm-1 apart, FWHM 31: neither can be read, positions and heights stay
+        std::vector<peaks::Peak> two;
+        for (const auto& p : peaks::pick(px, noisy(false, {{800, 763, 31}, {780, 789, 31}}, 0, 3)))
+            if (p.height > 500) two.push_back(p);
+        QCOMPARE(int(two.size()), 2);
+        QCOMPARE(two[0].overlap, two[1].position);
+        QCOMPARE(two[1].overlap, two[0].position);
+        QVERIFY(std::isnan(two[0].fwhm) && std::isnan(two[1].fwhm) && two[0].height > 900);
     }
 
     void pickSimulator() {
@@ -204,6 +300,48 @@ private slots:
         } catch (const Error& ex) {
             QCOMPARE(QString(ex.what()), g["fit_error"].toString());
         }
+    }
+
+    void overlappingWidths() {
+        const std::vector<Band> pair{{763, 1500, 31}, {789, 1460, 31}}, triplet{{740, 900, 25}, {765, 1500, 25}, {792, 700, 25}},
+            unequal{{760, 1500, 20}, {795, 600, 45}};
+        const std::vector<std::vector<std::pair<double, double>>> poor{{{763, 56}, {789, 8.5}}, {{741, 10}, {765, 70}, {791, 9}}, {{760, 60}, {793, 8}}};
+        const std::vector<std::vector<Band>> all{pair, triplet, unequal};
+        for (size_t c = 0; c < all.size(); ++c) {
+            const auto [xs, ys] = synthetic(all[c], 3);
+            for (const char* shape : {"pvoigt", "voigt", "lorentz"}) {
+                const peaks::FitResult r = peaks::fit(xs, ys, {600, 1000}, guess(poor[c]), shape);
+                QCOMPARE(r.peaks.size(), all[c].size());
+                for (size_t k = 0; k < r.peaks.size(); ++k) {
+                    const peaks::FitPeak& p = r.peaks[k];
+                    const QString what = QString("case %1 %2 peak %3: FWHM %4 ± %5").arg(c).arg(shape).arg(k).arg(p.fwhm).arg(p.fwhmErr);
+                    QVERIFY2(std::abs(p.fwhm / all[c][k].w - 1) < 0.05, qPrintable(what));
+                    QVERIFY2(std::abs(p.position - all[c][k].x0) < 0.5, qPrintable(what));
+                    QVERIFY2(p.uncertainty().isEmpty(), qPrintable(what + p.uncertainty()));
+                }
+            }
+        }
+        // picked by the program itself
+        const auto [xs, ys] = synthetic(pair, 3);
+        for (const peaks::FitPeak& p : peaks::fit(xs, ys, {600, 1000}).peaks) QVERIFY(std::abs(p.fwhm - 31) < 1);
+    }
+
+    void isolatedPeakUnchanged() {              // the same numbers alone and beside a distant band
+        const auto [xs, ys] = synthetic({{700, 1000, 20}, {1300, 800, 25}}, 5);
+        const peaks::FitPeak a = peaks::fit(xs, ys, {500, 1500}, guess({{700, 20}, {1300, 25}})).peaks[0],
+                             b = peaks::fit(xs, ys, {600, 800}, guess({{700, 20}})).peaks[0];
+        QVERIFY(std::abs(a.fwhm - b.fwhm) < 2 * b.fwhmErr && std::abs(b.fwhm - 20) < 4 * b.fwhmErr);
+        QVERIFY(!a.widthUncertain && !b.widthUncertain && std::isnan(b.overlap));
+        QVERIFY(b.areaErr > 0 && b.areaErr < 0.1 * b.area);
+    }
+
+    void undecidedWidthSaysSo() {               // half a width apart in strong noise
+        const auto [xs, ys] = synthetic({{763, 300, 30}, {775, 200, 30}}, 25);
+        const peaks::FitResult r = peaks::fit(xs, ys, {600, 1000}, guess({{763, 30}, {776, 10}}));
+        QVERIFY(r.peaks[0].widthUncertain || r.peaks[1].widthUncertain);
+        for (const peaks::FitPeak& p : r.peaks)
+            if (p.widthUncertain) QVERIFY2(p.uncertainty().startsWith("width uncertain: overlaps with 7"), qPrintable(p.uncertainty()));
+        QVERIFY(r.table().contains("width uncertain"));
     }
 
     void table() {          // formatting, with the Python numbers

@@ -1,3 +1,4 @@
+#include "setcommand.h"
 #include "datapage.h"
 #include "flowlayout.h"
 #include "page.h"
@@ -170,6 +171,12 @@ DataPage::DataPage(QWidget* parent) : QWidget(parent) {
         return s;
     };
     build();
+    for (QObject* o : {static_cast<QObject*>(m_offset), static_cast<QObject*>(m_angle)}) setCommand(o, o == m_offset ? "data.stacked-offset-slider" : "data.stacked-angle-slider");
+    setCommands("data", {
+        {m_list, "spectra"}, {m_mode, "view"}, {m_norm, "normalise"}, {m_baseline, "baseline"}, {m_strength, "baseline-stiffness"},
+        {m_fitMin, "baseline-from-shift"}, {m_plot, "plot"}, {m_heat, "map-plot"}, {m_profile, "fit-profile"}, {m_table, "peak-table"},
+        {m_snr, "peaks-min-signal-to-noise"}, {m_pickOn, "peaks-found-on"}, {m_labels, "peak-labels"}, {m_maxComp, "fit-max-peaks"},
+        {m_diff, "difference"}, {m_mono, "one-colour"}, {m_bandOrganic, "bands-organic"}, {m_bandInorganic, "bands-inorganic"}});
 }
 
 DataPage::~DataPage() = default;
@@ -250,7 +257,7 @@ void DataPage::build() {
     m_strength->setDecimals(1);
     m_strength->setValue(6.0);
     m_strength->setEnabled(false);
-    m_strength->setToolTip(tr("<p>Baseline stiffness 0–10: larger = smoother baseline</p>"));
+    m_strength->setToolTip(tr("<p>Baseline stiffness, 0 (follows the spectrum) to 10 (nearly straight)</p>"));
     connect(m_baseline, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] {
         const QString k = baselineMethod();
         if (k != QLatin1String("none")) m_lastBaseline = k;
@@ -268,7 +275,7 @@ void DataPage::build() {
     m_fitMin->setRange(0, 1000);
     m_fitMin->setSingleStep(10);
     m_fitMin->setValue(int(processing::kBaselineFitMin));
-    m_fitMin->setPrefix(tr("fit from "));
+    m_fitMin->setPrefix(tr("from "));
     m_fitMin->setSuffix(tr(" cm⁻¹"));
     m_fitMin->setToolTip(tr("<p>The baseline is fitted from this shift upwards; below it the corrected spectrum is "
                             "zero.</p>"));
@@ -299,7 +306,7 @@ void DataPage::build() {
                                tr("<p>Offset between stacked spectra, in % of the tallest spectrum: type a value to "
                                   "draw figures the same way each time.</p>")));
     bar2->addSpacing(8);
-    bar2->addWidget(new QLabel(tr("angle")));
+    bar2->addWidget(new QLabel(tr("Stacking angle")));
     m_angle = new QSlider(Qt::Horizontal);
     m_angle->setRange(-60, 60);
     m_angle->setValue(0);
@@ -348,7 +355,7 @@ void DataPage::build() {
     m_addLibBtn->setEnabled(false);
     connect(m_addLibBtn, &QPushButton::clicked, this, &DataPage::addToLibraryDialog);
     bar->addWidget(m_addLibBtn);
-    m_matchBtn = new QPushButton(tr("Match"));
+    m_matchBtn = new QPushButton(tr("Match library"));
     m_matchBtn->setToolTip(tr("<p>Identify a spectrum: rank the library entries against it (Library area, Match "
                               "tab). With several ticked spectra you choose which.</p>"));
     m_matchBtn->setEnabled(false);
@@ -460,10 +467,10 @@ void DataPage::build() {
     m_snr->setDecimals(1);
     m_snr->setSingleStep(1.0);
     m_snr->setValue(8.0);
-    m_snr->setToolTip(tr("<p>Sensitivity of the peak picking: minimum peak height (prominence) over the noise</p>"));
+    m_snr->setToolTip(tr("<p>Lowest peak listed: height above its surroundings (prominence) / noise (standard deviation, 1σ)</p>"));
     connect(m_snr, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &DataPage::peaksChanged);
     prow->addWidget(m_snr);
-    prow->addWidget(new QLabel(tr("on")));
+    prow->addWidget(new QLabel(tr("in")));
     m_pickOn = new QComboBox;
     m_pickOn->addItems({tr("processed"), tr("raw")});
     m_pickOn->setToolTip(tr("<p>Pick the peaks on the spectrum as shown (processed) or on the unprocessed data</p>"));
@@ -485,9 +492,10 @@ void DataPage::build() {
         if (hasFit()) refit();
     });
     prow->addWidget(m_profile);
-    prow->addWidget(new QLabel(tr("max.")));
     m_maxComp = new QSpinBox;
     m_maxComp->setRange(1, 40);
+    m_maxComp->setPrefix(QStringLiteral("≤ "));
+    m_maxComp->setSuffix(tr(" peaks"));
     m_maxComp->setValue(12);
     m_maxComp->setToolTip(tr("<p>Maximum number of fit components: if the fit window holds more peaks, the "
                              "strongest are fitted</p>"));
@@ -495,9 +503,10 @@ void DataPage::build() {
         if (hasFit()) refit();
     });
     prow->addWidget(m_maxComp);
-    auto* fit = new QPushButton(tr("Fit peaks in view"));
-    fit->setToolTip(tr("<p>Fit the peaks of the current spectrum in the visible range (at most “max.” "
-                       "components). Drag the shaded fit window or its edges to fit another range.</p>"));
+    auto* fit = new QPushButton(tr("Fit peaks"));
+    setCommand(fit, "data.fit-peaks-in-view");
+    fit->setToolTip(tr("<p>Fit the peaks of the current spectrum in the visible range (at most the number of bands set). "
+                       "Drag the shaded fit window or its edges to fit another range.</p>"));
     connect(fit, &QPushButton::clicked, this, [this] { fitView(); });
     prow->addWidget(fit);
     auto* clr = new QPushButton(tr("Clear fit"));
@@ -509,9 +518,18 @@ void DataPage::build() {
     prow->addWidget(clr);
     rv->addLayout(prow);
     m_table = new QTableWidget(0, 7);
-    m_table->setHorizontalHeaderLabels({QStringLiteral("position (cm⁻¹)"), QStringLiteral("±"), tr("height"),
-                                        QStringLiteral("FWHM (cm⁻¹)"), tr("area"), tr("S/N or η"),
+    m_table->setHorizontalHeaderLabels({QStringLiteral("position (cm⁻¹)"), QStringLiteral("± (cm⁻¹)"), tr("height"),
+                                        QStringLiteral("FWHM (cm⁻¹)"), QString(), tr("S/N"),
                                         tr("possible assignment")});
+    const QString heads[] = {tr("Maximum of the smoothed peak; after a fit, of the fitted band"), tr("Standard error of the fitted position"),
+                             tr("Height above the baseline, in the unit of the intensity axis"),
+                             tr("Full width at half maximum. Without a fit: at half the height above the surroundings; too small for "
+                                "overlapping peaks."),
+                             QString(),   // setAreaHeading
+                             tr("S/N: height above the surroundings / noise (1σ). After a fit: η, Lorentzian fraction 0–1. Carbon D/G: q "
+                                "of the BWF band.")};
+    for (int c = 0; c < 6; ++c) m_table->horizontalHeaderItem(c)->setToolTip(QStringLiteral("<p>%1</p>").arg(heads[c]));
+    setAreaHeading(false);
     m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     m_table->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Interactive);
     m_table->setColumnWidth(6, 260);
@@ -809,7 +827,7 @@ void DataPage::strengthMode(bool reset) {
         m_strength->setDecimals(1);
         m_strength->setRange(0.0, 10.0);
         m_strength->setSingleStep(0.5);
-        m_strength->setToolTip(tr("<p>Baseline stiffness 0–10: larger = smoother baseline</p>"));
+        m_strength->setToolTip(tr("<p>Baseline stiffness, 0 (follows the spectrum) to 10 (nearly straight)</p>"));
         if (reset) m_strength->setValue(6.0);
     }
 }
@@ -896,6 +914,7 @@ void DataPage::updateSwatches() {
 QSpinBox* DataPage::linkedSpin(QSlider* slider, const QString& suffix, const QString& tip) {
     // a number box next to a slider, both ways: the slider for a quick look, the box for an exact value
     auto* box = new QSpinBox;
+    setCommand(box, slider == m_offset ? "data.stacked-offset" : "data.stacked-angle");
     box->setRange(slider->minimum(), slider->maximum());
     box->setValue(slider->value());
     box->setSuffix(suffix);
@@ -971,7 +990,7 @@ void DataPage::redraw() {
         const size_t n = rows.size();
         for (int k = 0; k < kMaxCurves; ++k)
             sub.push_back(rows[size_t(std::llround(double(k) * double(n - 1) / double(kMaxCurves - 1)))]);
-        thinned = tr("showing %1 of %2 ticked spectra (heat map: all)").arg(kMaxCurves).arg(n);
+        thinned = tr("%1 of %2 ticked spectra drawn. Heat map: all.").arg(kMaxCurves).arg(n);
         rows = std::move(sub);
     }
     QStringList problems;
@@ -1008,7 +1027,7 @@ void DataPage::redraw() {
         });
     }
     if (!problems.isEmpty()) {
-        m_baseNote = tr("processing failed, shown unprocessed: %1").arg(problems.join("; "));
+        m_baseNote = tr("Processing failed; shown unprocessed: %1").arg(problems.join("; "));
         m_note->setToolTip(problems.join('\n'));
     } else if (!thinned.isEmpty()) {
         m_baseNote = thinned;
@@ -1063,7 +1082,7 @@ void DataPage::redraw() {
             m_heatItem->setColorBarVisible(true);
             m_heatItem->setColorBarLabel(tr("intensity"));
         } else {
-            m_baseNote = tr("heat map: the ticked spectra have no common x range");
+            m_baseNote = tr("No heat map: the ticked spectra share no Raman shift range.");
         }
     } else {
         double span = 0;
@@ -1139,6 +1158,24 @@ void DataPage::fillPeakRow(const std::vector<std::pair<double, int>>& values) {
     }
 }
 
+// The last row shows `p`: a width or area the data do not decide is marked ≈ and says why (see peaks::FitPeak).
+void DataPage::markUncertain(const peaks::FitPeak& p) {
+    const QString note = p.uncertainty();
+    if (note.isEmpty()) return;
+    const int r = m_table->rowCount() - 1;
+    QTableWidgetItem* last = m_table->item(r, 6);
+    if (!last) m_table->setItem(r, 6, last = new QTableWidgetItem);
+    last->setText(note + (last->text().isEmpty() ? QString() : "; " + last->text()));
+    const QString tip = tr("<p>FWHM %1 ± %2 cm⁻¹, area %3 ± %4. Other widths fit the spectrum about as well.</p>")
+                            .arg(py::fixed(p.fwhm, 1), py::fixed(p.fwhmErr, 1), py::fixed(p.area, heightDecimals()),
+                                 py::fixed(p.areaErr, heightDecimals()));
+    for (int c : {3, 4, 6}) {
+        QTableWidgetItem* it = m_table->item(r, c);
+        if (c == 4 || (c == 3 && p.widthUncertain)) it->setText(QStringLiteral("≈ ") + it->text());
+        it->setToolTip(tip);
+    }
+}
+
 // ------------------------------------------------------------------------------------------- band help
 QString DataPage::assignmentText(double position, int max) const {
     const bool org = m_bandOrganic && m_bandOrganic->isChecked();
@@ -1174,7 +1211,7 @@ void DataPage::setBandHelp(bool organic, bool inorganic) {
 void DataPage::updateBandStrip() {
     const bool org = m_bandOrganic && m_bandOrganic->isChecked();
     const bool inorg = m_bandInorganic && m_bandInorganic->isChecked();
-    m_plot->setHeadroom(org || inorg ? 0.32 : 0.08);  // room above the curves for the band strip
+    m_plot->setHeadroom(m_baseHeadroom = org || inorg ? 0.32 : 0.08);  // room above the curves for the band strip
     if (!org && !inorg) {
         if (m_bandStrip)
             m_plot->removeItem(m_bandStrip);
@@ -1236,21 +1273,22 @@ namespace {
 
 constexpr double kSameTol = 3.0;                // cm⁻¹: a removed/added peak matches a picked one
 
-// A peak added by hand at x (already snapped to a data point): height there, width/area/S/N from a local
-// pick at low threshold if one lies close (else FWHM 10 cm⁻¹, the fit's default start width).
+// A peak added by hand at x (already snapped to a data point): height there, FWHM/area/S/N from a local
+// pick at low threshold if one lies close (else no FWHM; 10 cm⁻¹ is only the fit's start width).
 peaks::Peak manualPeak(const Vec& x, const Vec& y, double pos) {
     peaks::Peak p;
     p.position = pos;
     p.height = interp1(pos, x, y);
-    p.fwhm = 10.0;
-    p.area = NaN;
+    p.fwhm = p.area = NaN;
+    p.width = 10.0;
     try {
         const double noise = peaks::noiseLevel(y);
         if (noise > 0) p.snr = p.height / noise;
         for (const peaks::Peak& q : peaks::pick(x, y, 1.0, 2.0, false, pos - 30.0, pos + 30.0))
             if (std::abs(q.position - pos) <= kSameTol) {
-                p.fwhm = q.fwhm;
-                p.area = q.area;
+                p.width = q.width;
+                p.fwhm = q.width;                          // as pick() measures it; markOverlaps() checks it
+                p.area = p.height * p.fwhm * 1.064;
                 break;
             }
     } catch (const std::exception&) {
@@ -1266,16 +1304,24 @@ std::vector<peaks::Peak> DataPage::peaksOf(int row) const {
     const Entry& e = m_entries[size_t(row)];
     const auto [x, y] = pickData(row);
     try {
-        for (const peaks::Peak& p : peaks::pick(x, y, peakSnr(), 2.0, false, kMinPeakShift)) {
-            const bool removed = std::any_of(e.removedPeaks.begin(), e.removedPeaks.end(),
-                                             [&](double r) { return std::abs(r - p.position) <= kSameTol; });
-            if (!removed) out.push_back(p);
-        }
+        out = peaks::pick(x, y, peakSnr(), 2.0, false, kMinPeakShift);
     } catch (const std::exception&) {
         // too few points etc.: only the added peaks
     }
-    for (double a : e.addedPeaks) out.push_back(manualPeak(x, y, a));
-    std::sort(out.begin(), out.end(), [](const peaks::Peak& a, const peaks::Peak& b) { return a.position < b.position; });
+    if (!e.addedPeaks.empty()) {                            // a peak added by hand can overlap a picked one
+        for (peaks::Peak& p : out) p.overlap = NaN;
+        for (double a : e.addedPeaks) out.push_back(manualPeak(x, y, a));
+        std::sort(out.begin(), out.end(), [](const peaks::Peak& a, const peaks::Peak& b) { return a.position < b.position; });
+        Vec cx, cy;
+        for (std::size_t i = 0; i < x.size() && i < y.size(); ++i)
+            if (x[i] >= kMinPeakShift) { cx.push_back(x[i]); cy.push_back(y[i]); }
+        peaks::markOverlaps(cx, cy, out);
+    }
+    // removed peaks last: a neighbour in the way is there whether it is in the table or not
+    out.erase(std::remove_if(out.begin(), out.end(), [&](const peaks::Peak& p) {
+        return std::any_of(e.removedPeaks.begin(), e.removedPeaks.end(), [&](double r) { return std::abs(r - p.position) <= kSameTol; })
+               && std::none_of(e.addedPeaks.begin(), e.addedPeaks.end(), [&](double a) { return std::abs(a - p.position) < 1e-9; });
+    }), out.end());
     return out;
 }
 
@@ -1316,7 +1362,7 @@ bool DataPage::addPeakAt(double x) {
     const auto [xs, ys] = pickData(row);
     if (xs.size() < 2 || x < xs.front() || x > xs.back()) return false;
     if (x < kMinPeakShift) {
-        setNote(tr("no peaks below %1 cm⁻¹").arg(int(kMinPeakShift)));
+        setNote(tr("No peaks below %1 cm⁻¹.").arg(int(kMinPeakShift)));
         return false;
     }
     // snap to the highest point within ±3 cm⁻¹ (a click is rarely exactly on the top)
@@ -1328,7 +1374,7 @@ bool DataPage::addPeakAt(double x) {
     Entry& e = m_entries[size_t(row)];
     for (const peaks::Peak& p : peaksOf(row))
         if (std::abs(p.position - pos) <= 1.5) {
-            setNote(tr("there is a peak at %1 cm⁻¹ already").arg(py::fixed(p.position, 1)));
+            setNote(tr("Peak at %1 cm⁻¹ already listed.").arg(py::fixed(p.position, 1)));
             return false;
         }
     const auto rem = std::find_if(e.removedPeaks.begin(), e.removedPeaks.end(),
@@ -1377,14 +1423,36 @@ PeakLabels* DataPage::peakLabelItem(int row) const {
     return nullptr;
 }
 
+// The area from the height and the width of a peak is not the area of a fitted band: the heading says which it is.
+void DataPage::setAreaHeading(bool fitted) {
+    QTableWidgetItem* h = m_table->horizontalHeaderItem(4);
+    h->setText(fitted ? tr("area (fit)") : tr("area (Gaussian)"));
+    h->setToolTip(fitted ? tr("<p>Area of the fitted band, intensity × cm⁻¹</p>")
+                         : tr("<p>Height × FWHM × 1.064, intensity × cm⁻¹. A Lorentzian band has 1.48 times this: fit the peaks for "
+                              "the area.</p>"));
+}
+
 void DataPage::updatePeaks() {
     if (!hasFit()) {
+        m_table->horizontalHeaderItem(5)->setText(tr("S/N"));
+        setAreaHeading(false);
         m_table->setRowCount(0);
         const int r = currentRow();
         if (r >= 0 && r < count()) {
             const int dh = heightDecimals();
-            for (const peaks::Peak& p : peaksOf(r))
+            const std::vector<peaks::Peak> pk = peaksOf(r);
+            for (std::size_t k = 0; k < pk.size(); ++k) {
+                const peaks::Peak& p = pk[k];
                 fillPeakRow({{p.position, 1}, {NaN, 2}, {p.height, dh}, {p.fwhm, 1}, {p.area, dh}, {p.snr, 2}});
+                for (int c : {3, 4})
+                    if (QTableWidgetItem* it = m_table->item(m_table->rowCount() - 1, c); it->text().isEmpty()) it->setText(QStringLiteral("—"));
+                if (std::isnan(p.overlap)) continue;
+                QTableWidgetItem* it = m_table->item(m_table->rowCount() - 1, 6);
+                const QString a = it->text();
+                it->setText(tr("overlaps with %1: fit the peaks").arg(py::fixed(p.overlap, 0)) + (a.isEmpty() ? QString() : "; " + a));
+                const QString tip = tr("<p>FWHM and area cannot be read: overlaps with %1 cm⁻¹. Fit the peaks.</p>").arg(py::fixed(p.overlap, 1));
+                for (int c : {3, 4, 6}) m_table->item(m_table->rowCount() - 1, c)->setToolTip(tip);
+            }
         }
     }
     updatePeakOverlay();
@@ -1400,6 +1468,7 @@ void DataPage::updatePeakOverlay() {
     if (mode == Labels::Off || m_drawn.empty()) return;
     const int cur = currentRow();
     const PlotPalette& pal = m_plot->plotPalette();
+    int stacked = 0;                                // highest label row above the tall peaks
     for (const Drawn& d : m_drawn) {
         if (mode == Labels::Current && d.row != cur) continue;
         const fileio::DataSpectrum& sp = m_entries[size_t(d.row)].sp;
@@ -1420,8 +1489,16 @@ void DataPage::updatePeakOverlay() {
             m_peakMarks = m_plot->addScatter(pos, std::move(my), pal.accent, 5, Marker::Diamond);
             m_peakMarks->setAutoScale(false);
             m_peakMarks->setZValue(6);
+            // labels of neighbouring peaks are stacked: room for the upper ones above the tallest peaks
+            double top = 0;
+            for (double v : y) top = std::max(top, v);
+            const std::vector<int> lv = l->levels(m_plot->xRange().span());
+            for (std::size_t k = 0; k < pos.size() && k < lv.size(); ++k)
+                if (interp1(pos[k], x, y) > 0.8 * top) stacked = std::max(stacked, lv[k] % 3);
         }
     }
+    const double room = std::max(m_baseHeadroom, 0.08 + 0.08 * stacked);
+    if (room != m_plot->headroom()) m_plot->setHeadroom(room);
 }
 
 void DataPage::plotClicked(const QPointF& data, Qt::MouseButton button) {
@@ -1545,7 +1622,7 @@ bool DataPage::fitRange(double lo, double hi, QString* error) {
                   [](const peaks::Peak& a, const peaks::Peak& b) { return a.position < b.position; });
     }
     auto fail = [&](const QString& why) {
-        const QString msg = tr("no fit in %1–%2 cm⁻¹: %3").arg(py::fixed(lo, 0), py::fixed(hi, 0), why);
+        const QString msg = tr("No fit in %1–%2 cm⁻¹: %3").arg(py::fixed(lo, 0), py::fixed(hi, 0), why);
         if (error) *error = msg;
         if (m_fitRegion) {                      // a dragged fit window: no fit there now
             for (PlotItem* it : m_fitItems) m_plot->removeItem(it);
@@ -1560,7 +1637,7 @@ bool DataPage::fitRange(double lo, double hi, QString* error) {
         return false;
     };
     if (guesses.empty())
-        return fail(tr("no peaks (lower S/N, or click the plot to add one)"));
+        return fail(tr("no peaks. Lower “S/N ≥” or Ctrl+click the plot to add one."));
     peaks::FitResult res;
     try {
         res = peaks::fit(sp.x, y, {lo, hi}, guesses, m_profile->currentText());
@@ -1596,16 +1673,20 @@ bool DataPage::fitRange(double lo, double hi, QString* error) {
         m_fitRegion->setRegion(lo + dx, hi + dx);
     }
     m_table->setRowCount(0);
+    m_table->horizontalHeaderItem(5)->setText(QStringLiteral("η"));
+    setAreaHeading(true);
     const int dh = heightDecimals();
-    for (const peaks::FitPeak& p : res.peaks)
+    for (const peaks::FitPeak& p : res.peaks) {
         fillPeakRow({{p.position, 1}, {p.positionErr, 2}, {p.height, dh}, {p.fwhm, 1}, {p.area, dh},
                      {p.eta ? *p.eta : NaN, 2}});
-    m_fitLabel->setText(QStringLiteral("%1 fit of %2 band(s) in %3–%4 cm⁻¹: R² = %5, RMS residual %6")
+        markUncertain(p);
+    }
+    m_fitLabel->setText(QStringLiteral("%1 fit, peaks: %2, range %3–%4 cm⁻¹: R² = %5, RMS residual %6 (intensity)")
                             .arg(res.shape)
                             .arg(res.peaks.size())
                             .arg(py::fixed(lo, 0), py::fixed(hi, 0), py::fixed(res.r2, 5), py::fixed(res.rms, 1)));
     if (inWindow > cap)
-        setNote(tr("fitted the %1 strongest of %2 peaks in the window (raise “max.” or zoom in for more)")
+        setNote(tr("Only the %1 highest of %2 peaks fitted. Raise “max.” or zoom in.")
                     .arg(cap)
                     .arg(inWindow));
     else
@@ -1628,7 +1709,7 @@ bool DataPage::carbonAnalysis(carbon::Model model, QString* error) {
         o.laserNm = carbon::laserOf(sp);
         r = carbon::analyse(sp.x, shownY(row), o);
     } catch (const std::exception& e) {
-        const QString msg = tr("no carbon D/G analysis: %1").arg(QString::fromUtf8(e.what()));
+        const QString msg = tr("No D/G analysis: %1").arg(QString::fromUtf8(e.what()));
         clearFit();                                    // no earlier result may stay to be copied or saved
         m_table->setRowCount(0);
         updatePeakOverlay();
@@ -1650,20 +1731,25 @@ bool DataPage::carbonAnalysis(carbon::Model model, QString* error) {
         m_fitPeaks[k].position = bands[k].position;
     m_fitShape = QStringLiteral("carbon ") + carbon::modelKey(model);
     m_table->setRowCount(0);
+    m_table->horizontalHeaderItem(5)->setText(tr("q (BWF)"));
+    setAreaHeading(true);
     const int dh = heightDecimals();
+    std::size_t shown = 0;
     for (const carbon::Band& b : bands) {
         fillPeakRow({{b.position, 1}, {b.positionErr, 2}, {b.height, dh}, {b.fwhm, 1}, {b.area, dh},
                      {b.q ? *b.q : NaN, 2}});
         auto* it = new QTableWidgetItem(b.name + QStringLiteral(" (carbon)"));
         m_table->setItem(m_table->rowCount() - 1, 6, it);
+        if (shown < m_fitPeaks.size()) markUncertain(m_fitPeaks[shown++]);
     }
-    m_fitLabel->setText(QStringLiteral("Carbon D/G (%1): I_D/I_G = %2 (area), %3 (height); L_a = %4 nm (λ = %6 nm%7); R² = %5")
+    m_fitLabel->setText(QStringLiteral("Carbon D/G (%1): I_D/I_G = %2 (areas), %3 (heights); L_a = %4 nm (from the areas, %6 nm laser%7); R² = %5")
                             .arg(carbon::modelName(model), py::fixed(r.idigArea, 3), py::fixed(r.idigHeight, 3),
                                  py::fixed(r.la, 1), py::fixed(r.fit.r2, 5))
                             .arg(r.laserNm, 0, 'g', 5)
                             .arg(carbon::laserOf(sp) ? QString() : tr(", assumed")));
     m_carbon = std::move(r);
     m_carbonSpectrum = sp.name;
+    m_carbonLaserKnown = carbon::laserOf(sp).has_value();
     setNote({});
     updatePeakOverlay();
     if (m_carbonTable) fillCarbonTable();
@@ -1672,6 +1758,7 @@ bool DataPage::carbonAnalysis(carbon::Model model, QString* error) {
 
 void DataPage::fillCarbonTable() {
     if (!m_carbonTable) return;
+    m_carbonTable->clearSpans();
     m_carbonTable->setRowCount(0);
     if (!m_carbon) return;
     for (const QStringList& r : m_carbon->rows()) {
@@ -1681,6 +1768,11 @@ void DataPage::fillCarbonTable() {
             auto* it = new QTableWidgetItem(r[c]);
             if (c == 1 || c == 2) it->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
             m_carbonTable->setItem(n, c, it);
+            if (c < 2) it->setToolTip(r[c]);
+        }
+        if (r.size() >= 4 && r[2].isEmpty() && r[3].isEmpty() && r[1].size() > 10) {     // model, notes: a text
+            m_carbonTable->setSpan(n, 1, 1, 3);
+            m_carbonTable->item(n, 1)->setTextAlignment(Qt::AlignLeft | Qt::AlignVCenter);
         }
     }
 }
@@ -1726,11 +1818,10 @@ void DataPage::carbonDialog() {
         m_carbonTable->setAlternatingRowColors(true);
         m_carbonTable->setColumnWidth(0, 330);
         v->addWidget(m_carbonTable, 1);
-        auto* help = new QLabel(tr("<small>Spectrum as shown (baseline-corrected); fit region 950–1800 cm⁻¹ with a "
-                                   "linear baseline. G (BWF): position = maximum ω0 + Γ/(2q), q &lt; 0 = tail to low "
-                                   "shift. L_a = 2.4·10⁻¹⁰ λ⁴ / (I_D/I_G) nm from the <b>area</b> ratio (Cançado 2006, "
-                                   "λ = the laser named in the file or its name, else 532 nm), valid for nanocrystalline "
-                                   "graphite (L_a ≳ 2 nm).</small>"));
+        auto* help = new QLabel(tr("<small>Fit of the spectrum as shown, 950–1800 cm⁻¹, with a linear baseline. ± = standard error of the fit.<br>"
+                                   "G (BWF): position = maximum, ω0 + Γ/(2q); q &lt; 0: tail to low shift.<br>"
+                                   "L_a = 2.4·10⁻¹⁰ λ⁴ / (I_D/I_G) nm, <b>areas</b>, λ in nm (Cançado 2006); any laser line. λ from the "
+                                   "file; 532 nm if the file names none. Valid for nanocrystalline graphite, L_a ≳ 2 nm.</small>"));
         help->setWordWrap(true);
         v->addWidget(help);
         auto* bb = new QDialogButtonBox(QDialogButtonBox::Close);
@@ -1749,7 +1840,7 @@ void DataPage::carbonDialog() {
         });
         connect(again, &QPushButton::clicked, this, &DataPage::runCarbon);
         connect(m_carbonModel, qOverload<int>(&QComboBox::currentIndexChanged), this, &DataPage::runCarbon);
-        m_carbonDlg->resize(560, 620);
+        m_carbonDlg->resize(740, 640);
     }
     m_carbonDlg->show();
     m_carbonDlg->raise();
@@ -1760,7 +1851,9 @@ void DataPage::runCarbon() {
     QString err;
     const auto model = m_carbonModel->currentIndex() == 1 ? carbon::Model::Sadezky : carbon::Model::LorentzBwf;
     if (carbonAnalysis(model, &err)) {
-        m_carbonNote->setText(tr("Spectrum: %1").arg(m_carbonSpectrum.toHtmlEscaped()));
+        m_carbonNote->setText(tr("Spectrum: %1<br>Laser for L_a: %2").arg(m_carbonSpectrum.toHtmlEscaped(),
+            m_carbonLaserKnown ? tr("%1 nm").arg(m_carbon->laserNm, 0, 'g', 5)
+                               : tr("not in the file, %1 nm assumed").arg(m_carbon->laserNm, 0, 'g', 5)));
     } else {
         m_carbonNote->setText(err.toHtmlEscaped());
         m_carbonTable->setRowCount(0);
@@ -1880,26 +1973,28 @@ bool DataPage::exportPeaks(const QString& path) {
     };
     QStringList lines;
     if (hasFit()) {
-        lines << QStringLiteral("spectrum,position_cm-1,position_err,height,fwhm_cm-1,area,eta,fit,possible_assignment");
+        lines << QStringLiteral("spectrum,position_cm-1,position_err,height,fwhm_cm-1,area_fit,eta,fit,possible_assignment,fwhm_err,area_err,uncertain");
         const QString name = quoted(m_entries[size_t(currentRow())].sp.name);
         for (const peaks::FitPeak& p : m_fitPeaks)
             lines << QStringList{name, num(p.position), num(p.positionErr), num(p.height), num(p.fwhm), num(p.area),
                                  p.eta ? num(*p.eta) : QString(), m_fitShape,
-                                 quoted(assignmentText(p.position))}
+                                 quoted(assignmentText(p.position)), num(p.fwhmErr), num(p.areaErr), p.uncertainty()}
                          .join(',');
     } else {
-        lines << QStringLiteral("spectrum,position_cm-1,height,fwhm_cm-1,area,snr,added_by_hand,possible_assignment");
+        lines << QStringLiteral("spectrum,position_cm-1,height,fwhm_cm-1,area_gaussian,snr,added_by_hand,possible_assignment,overlaps_with_cm-1");
         std::vector<int> rows;
         if (peakLabels() == Labels::AllTicked) rows = tickedRows();
         else if (currentRow() >= 0) rows = {currentRow()};
         for (int r : rows) {
             const Entry& e = m_entries[size_t(r)];
-            for (const peaks::Peak& p : peaksOf(r)) {
+            const std::vector<peaks::Peak> pk = peaksOf(r);
+            for (std::size_t k = 0; k < pk.size(); ++k) {
+                const peaks::Peak& p = pk[k];
                 const bool manual = std::any_of(e.addedPeaks.begin(), e.addedPeaks.end(),
                                                 [&](double a) { return std::abs(a - p.position) < 1e-9; });
                 lines << QStringList{quoted(e.sp.name), num(p.position), num(p.height), num(p.fwhm), num(p.area),
                                      num(p.snr), manual ? QStringLiteral("yes") : QStringLiteral("no"),
-                                     quoted(assignmentText(p.position))}
+                                     quoted(assignmentText(p.position)), num(p.overlap)}
                              .join(',');
             }
         }

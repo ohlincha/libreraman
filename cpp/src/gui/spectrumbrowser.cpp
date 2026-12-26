@@ -424,7 +424,8 @@ void SpectrumBrowser::refreshDetails() {
         t->setFirstColumnSpanned(true);
     };
     auto add = [this](const QString& k, const QString& v) {
-        auto* t = new QTreeWidgetItem(m_details, {k, v});
+        // the value of the file is longer than the column; the tooltip has all of it
+        auto* t = new QTreeWidgetItem(m_details, {k, v.startsWith(QLatin1String("set on the instrument")) ? QStringLiteral("set by hand") : v});
         t->setToolTip(1, v);
         t->setForeground(0, theme::mutedText());
     };

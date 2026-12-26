@@ -118,7 +118,7 @@ void StatusStrip::update(const StatusView& st) {
     if (st.simulated && c == QLatin1String("connected"))
         m_conn->set(Tone::Blue, QStringLiteral("● SIMULATOR"), QStringLiteral("example spectra, no instrument"));
     else if (c == QLatin1String("connected"))
-        m_conn->set(Tone::Green, QStringLiteral("● CONNECTED"), name);
+        m_conn->set(Tone::Green, QStringLiteral("● CONNECTED TO"), name);
     else if (c == QLatin1String("initialising"))
         m_conn->set(Tone::Yellow, QStringLiteral("◐ INITIALISING…"),
                     QStringLiteral("switching on spectrometers and cooling"));
@@ -127,8 +127,6 @@ void StatusStrip::update(const StatusView& st) {
                     st.molly ? QStringLiteral("check the network cable") : QStringLiteral("check the USB cable"), true);
     else if (c == QLatin1String("not found"))
         m_conn->set(Tone::Grey, QStringLiteral("○ NOT FOUND"), QStringLiteral("no instrument"));
-    else if (c == QLatin1String("files only"))
-        m_conn->set(Tone::Grey, QStringLiteral("○ FILES ONLY"), QString());
     else if (c == QLatin1String("not connected"))
         m_conn->set(Tone::Grey, QStringLiteral("○ NOT CONNECTED"), QString());
     else

@@ -1,3 +1,4 @@
+#include "setcommand.h"
 #include "calibrationpage.h"
 
 #include "controller.h"
@@ -224,6 +225,18 @@ CalibrationPage::CalibrationPage(const PageContext& ctx, QWidget* parent) : Page
     refreshHistory();
     refreshLog();
     updateEnabled();
+    setCommands("calibration", {
+        {m_tabs, "tab"}, {m_btnHdrFactory, "use-factory-calibration"}, {m_driftPlot, "history-offset-plot"},
+        {m_darkPlot, "history-dark-level-plot"}, {m_logTable, "instrument-log"}, {m_plot, "standard-spectrum-plot"}, {m_resPlot, "residual-plot"},
+        {m_devPlot, "detector-check-plot"}, {m_resTable, "band-residuals"}, {m_stdList, "standards"}, {m_samplesTable, "standards-spectra"},
+        {m_exposure, "standard-exposure"}, {m_scans, "standard-scans"}, {m_start, "match-against"},
+        {m_autoRetry, "retry-with-factory-calibration"}, {m_btnMeasure, "measure-standard"}, {m_btnLoad, "load-standard-file"},
+        {m_btnStop, "stop"}, {m_degree, "polynomial-degree"}, {m_btnFit, "fit"}, {m_btnFactoryMatch, "match-against-factory-calibration"},
+        {m_btnAccept, "accept"}, {m_btnReject, "reject"}, {m_newAxis, "show-new-calibration"}, {m_checkStd, "check-standard"},
+        {m_checkExposure, "check-exposure"}, {m_checkScans, "check-scans"}, {m_tolerance, "check-tolerance"}, {m_btnCheck, "check"},
+        {m_btnCheckFile, "check-saved-spectrum"}, {m_checkPlot, "check-plot"}, {m_checkTable, "check-bands"}, {m_histTable, "history"},
+        {m_histDetails, "history-details"}, {m_btnActivate, "history-make-active"}, {m_btnFactory, "history-use-factory-calibration"},
+        {m_reminder, "remind-after"}});
 }
 
 QWidget* CalibrationPage::buildHeader() {
@@ -282,6 +295,7 @@ QWidget* CalibrationPage::buildWizard() {
 
     // ---- left: steps 1–3, one tab each (the column fits low screens without scrolling)
     auto* steps = new QTabWidget;
+    setCommand(steps, "calibration.step");
     steps->setObjectName(QStringLiteral("calSteps"));
     const auto addStep = [steps](QGroupBox* b) {     // the step's title on its tab
         steps->addTab(b, b->title());
@@ -518,7 +532,7 @@ QWidget* CalibrationPage::buildWizard() {
     bh->setContentsMargins(0, 0, 0, 0);
     m_devPlot = new PlotWidget;
     m_devPlot->setLabel(Axis::Bottom, QStringLiteral("Detector pixel (shaded: covered by the bands)"));
-    m_devPlot->setLabel(Axis::Left, QStringLiteral("New − factory (cm⁻¹)"));
+    m_devPlot->setLabel(Axis::Left, QStringLiteral("New − factory calibration (cm⁻¹)"));
     m_devPlot->setHeadroom(0.1);
     m_devPlot->setLegendVisible(true);
     m_devPlot->setWheelMode(WheelMode::ZoomX);
@@ -527,16 +541,16 @@ QWidget* CalibrationPage::buildWizard() {
                                          "outside it is extrapolated and should stay flat.</p>"));
     m_resPlot = new PlotWidget;
     m_resPlot->setLabel(Axis::Bottom, QStringLiteral("Reference band (cm⁻¹)"));
-    m_resPlot->setLabel(Axis::Left, QStringLiteral("Deviation (cm⁻¹)"));
+    m_resPlot->setLabel(Axis::Left, QStringLiteral("Measured − reference (cm⁻¹)"));
     m_resPlot->setHeadroom(0.1);
     m_resPlot->setLegendVisible(true);
     m_resPlot->setWheelMode(WheelMode::ZoomX);
     bh->addWidget(m_resPlot, 1);
     bh->addWidget(m_devPlot, 1);
-    m_resTable = table({QStringLiteral("Standard"), QStringLiteral("Band"), QStringLiteral("Before"),
-                        QStringLiteral("After"), QStringLiteral("Pixel")});
-    m_resTable->setToolTip(QStringLiteral("<p>Per band: position from the calibration in use (before) and from the "
-                                          "new fit (after), minus the reference value, in cm⁻¹.</p>"));
+    m_resTable = table({QStringLiteral("Standard"), QStringLiteral("Reference (cm⁻¹)"), QStringLiteral("In use − ref."),
+                        QStringLiteral("New fit − ref."), QStringLiteral("Pixel")});
+    m_resTable->setToolTip(QStringLiteral("<p>Per band, in cm⁻¹: measured position with the calibration in use, and with "
+                                          "the new fit, minus the reference position. Pixel: position on the detector.</p>"));
     for (int c = 0; c < 5; ++c)
         m_resTable->horizontalHeader()->setSectionResizeMode(c, c == 0 ? QHeaderView::Stretch : QHeaderView::ResizeToContents);
     m_resTable->horizontalHeader()->setStretchLastSection(false);
@@ -631,8 +645,8 @@ QWidget* CalibrationPage::buildCheck() {
     m_checkPlot->setLabel(Axis::Left, QStringLiteral("Intensity (counts)"));
     m_checkPlot->setHeadroom(0.22);
     split->addWidget(m_checkPlot);
-    m_checkTable = table({QStringLiteral("Reference (cm⁻¹)"), QStringLiteral("Measured"), QStringLiteral("Deviation"),
-                          QStringLiteral("Strength"), QStringLiteral("Pixel")});
+    m_checkTable = table({QStringLiteral("Reference (cm⁻¹)"), QStringLiteral("Measured (cm⁻¹)"), QStringLiteral("Measured − reference (cm⁻¹)"),
+                          QStringLiteral("Band strength"), QStringLiteral("Pixel")});
     for (int c = 0; c < 5; ++c)
         m_checkTable->horizontalHeader()->setSectionResizeMode(c, QHeaderView::Stretch);
     m_checkTable->setMinimumHeight(170);
@@ -1568,7 +1582,7 @@ bool CalibrationPage::fit() {
     m_before = before.bands;
     m_fit = r;
     if (m_fitKind == QLatin1String("offset")) {
-        m_fitLabel->setText(QStringLiteral("<b>Offset %1 cm⁻¹</b> to the factory calibration (%2 band(s), RMS %3 cm⁻¹)"
+        m_fitLabel->setText(QStringLiteral("<b>Offset %1 cm⁻¹</b> to the factory calibration (bands used: %2; RMS of their residuals: %3 cm⁻¹)"
                                            "<br>= laser wavelength %4 nm instead of %5 nm")
                                 .arg(signedNum(m_offset), QString::number(all.size()))
                                 .arg(r.rms, 0, 'f', 2)
@@ -1651,9 +1665,8 @@ void CalibrationPage::evaluateRules() {
                       .arg(m_fit->degree == 0 ? QStringLiteral("the offset applies to the whole detector")
                                               : QStringLiteral("outside this range the correction is extrapolated linearly"));
     if (cover < 25.0 && m_fitKind == QLatin1String("polynomial"))
-        cov += m_fit->degree > 0 ? QStringLiteral(" — narrow coverage: the one-point offset is recommended")
-                                 : QStringLiteral(" — too narrow for more than an offset (add a standard with bands "
-                                                  "elsewhere for a polynomial correction)");
+        cov += m_fit->degree > 0 ? QStringLiteral(". Narrow range: use the offset.")
+                                 : QStringLiteral(". Too narrow for a polynomial: add a standard with bands elsewhere.");
     m_rules.push_back({Rule::Info, cov});
     // (c) whole detector: no runaway extrapolation, no wild departure from the factory calibration
     double maxAbs = 0, extrap = 0, dmin = 1e300, dmax = -1e300;
@@ -1669,16 +1682,15 @@ void CalibrationPage::evaluateRules() {
             extrap = std::max(extrap, std::abs(d - dhi));
     }
     if (extrap > kMaxExtrapolation)
-        m_rules.push_back({Rule::Fail, QStringLiteral("Beyond the bands the correction changes by %1 cm⁻¹ (limit %2): "
-                                                      "extrapolated too far — use the offset or add a standard with "
-                                                      "bands elsewhere")
+        m_rules.push_back({Rule::Fail, QStringLiteral("Beyond the bands the correction changes by up to %1 cm⁻¹ (limit %2). "
+                                                      "Use the offset or add a standard with bands elsewhere.")
                                            .arg(extrap, 0, 'f', 1).arg(kMaxExtrapolation, 0, 'f', 0)});
     else if (maxAbs > kMaxFromFactory)
-        m_rules.push_back({Rule::Fail, QStringLiteral("New − factory reaches %1 cm⁻¹ (limit %2) — check the matched bands")
+        m_rules.push_back({Rule::Fail, QStringLiteral("New − factory calibration: up to %1 cm⁻¹ (limit %2). Check the matched bands.")
                                            .arg(maxAbs, 0, 'f', 1).arg(kMaxFromFactory, 0, 'f', 0)});
     else
-        m_rules.push_back({Rule::Pass, QStringLiteral("Whole detector: new − factory %1 … %2 cm⁻¹; beyond the bands it "
-                                                      "changes by ≤ %3 cm⁻¹ (limit %4)")
+        m_rules.push_back({Rule::Pass, QStringLiteral("New − factory calibration: %1 to %2 cm⁻¹ over the whole detector; beyond "
+                                                      "the bands it changes by up to %3 cm⁻¹ (limit %4)")
                                            .arg(signedNum(dmin, 1), signedNum(dmax, 1))
                                            .arg(extrap, 0, 'f', 1).arg(kMaxExtrapolation, 0, 'f', 0)});
     // (d) residuals
@@ -1689,10 +1701,10 @@ void CalibrationPage::evaluateRules() {
         m_rules.push_back({Rule::Info, QStringLiteral("%1 bands for a %2 correction: exact fit, residuals not checked")
                                            .arg(n).arg(calib::degreeName(m_fit->degree))});
     else if (m_fit->rms > kMaxRms)
-        m_rules.push_back({Rule::Fail, QStringLiteral("Residual RMS %1 cm⁻¹ (limit %2) — a band may be mismatched")
+        m_rules.push_back({Rule::Fail, QStringLiteral("New fit, RMS of the residuals: %1 cm⁻¹ (limit %2). Check the matched bands.")
                                            .arg(m_fit->rms, 0, 'f', 2).arg(kMaxRms, 0, 'f', 1)});
     else
-        m_rules.push_back({Rule::Pass, QStringLiteral("Residual RMS %1 cm⁻¹ (limit %2)")
+        m_rules.push_back({Rule::Pass, QStringLiteral("New fit, RMS of the residuals: %1 cm⁻¹ (limit %2)")
                                            .arg(m_fit->rms, 0, 'f', 2).arg(kMaxRms, 0, 'f', 1)});
 }
 

@@ -162,7 +162,7 @@ private slots:
         QVERIFY(sp.metaValue(QStringLiteral("laser_damage_check")).contains(QStringLiteral("first 4 vs last 4 frames")));
         setDamageMeta(sp, checkFrames(x, series(x, 12)));
         QCOMPARE(sp.metaValue(QStringLiteral("laser_damage")), QStringLiteral("none detected"));
-        QVERIFY(damageAdvice().contains(QStringLiteral("shorten the exposure")));
+        QVERIFY(damageAdvice().contains(QStringLiteral("Shorten the exposure")));
         QVERIFY(!damageAdvice().contains(QStringLiteral("power")));   // the Cora's laser power cannot be changed
     }
 

@@ -103,12 +103,25 @@ advice.
 
 - **Picking:** on a 7-point cubic Savitzky–Golay smoothed copy, peaks whose prominence exceeds a set multiple of
   the noise (here the first-difference estimate 1.4826 × MAD(y<sub>i+1</sub> − y<sub>i</sub>)/√2 [5]); sub-pixel
-  position, height, width at half prominence, S/N, and a rough area 1.064 × height × width (exact only for a
-  Gaussian on a zero background; fit the peak for a real area). Shoulders, optional, come from the second derivative with their own rules.
+  position, height, FWHM at half prominence, S/N, and an area 1.064 × height × FWHM, shown as "area (Gaussian)": exact for a
+  Gaussian on a zero background; a Lorentzian band has 1.48 times this. Fit the peaks for the area. Shoulders, optional, come from the second derivative with their own rules.
+- **Overlapping peaks:** the peak's own baseline is the line through the lowest points on both sides of the peak and
+  its neighbours. Where the valley to a neighbour lies more than 10 % of the peak height above it, the FWHM is read at
+  half height above that line. FWHM and area stay empty where that level is not reached before the neighbour, where the
+  two half widths differ by more than 25 %, or where the neighbours' tails (as Lorentzians) give more than 8 % of the
+  height: fit the peaks. On synthetic pairs (Lorentzian and Gaussian, 0.5 to 3 FWHM apart, height ratio 1 to 10, S/N 50
+  and 200) 99 % of the FWHM shown are within 15 % of the true one. Two bands that show one maximum are measured as one.
 - **Fitting:** bounded least squares of a sum of Lorentzian, Gaussian, pseudo-Voigt, Voigt or Breit–Wigner–Fano
   profiles plus a straight baseline in the fitted window, with standard errors from the Jacobian. The BWF profile is
   I(x) = I₀(1 + 2(x − x₀)/(qΓ))²/(1 + (2(x − x₀)/Γ)²), with q < 0 giving the tail on the low-shift side [16]. Its
   position is reported at the maximum, x₀ + Γ/(2q), and its width as the FWHM Γ(1 + q⁻²)/(1 − q⁻²), not Γ.
+
+  Overlapping peaks have several minima. They are fitted from six sets of start widths, and the solution with the lowest
+  residual is kept. A width or area is marked uncertain (≈) when its standard error is above 30 %, the height is below 3
+  standard errors, the width is at its limit, or another solution within 4 units of χ² has a width more than 30 % away; the
+  error then spans both. On synthetic pairs and triplets (0.5 to 3 FWHM apart, height ratio 1 to 10, S/N 20 to 200,
+  pseudo-Voigt fit) false minima fell from 5 % to 0.4 %. The FWHM lay within one standard error in 70 % and within two in
+  92 % of the unmarked cases; at half a FWHM apart in 59 % and 77 %: the errors are then too small.
 
 **When to trust it:** standard errors assume the profile is right and the noise independent; with overlapping
 bands they can be far too small. Fix the number of peaks from the spectrum, not from the wish to fit.

@@ -36,7 +36,7 @@ Details are in the [README](../README.md#install).
 
 While the laser is on, the LASER tile turns red: **✹ LASER ON**.
 
-To practise without the instrument: **Simulator** at the top left (or start `LibreRaman --sim`). The simulator
+To practise without the instrument: **Help → Practice run** (or start `LibreRaman --sim`). The simulator
 bar below the status strip has *Press ARM*, *Open/Close compartment* and a choice of samples.
 
 ## 3. Laser safety
@@ -108,7 +108,7 @@ A series is saved as its own folder (one CSV per spectrum plus `series.csv`) ins
 2. Tick the spectra to show. **Show:** *Overlay*, *Stacked* or *Heat map*; **Normalise:** *none*, *max* or *area*.
 3. The baseline is removed as on the Measure page (*as Measure page*; arPLS by default). Peaks are picked
    automatically and listed in the **Peaks** table; Ctrl+click (⌘+click on a Mac) the plot to add a peak, right-click near one to
-   remove it. Zoom in on bands and press **Fit peaks in view** for position, height, width (FWHM) and area.
+   remove it. Zoom in on bands and press **Fit peaks** for position, height, width (FWHM) and area.
 4. **Export ▾:** the ticked spectra as CSV, JCAMP-DX, SPC or one table on a common axis; the peak table as CSV;
    the plot as PNG or SVG (for reports).
 5. **Match** looks the ticked spectrum up in the spectral library (Library area).

@@ -102,6 +102,7 @@ private slots:
     void fitting();
     void fitComponents();
     void carbonDG();
+    void overlappingPeaks();
     void peakPicking();
     void peakClicks();
     void addToLibrary();
@@ -440,13 +441,13 @@ void GuiTestDataPage::fitting() {
     QString err;
     // the full (wide) view fits too: no width limit, no dialog
     QVERIFY2(p.fitView(&err), qPrintable(err));
-    QVERIFY2(p.fitText().contains(QStringLiteral("fit of 3 band(s)")), qPrintable(p.fitText()));
+    QVERIFY2(p.fitText().contains(QStringLiteral("fit, peaks: 3,")), qPrintable(p.fitText()));
     QVERIFY(p.note().isEmpty());
     // at most maxComponents() components: the strongest, said in the note line
     p.setMaxComponents(2);                             // refits
-    QVERIFY2(p.fitText().contains(QStringLiteral("fit of 2 band(s)")), qPrintable(p.fitText()));
+    QVERIFY2(p.fitText().contains(QStringLiteral("fit, peaks: 2,")), qPrintable(p.fitText()));
     QCOMPARE(p.fitComponents(), 2);
-    QVERIFY2(p.note().contains(QStringLiteral("2 strongest of 3")), qPrintable(p.note()));
+    QVERIFY2(p.note().contains(QStringLiteral("2 highest of 3")), qPrintable(p.note()));
     QVERIFY(std::abs(p.peakTable()->item(1, 0)->text().toDouble() - 1030) < 1);   // 1600 (weakest) left out
     p.setMaxComponents(12);
     p.clearFit();
@@ -454,7 +455,7 @@ void GuiTestDataPage::fitting() {
     p.setFitProfile("lorentz");
     QVERIFY2(p.fitView(&err), qPrintable(err));
     QVERIFY(p.hasFit());
-    QVERIFY2(p.fitText().startsWith(QStringLiteral("lorentz fit of 2 band(s) in 950–1100 cm⁻¹: R² = 0.99")),
+    QVERIFY2(p.fitText().startsWith(QStringLiteral("lorentz fit, peaks: 2, range 950–1100 cm⁻¹: R² = 0.99")),
              qPrintable(p.fitText()));
     QCOMPARE(p.peakTable()->rowCount(), 2);
     QVERIFY(std::abs(p.peakTable()->item(0, 0)->text().toDouble() - 1000) < 0.3);
@@ -472,7 +473,7 @@ void GuiTestDataPage::fitting() {
     // refit a range (as dragging the window does)
     p.setFitProfile("pvoigt");
     QVERIFY(p.fitRange(1550, 1650, &err));
-    QVERIFY(p.fitText().startsWith(QStringLiteral("pvoigt fit of 1 band(s) in 1550–1650")));
+    QVERIFY(p.fitText().startsWith(QStringLiteral("pvoigt fit, peaks: 1, range 1550–1650")));
     QVERIFY(!p.peakTable()->item(0, 5)->text().isEmpty());          // η
     QCOMPARE(firstItem<RegionItem>(p.plot())->region().hi, 1650.0);
     // a range without bands: the reason in the note line
@@ -506,7 +507,7 @@ void GuiTestDataPage::fitComponents() {
     QCOMPARE(p.fitComponents(), 2);
     QVERIFY(p.addPeakAt(1060));
     QCOMPARE(p.fitComponents(), 3);
-    QVERIFY(p.fitText().contains(QStringLiteral("fit of 3 band(s)")));
+    QVERIFY(p.fitText().contains(QStringLiteral("fit, peaks: 3,")));
     QVERIFY(!p.addPeakAt(1060.5));                     // already there
     bool found = false;
     for (const auto& pk : p.peaksOf(0)) found = found || std::abs(pk.position - 1060) <= 3;
@@ -571,7 +572,7 @@ void GuiTestDataPage::carbonDG() {
     QFile f(cpath);
     QVERIFY(f.open(QIODevice::ReadOnly));
     const QString csv = QString::fromUtf8(f.readAll()).replace(QStringLiteral("\r\n"), QStringLiteral("\n"));   // CRLF on Windows
-    QVERIFY(csv.startsWith(QStringLiteral("spectrum,quantity,value,error,unit\nhard carbon,model,")));
+    QVERIFY(csv.startsWith(QStringLiteral("spectrum,quantity,value,standard_error,unit\nhard carbon,model,")));
     QVERIFY(csv.contains(QStringLiteral("I_D/I_G (area)")));
     QVERIFY(p.exportPeaks(tmp.filePath("peaks.csv")));
     QFile pf(tmp.filePath("peaks.csv"));
@@ -669,6 +670,59 @@ void GuiTestDataPage::peakPicking() {
     QFile g(tmp.path() + "/all.csv");
     QVERIFY(g.open(QIODevice::ReadOnly));
     QCOMPARE(QString::fromUtf8(g.readAll()).trimmed().split('\n').size(), 1 + 3 + 1);
+}
+
+// Two bands 26 cm-1 apart, 31 cm-1 wide: no FWHM and no area without a fit; the heading says which area is shown.
+void GuiTestDataPage::overlappingPeaks() {
+    DataPage p;
+    plain(p);
+    p.addSpectrum(synth("pair", {{{763, 1500, 31}}, {{789, 1460, 31}}, {{1300, 1000, 31}}}, 0, 3));
+    QTableWidget* t = p.peakTable();
+    QCOMPARE(t->rowCount(), 3);
+    QCOMPARE(t->horizontalHeaderItem(4)->text(), QStringLiteral("area (Gaussian)"));
+    QVERIFY(t->horizontalHeaderItem(4)->toolTip().contains(QStringLiteral("× 1.064")));
+    for (int r : {0, 1}) {
+        QCOMPARE(t->item(r, 3)->text(), QStringLiteral("—"));
+        QCOMPARE(t->item(r, 4)->text(), QStringLiteral("—"));
+        QVERIFY(t->item(r, 2)->text().toDouble() > 1000);
+        QVERIFY(t->item(r, 6)->text().startsWith(QStringLiteral("overlaps with ")));
+    }
+    // the band that stands alone: height x FWHM x 1.064
+    const double a = t->item(2, 2)->text().toDouble() * t->item(2, 3)->text().toDouble() * 1.064;
+    QVERIFY(std::abs(t->item(2, 4)->text().toDouble() / a - 1) < 0.01);
+    QTemporaryDir tmp;
+    auto csv = [&] {
+        p.exportPeaks(tmp.filePath("p.csv"));
+        QFile f(tmp.filePath("p.csv"));
+        return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()).remove('\r').trimmed().split('\n') : QStringList();   // CRLF on Windows
+    };
+    QStringList l = csv();
+    QCOMPARE(l.size(), 1 + 3);
+    QCOMPARE(l[0], QStringLiteral("spectrum,position_cm-1,height,fwhm_cm-1,area_gaussian,snr,added_by_hand,possible_assignment,overlaps_with_cm-1"));
+    for (int r : {1, 2}) {
+        QCOMPARE(l[r].section(',', 3, 4), QStringLiteral(","));                    // both empty
+        QVERIFY(l[r].section(',', -1).toDouble() > 700);
+    }
+    QVERIFY(l[3].section(',', 3, 3).toDouble() > 20 && l[3].section(',', 4, 4).toDouble() > 20000 && l[3].endsWith(','));
+    // fitted: both columns filled, the area under another heading
+    QVERIFY(p.fitRange(600, 1000));                        // the default shape
+    QCOMPARE(t->horizontalHeaderItem(4)->text(), QStringLiteral("area (fit)"));
+    for (int r : {0, 1}) QVERIFY2(std::abs(t->item(r, 3)->text().toDouble() - 31) < 1, qPrintable(t->item(r, 3)->text()));
+    l = csv();
+    QVERIFY(l[0].contains(QStringLiteral(",area_fit,")) && l[1].section(',', 5, 5).toDouble() > 50000);
+    for (auto* b : p.findChildren<QPushButton*>())
+        if (b->text() == QStringLiteral("Clear fit")) b->click();
+    QCOMPARE(t->horizontalHeaderItem(4)->text(), QStringLiteral("area (Gaussian)"));
+    // a band added by hand where there is none: its width is not shown as a result
+    p.addSpectrum(synth("weak", {{{763, 1500, 31}}}, 0, 30));
+    p.setCurrentRow(1);
+    p.addPeakAt(900);
+    QVERIFY(p.fitRange(650, 1000));
+    QCOMPARE(t->rowCount(), 2);
+    QVERIFY(!t->item(0, 6)->text().contains(QStringLiteral("uncertain")));
+    QVERIFY2(t->item(1, 6)->text().startsWith(QStringLiteral("width uncertain")), qPrintable(t->item(1, 6)->text()));
+    QVERIFY(t->item(1, 3)->text().startsWith(QStringLiteral("≈")));
+    QVERIFY(csv()[2].contains(QStringLiteral("width uncertain")));
 }
 
 void GuiTestDataPage::peakClicks() {

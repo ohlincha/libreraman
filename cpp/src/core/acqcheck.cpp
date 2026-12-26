@@ -201,7 +201,7 @@ std::vector<Vec> alignFrames(const Spectrum& sp, const std::vector<Vec>& frames,
 
 // ------------------------------------------------------------------------------------------- damage
 QString damageAdvice() {
-    return QStringLiteral("sample changing under the laser: shorten the exposure or defocus slightly (distance knob)");
+    return QStringLiteral("Sample changing under the laser. Shorten the exposure or defocus slightly.");
 }
 
 QString DamageReport::summary() const {

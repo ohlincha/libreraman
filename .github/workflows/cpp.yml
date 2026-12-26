@@ -41,6 +41,7 @@ jobs:
           ctest --test-dir build --output-on-failure
           if ($LASTEXITCODE -ne 0) {
             foreach ($t in (ctest --test-dir build -N | Select-String "Test +#\d+: (\S+)" | % { $_.Matches[0].Groups[1].Value })) {
+              $env:LIBRERAMAN_USER = "Test user"; $env:LIBRERAMAN_DATA_ROOT = "$PWD\build\test-data\again\$t\LibreRaman"   # as ctest sets them
               & "build\$t.exe" -o "$t.txt,txt" 2>&1 | Out-Host
               if ($LASTEXITCODE -ne 0) { Write-Host "== $t exit code: $LASTEXITCODE"; Get-Content "$t.txt" | Select-String -NotMatch "^PASS" | Out-Host }
             }

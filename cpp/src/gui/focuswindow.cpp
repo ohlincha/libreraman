@@ -1,3 +1,4 @@
+#include "setcommand.h"
 #include "focuswindow.h"
 
 #include <QCloseEvent>
@@ -105,10 +106,12 @@ FocusWindow::FocusWindow(Controller* ctl, std::function<QString()> folder, std::
     m_warn->setWordWrap(true);
 
     m_plot = new PlotWidget;
+    setCommand(m_plot, "focus.plot");
     m_plot->setLabel(Axis::Bottom, QStringLiteral("Raman shift (cm⁻¹)"));
     m_plot->setLabel(Axis::Left, QStringLiteral("Counts"));
     m_curve = m_plot->addCurve(QPen(QColor(47, 127, 208), 1.2));
     m_trend = new PlotWidget;
+    setCommand(m_trend, "focus.trend-plot");
     m_trend->setLabel(Axis::Bottom, QStringLiteral("Time (s)"));
     m_trend->setLabel(Axis::Left, QStringLiteral("% of best"));
     m_trendBand = m_trend->addCurve(QPen(QColor(47, 127, 208), 2), QStringLiteral("band"));

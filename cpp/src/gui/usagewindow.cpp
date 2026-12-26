@@ -1,3 +1,4 @@
+#include "setcommand.h"
 #include "gui/usagewindow.h"
 
 #include "gui/theme.h"
@@ -138,6 +139,7 @@ UsageWindow::UsageWindow(const QString& dataRoot, const QString& currentLog, QWi
 QWidget* UsageWindow::buildUsage() {
     m_usage = table({"Start", "End", "Duration", "User", "Group", "Instrument", "Spectra", "Ended", "Notes / errors"});
     m_usage->setCursor(Qt::PointingHandCursor);
+    setCommand(m_usage, "usage-log.sessions");
     m_usage->setToolTip("Click a session to see its log. Green: normal; orange: warnings; red: errors.");
     m_usage->setSortingEnabled(true);
     m_usage->setIconSize(QSize(12, 12));
@@ -151,6 +153,7 @@ QWidget* UsageWindow::buildUsage() {
     v->setContentsMargins(0, 0, 0, 0);
     v->setSpacing(8);
     m_usageFilter = new QLineEdit;
+    setCommand(m_usageFilter, "usage-log.filter");
     m_usageFilter->setPlaceholderText("Filter by user or group");
     m_usageFilter->setClearButtonEnabled(true);
     m_usageFilter->setMaximumWidth(360);

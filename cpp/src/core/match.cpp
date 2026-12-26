@@ -136,7 +136,7 @@ std::vector<PeakEntry> pickPeaks(const Vec& x0, const Vec& y0, double snr, int m
     if (maxPeaks > 0 && int(pk.size()) > maxPeaks) pk.resize(size_t(maxPeaks));
     const double hmax = pk.empty() ? 1.0 : std::max(pk.front().height, 1e-300);
     std::vector<PeakEntry> out;
-    for (const auto& p : pk) out.push_back({p.position, p.height / hmax, p.fwhm, {}});
+    for (const auto& p : pk) out.push_back({p.position, p.height / hmax, std::isfinite(p.fwhm) ? p.fwhm : 0.0, {}});
     std::sort(out.begin(), out.end(), [](const PeakEntry& a, const PeakEntry& c) { return a.position < c.position; });
     return out;
 }

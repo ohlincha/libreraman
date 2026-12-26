@@ -1,3 +1,4 @@
+#include "setcommand.h"
 #include "measurepage.h"
 #include "acquiredialogs.h"
 
@@ -229,9 +230,9 @@ MeasurePage::MeasurePage(Controller* ctl, QWidget* parent) : Page(parent), m_ctl
     m_bar = new QProgressBar;
     m_bar->setValue(0);
     f->addRow(QStringLiteral("Spectrum"), m_lblN);
-    f->addRow(QStringLiteral("Next in"), m_lblNext);
-    f->addRow(QStringLiteral("Elapsed"), m_lblElapsed);
-    f->addRow(QStringLiteral("Ends"), m_lblEnd);
+    f->addRow(QStringLiteral("Next spectrum in"), m_lblNext);
+    f->addRow(QStringLiteral("Series elapsed"), m_lblElapsed);
+    f->addRow(QStringLiteral("Series ends"), m_lblEnd);
     f->addRow(m_bar);
     grid->addWidget(sb, 1, 0);
 
@@ -239,7 +240,7 @@ MeasurePage::MeasurePage(Controller* ctl, QWidget* parent) : Page(parent), m_ctl
     auto* tb = box(QStringLiteral("Trend"));
     auto* tl = new QVBoxLayout(tb);
     auto* row = new QHBoxLayout;
-    row->addWidget(new QLabel(QStringLiteral("band at")));
+    row->addWidget(new QLabel(QStringLiteral("Band at")));
     m_band = intBox(100, 4000, 1000);
     m_band->setSuffix(QStringLiteral(" cm⁻¹"));
     m_band->setToolTip(QStringLiteral("Band followed in the trend (default: the tallest peak)"));
@@ -281,7 +282,7 @@ MeasurePage::MeasurePage(Controller* ctl, QWidget* parent) : Page(parent), m_ctl
     m_fillPct = new QLabel(QStringLiteral("—"));
     m_fillPct->setMinimumWidth(QFontMetrics(m_fillPct->font()).horizontalAdvance(QStringLiteral("100 %  ")));
     m_fillPct->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    m_fillPct->setToolTip(QStringLiteral("Highest raw signal in % of the detector maximum (65535 counts)"));
+    m_fillPct->setToolTip(QStringLiteral("Highest raw signal, % of the detector maximum (65535 counts)"));
     auto* fillRow = m_fillRow = new QHBoxLayout;
     fillRow->addWidget(m_fill, 1);
     fillRow->addWidget(m_fillPct);
@@ -289,15 +290,15 @@ MeasurePage::MeasurePage(Controller* ctl, QWidget* parent) : Page(parent), m_ctl
     m_lblSat = new QLabel(QStringLiteral("—"));
     m_lblFluor = new QLabel(QStringLiteral("—"));
     m_lblFluor->setWordWrap(true);
-    f->addRow(QStringLiteral("Signal"), fillRow);
-    f->addRow(QStringLiteral("Dark level"), m_lblDark);
+    f->addRow(QStringLiteral("Signal (of max.)"), fillRow);
+    f->addRow(QStringLiteral("Mean dark level"), m_lblDark);
     f->addRow(QStringLiteral("Saturation"), m_lblSat);
     f->addRow(QStringLiteral("Fluorescence"), m_lblFluor);
     // laser-damage check (#9): runs on every multi-scan spectrum; the row only appears when it fires
     m_lblDamage = new QLabel;
     m_lblDamage->setWordWrap(true);
     m_lblDamage->setObjectName(QStringLiteral("damageNote"));
-    f->addRow(QStringLiteral("Laser"), m_lblDamage);
+    f->addRow(QStringLiteral("Laser damage"), m_lblDamage);
     f->setRowVisible(m_lblDamage, false);
     m_detForm = f;
     grid->addWidget(db, 2, 0);
@@ -361,6 +362,14 @@ MeasurePage::MeasurePage(Controller* ctl, QWidget* parent) : Page(parent), m_ctl
         if (m_ctl->kind() == Controller::Kind::Molly)
             setMolly(true);
     }
+    setCommands("measure", {
+        {m_plot, "plot"}, {m_allPlot, "all-loaded-plot"}, {m_tplot, "trend-plot"}, {m_band, "trend-band"}, {m_trendMode, "trend-view"},
+        {m_moreBtn, "last-spectrum-menu"}, {m_addLibBtn, "add-to-library"}, {m_comment, "comment"}, {m_tabs, "tab"},
+        {m_interval, "series-interval"}, {m_intervalUnit, "series-interval-unit"}, {m_count, "series-number-of-spectra"},
+        {m_duration, "series-duration"}, {m_stopBy, "series-stop-after"}, {m_start, "series-start"}, {m_startAt, "series-start-time"},
+        {m_seriesOn, "series"}, {m_fastest, "series-as-fast-as-possible"}, {m_baseline, "baseline"}, {m_showBaseline, "show-baseline"},
+        {m_showEarlier, "show-earlier-spectra"}, {m_show, "spectrum-shown"}, {m_sample, "name"}, {m_background, "dark-spectrum"},
+        {m_acq, "acquisition-time"}});
 }
 
 void MeasurePage::setMolly(bool on) {
@@ -370,7 +379,7 @@ void MeasurePage::setMolly(bool on) {
                                                       m_lblLaser, m_channel, m_focusBtn, m_fastest})
         w->setVisible(!on);
     m_lblExposure->setText(on ? QStringLiteral("Integration") : QStringLiteral("Exposure"));
-    m_lblAcq->setText(on ? QStringLiteral("Total integration") : QStringLiteral("Acquisition"));
+    m_lblAcq->setText(QStringLiteral("In total"));
     m_acq->setToolTip(on ? QStringLiteral("Integration × scans (one spectrum takes about 2 s + 11 × this)")
                          : QStringLiteral("Total acquisition time = exposure × scans"));
     m_exposure->setMaximum(on ? lr::molly::kMaxIntegrationS : 600);   // (Molly: about 2 s + 11 × integration × scans)
@@ -470,7 +479,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
     nameRow->setSpacing(4);
     nameRow->addWidget(m_sample, 4);
     nameRow->addWidget(m_comment, 5);
-    g->addWidget(new QLabel(QStringLiteral("Name")), 0, 0);
+    g->addWidget(new QLabel(QStringLiteral("Sample")), 0, 0);
     g->addLayout(nameRow, 0, 1, 1, 2);
     g->addWidget(new QLabel(QStringLiteral("Saved in")), 1, 0);
     g->addWidget(m_folderLabel, 1, 1);
@@ -516,7 +525,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
     g->addWidget(m_exposure, 0, 1);
     g->addWidget(new QLabel(QStringLiteral("Scans")), 0, 2);
     g->addWidget(m_averages, 0, 3);
-    m_lblAcq = new QLabel(QStringLiteral("Acquisition"));
+    m_lblAcq = new QLabel(QStringLiteral("In total"));
     g->addWidget(m_lblAcq, 1, 0);
     g->addWidget(m_acq, 1, 1);
     g->addWidget(m_lblPrebleach = new QLabel(QStringLiteral("Pre-bleach")), 1, 2);
@@ -613,10 +622,17 @@ QWidget* MeasurePage::buildSettingsPanel() {
     for (const auto& [key, desc] : lr::processing::baselines()) {
         if (key == QLatin1String("arpls"))
             snip = m_baseline->count();
-        m_baseline->addItem(desc, key);
+        QString name = desc;                              // the list is narrow: the usual short names
+        if (key == QLatin1String("arpls")) name = QStringLiteral("arPLS");
+        else if (key == QLatin1String("als")) name = QStringLiteral("ALS (Eilers)");
+        else if (key == QLatin1String("none")) name = QStringLiteral("none");
+        else if (key == QLatin1String("snip")) name = QStringLiteral("SNIP");
+        else if (key == QLatin1String("snip4")) name = QStringLiteral("SNIP, 4th order");
+        m_baseline->addItem(name, key);
+        m_baseline->setItemData(m_baseline->count() - 1, desc, Qt::ToolTipRole);
     }
     m_baseline->setCurrentIndex(snip);
-    m_baseline->setToolTip(QStringLiteral("Baseline method (arPLS suits most samples)"));
+    m_baseline->setToolTip(QStringLiteral("<p>Baseline method. arPLS (asymmetrically reweighted penalized least squares) suits most samples.</p>"));
     m_normalise = new QComboBox;
     m_normalise->addItems({QStringLiteral("none"), QStringLiteral("max"), QStringLiteral("area")});
     m_derivative = new QComboBox;
@@ -625,7 +641,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
     m_strength = new QSlider(Qt::Horizontal);
     m_strength->setRange(0, 100);
     m_strength->setValue(60);
-    m_strength->setToolTip(QStringLiteral("Baseline stiffness: larger = smoother baseline"));
+    m_strength->setToolTip(QStringLiteral("Baseline stiffness, 0 (follows the spectrum) to 10 (nearly straight)"));
     m_strength->setMinimumWidth(60);       // laptop screens: the bar must not squeeze the slider away
     m_strength->setMaximumWidth(120);
     // the long method names (popup) must not widen the bar and push the right-hand panel off the window
@@ -679,7 +695,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
         }
         m_strengthLabel->setText(poly ? QStringLiteral("order %1").arg(m_strength->value() + 1) : QStringLiteral("strength"));
         m_strength->setToolTip(poly ? QStringLiteral("Polynomial order: 1 = straight line; higher orders bend more")
-                                    : QStringLiteral("Baseline stiffness: larger = smoother baseline"));
+                                    : QStringLiteral("Baseline stiffness, 0 (follows the spectrum) to 10 (nearly straight)"));
     };
     connect(m_baseline, &QComboBox::currentIndexChanged, this, [this, strengthMode] {
         strengthMode(true);
@@ -687,7 +703,7 @@ QWidget* MeasurePage::buildSettingsPanel() {
     });
     connect(m_strength, &QSlider::valueChanged, this, [strengthMode] { strengthMode(false); });
     m_plotBar->addSpacing(6);
-    m_plotBar->addWidget(new QLabel(QStringLiteral("show")));
+    m_plotBar->addWidget(new QLabel(QStringLiteral("Show")));
     m_plotBar->addWidget(m_show);
     m_plotBar->addSpacing(6);
     {   // which curves besides the newest spectrum (remembered)
@@ -945,7 +961,7 @@ void MeasurePage::updateMinInterval() {
     }
     const bool tooShort = m_interval->value() * unitSeconds(m_intervalUnit->currentText()) < mi;
     m_minLabel->setText(QStringLiteral("minimum ≈ %1 s per spectrum").arg(mi, 0, 'f', 1) +
-                        (tooShort ? QStringLiteral("  — interval too short") : QString()));
+                        (tooShort ? QStringLiteral("; interval too short") : QString()));
     m_minLabel->setStyleSheet(tooShort ? QStringLiteral("color: %1; font-size: 9pt;").arg(theme::warningText().name())
                                        : muted);
     m_interval->setStyleSheet(tooShort ? QStringLiteral("background: %1;").arg(theme::warningBackground().name())
@@ -1101,23 +1117,23 @@ void MeasurePage::addSpectrum(const lr::Spectrum& sp) {
                              : QStringLiteral("—"));
     if (sp.metaValue(QStringLiteral("tip")).size() || sp.metaValue(QStringLiteral("ccd_overload")).size())   // Molly
         m_lblSat->setText(sp.metaValue(QStringLiteral("ccd_overload")) == QLatin1String("yes")
-                              ? QStringLiteral("<b style='color:%1'>OVERLOADED: shorten the integration time</b>")
+                              ? QStringLiteral("<b style='color:%1'>DETECTOR OVERLOADED. Shorten the integration time.</b>")
                                     .arg(theme::warningText().name())
                               : QStringLiteral("none"));
     else if (rawMax >= 65000)
-        m_lblSat->setText(QStringLiteral("<b style='color:%1'>SATURATED: shorten the exposure</b>")
+        m_lblSat->setText(QStringLiteral("<b style='color:%1'>DETECTOR SATURATED. Shorten the exposure.</b>")
                               .arg(theme::warningText().name()));
     else
-        m_lblSat->setText(rawMax > 55000 ? QStringLiteral("close to maximum") : QStringLiteral("none"));
+        m_lblSat->setText(rawMax > 55000 ? QStringLiteral("near: %1 % of max.").arg(int(100 * rawMax / 65535)) : QStringLiteral("none"));
     {
         double bg = 0;
         const double r = lr::processing::fluorescenceRatio(x, sp.intensity, &bg);
         const bool fluo = std::isfinite(r) && r >= lr::processing::kFluorescenceRatio
                           && bg > lr::processing::kFluorescenceCounts;
         m_lblFluor->setText(!std::isfinite(r) ? QStringLiteral("—")
-                            : fluo ? QStringLiteral("background ≈ %1× the strongest band").arg(r, 0, 'f', r < 10 ? 1 : 0)
+                            : fluo ? QStringLiteral("%1× the strongest band").arg(r, 0, 'f', r < 10 ? 1 : 0)
                                    : QStringLiteral("low"));
-        m_lblFluor->setToolTip(fluo ? QStringLiteral("<p>Strong fluorescence background; use the <i>arPLS</i> baseline.</p>")
+        m_lblFluor->setToolTip(fluo ? QStringLiteral("<p>Fluorescence background / height of the strongest Raman band. Use the <i>arPLS</i> baseline.</p>")
                                     : QString());
     }
     {
@@ -1468,10 +1484,8 @@ void MeasurePage::onSeriesProgress(const lr::SeriesProgress& p) {
         m_lblNext->setText(QStringLiteral("—"));
     }
     const int e = int(std::max(0.0, p.elapsed_s));
-    m_lblElapsed->setText(QStringLiteral("%1:%2:%3")
-                              .arg(e / 3600)
-                              .arg(e % 3600 / 60, 2, 10, QChar('0'))
-                              .arg(e % 60, 2, 10, QChar('0')));
+    m_lblElapsed->setText(e >= 3600 ? QStringLiteral("%1 h %2 min").arg(e / 3600).arg(e % 3600 / 60)
+                                    : QStringLiteral("%1 min %2 s").arg(e / 60).arg(e % 60));
     if (p.end.isValid())
         m_lblEnd->setText(p.end.toString(QStringLiteral("~HH:mm")));
     m_bar->setValue(p.total ? int(100 * p.n / p.total) : 0);

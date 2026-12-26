@@ -34,6 +34,7 @@ class InstrumentMenu;
 class QStackedWidget;
 class QTimer;
 class QToolButton;
+class QAction;
 
 namespace lr::gui {
 
@@ -41,6 +42,7 @@ class LoginPage;
 class UsageRecorder;
 
 class ApiServer;
+class WindowCommands;
 class MollyConnectDialog;
 class MeasurePage;
 class Page;
@@ -72,7 +74,10 @@ public:
     InstrumentInfo instrumentInfo() const { return m_info; }
 
     HelpWindow* helpWindow() const { return m_help; }  // nullptr until Help was used
+    WindowCommands* commands() const { return m_commands; }   // everything the window can do, from outside
+    QString instrumentText() const;                  // "Connected to …", "Not connected (…)", "Practice run: …"
     ApiServer* apiServer() const { return m_api; }
+    QAction* practiceAction() const { return m_practice; }
     QAction* apiAction() const { return m_apiAction; }
     QAction* remoteControlAction() const { return m_remoteAction; }
     QAction* shutDownAction() const { return m_shutDownAction; }
@@ -186,7 +191,10 @@ private:
     std::vector<QWidget*> m_simCoraOnly;              // ARM, compartment, lid accessory
     std::vector<QWidget*> m_simMollyOnly;             // laser armed, tip
     std::vector<QAction*> m_coraOnly, m_mollyOnly;    // Instrument menu entries of one instrument
-    InstrumentMenu* m_instrument = nullptr;           // top left: files only, Cora 5000, Molly, simulator
+    InstrumentMenu* m_instrument = nullptr;           // top left: Cora 5000, Molly
+    QAction* m_practice = nullptr;                    // Help > Practice run
+    WindowCommands* m_commands = nullptr;
+    bool m_signedInFromOutside = false;
     QPushButton* m_connect = nullptr;
     QComboBox* m_simKind = nullptr;                   // the instrument the simulator plays
     QTimer* m_detect = nullptr;

@@ -269,14 +269,17 @@ class DataPage(QWidget):
             return
         x, y = self.processed(sp)
         for p in peakmod.pick(x, y, snr=8, xmin=150):
-            self._row([p.position, None, p.height, p.fwhm, p.area, p.snr])
+            self._row([p.position, None, p.height, p.fwhm, p.area, p.snr], p.overlap)
 
-    def _row(self, vals):
+    def _row(self, vals, overlap=float("nan")):
         r = self.table.rowCount()
         self.table.insertRow(r)
         fmts = ["{:.1f}", "{:.2f}", "{:.0f}", "{:.1f}", "{:.0f}", "{:.2f}"]
         for c, (v, f) in enumerate(zip(vals, fmts)):
-            self.table.setItem(r, c, QTableWidgetItem("" if v is None else f.format(v)))
+            self.table.setItem(r, c, QTableWidgetItem("" if v is None else "—" if v != v else f.format(v)))
+        if overlap == overlap:
+            for c in (3, 4):
+                self.table.item(r, c).setToolTip(f"Overlaps with {overlap:.0f} cm⁻¹: fit the peaks.")
 
     def fit_view(self):
         sp = self.current()

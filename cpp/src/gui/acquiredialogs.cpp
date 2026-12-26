@@ -1,3 +1,4 @@
+#include "setcommand.h"
 #include "acquiredialogs.h"
 
 #include <QCheckBox>
@@ -138,7 +139,7 @@ void SnrDialog::onProgress(const lr::acq::SnrProgress& p) {
     QString t = QStringLiteral("S/N %1 of %2").arg(ok ? QString::number(p.snr, 'f', 0) : QStringLiteral("—"))
                     .arg(p.target, 0, 'f', 0);
     if (std::isfinite(p.band)) t += QStringLiteral(" (band at %1 cm⁻¹)").arg(p.band, 0, 'f', 0);
-    t += QStringLiteral(" · %1 frames · %2 of %3").arg(p.frames).arg(clock(p.elapsed), clock(p.maxSeconds));
+    t += QStringLiteral(" · %1 frames · time used %2 of at most %3").arg(p.frames).arg(clock(p.elapsed), clock(p.maxSeconds));
     if (!p.finished && p.framesNeeded > p.frames)
         t += QStringLiteral(" · about %1 more frames").arg(p.framesNeeded - p.frames);
     m_status->setText(t);
@@ -206,6 +207,7 @@ RepeatDialog::RepeatDialog(Controller* ctl, MeasurePage* page, QWidget* parent)
 
     auto* split = new QSplitter(Qt::Vertical);
     m_table = new QTableWidget(0, 5);
+    setCommand(m_table, "repeated-measurements.spectra");
     m_table->setHorizontalHeaderLabels({QStringLiteral("Use"), QStringLiteral("#"), QStringLiteral("Time"),
                                         QStringLiteral("Shape distance"), QStringLiteral("Note")});
     m_table->horizontalHeader()->setStretchLastSection(true);
@@ -214,6 +216,7 @@ RepeatDialog::RepeatDialog(Controller* ctl, MeasurePage* page, QWidget* parent)
     m_table->setToolTip(QStringLiteral("<p>Untick a spectrum to leave it out of the mean and the band results. "
                                        "<i>Shape distance</i>: difference from the median spectrum, 0.1 = 10 %.</p>"));
     m_bands = new QTableWidget(0, 4);
+    setCommand(m_bands, "repeated-measurements.bands");
     m_bands->setHorizontalHeaderLabels({QStringLiteral("Position (cm⁻¹)"), QStringLiteral("Height (counts)"),
                                         QStringLiteral("Ratio"), QStringLiteral("n")});
     m_bands->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
@@ -223,6 +226,7 @@ RepeatDialog::RepeatDialog(Controller* ctl, MeasurePage* page, QWidget* parent)
                                        "mean ± standard deviation. Ratio: height relative to the strongest band in the "
                                        "same spectrum.</p>"));
     m_plot = new PlotWidget;
+    setCommand(m_plot, "repeated-measurements.plot");
     m_plot->setMinimumHeight(180);
     split->addWidget(m_plot);
     split->addWidget(m_table);

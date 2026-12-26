@@ -50,6 +50,7 @@ Band bandFrom(const QString& name, const peaks::FitPeak& p) {
     b.fwhmErr = p.fwhmErr;
     b.area = p.area;
     b.areaErr = std::abs(p.area) * std::hypot(relErr(p.height, p.heightErr), relErr(p.fwhm, p.fwhmErr));
+    b.uncertain = p.uncertainty();
     b.center = p.center;
     b.q = p.q;
     b.qErr = p.qErr;
@@ -260,23 +261,28 @@ std::vector<QStringList> Result::rows() const {
                    model == Model::Sadezky ? QStringLiteral("D1/G") : QString()});
     out.push_back({QStringLiteral("I_D/I_G (height)"), num(idigHeight, 3), num(idigHeightErr, 3),
                    model == Model::Sadezky ? QStringLiteral("D1/G") : QString()});
-    out.push_back({QStringLiteral("L_a (Cançado, from the area ratio, λ = %1 nm)").arg(laserNm, 0, 'g', 5), num(la, 2), num(laErr, 2),
+    out.push_back({QStringLiteral("L_a (Cançado, from the area ratio, %1 nm laser)").arg(laserNm, 0, 'g', 5), num(la, 2), num(laErr, 2),
                    QStringLiteral("nm")});
     auto addBand = [&](const Band& b) {
         out.push_back({b.name + QStringLiteral(" position"), num(b.position, 1), num(b.positionErr, 2), cm});
         if (b.center) out.push_back({b.name + QStringLiteral(" ω0 (BWF)"), num(*b.center, 1), {}, cm});
         if (b.q) out.push_back({b.name + QStringLiteral(" q (BWF)"), num(*b.q, 2), b.qErr ? num(*b.qErr, 2) : QString(), {}});
         out.push_back({b.name + QStringLiteral(" FWHM"), num(b.fwhm, 1), num(b.fwhmErr, 2), cm});
-        out.push_back({b.name + QStringLiteral(" height"), sig(b.height), sig(b.heightErr), {}});
-        out.push_back({b.name + QStringLiteral(" area"), sig(b.area), sig(b.areaErr), {}});
+        out.push_back({b.name + QStringLiteral(" height"), sig(b.height), sig(b.heightErr), QStringLiteral("intensity")});
+        out.push_back({b.name + QStringLiteral(" area"), sig(b.area), sig(b.areaErr), QStringLiteral("intensity·cm⁻¹")});
     };
     for (const Band& b : bands) addBand(b);
     if (band2d) {
         addBand(*band2d);
         out.push_back({QStringLiteral("I_2D/I_G (height)"), num(i2dIg, 3), {}, {}});
     }
-    out.push_back({QStringLiteral("R² (first order)"), num(fit.r2, 5), {}, {}});
+    out.push_back({QStringLiteral("R² (D and G fit)"), num(fit.r2, 5), {}, {}});
     for (const QString& n : notes) out.push_back({QStringLiteral("note"), n, {}, {}});
+    auto addUncertain = [&](const Band& b) {
+        if (!b.uncertain.isEmpty()) out.push_back({QStringLiteral("uncertain"), b.name + QStringLiteral(": ") + b.uncertain, {}, {}});
+    };
+    for (const Band& b : bands) addUncertain(b);
+    if (band2d) addUncertain(*band2d);
     return out;
 }
 
@@ -291,7 +297,7 @@ QString Result::csv(const QString& spectrum) const {
         if (t.contains(',') || t.contains('"')) t = '"' + t.replace('"', QStringLiteral("\"\"")) + '"';
         return t;
     };
-    QStringList lines{QStringLiteral("spectrum,quantity,value,error,unit")};
+    QStringList lines{QStringLiteral("spectrum,quantity,value,standard_error,unit")};
     for (const QStringList& r : rows()) {
         QStringList f{quoted(spectrum)};
         for (const QString& c : r) f << quoted(c);

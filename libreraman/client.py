@@ -124,7 +124,7 @@ class Client:
         return self.request("POST", "/process", _data(id, x, y, settings))
 
     def peaks(self, id: int | None = None, x=None, y=None, settings: dict | None = None, **options):
-        """options: snr, min_fwhm, shoulders, xmin, xmax."""
+        """options: snr, min_fwhm, shoulders, xmin, xmax. fwhm and area are None where overlaps_with (cm-1) is set."""
         return self.request("POST", "/peaks", dict(_data(id, x, y, settings), **options))["peaks"]
 
     def standards(self):

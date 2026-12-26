@@ -1,3 +1,4 @@
+#include "setcommand.h"
 #include "analysispagehost.h"
 
 #include <QTabWidget>
@@ -14,6 +15,7 @@ AnalysisPageHost::AnalysisPageHost(const PageContext&, QWidget* parent)
     auto* v = new QVBoxLayout(this);
     v->setContentsMargins(0, 0, 0, 0);
     auto* tabs = new QTabWidget(this);
+    setCommand(tabs, "analysis.tab");
     tabs->setDocumentMode(true);
     tabs->addTab(m_page, tr("Chemometrics"));
     tabs->addTab(m_computed, tr("Computed spectra"));

@@ -126,8 +126,10 @@ constexpr double kMinPeakShift = 50.0;
 // re-picked once when the library is opened for writing (issue #4); edited tables are kept.
 const QString kPeakBaseline = QStringLiteral("arpls:6");
 
-// Peaks of a spectrum for the peak table: arPLS baseline (kPeakBaseline), noise-based picking, relative heights.
-std::vector<PeakEntry> autoPeaks(const Vec& x, const Vec& y, const QString& spec = kPeakBaseline) {
+// Peaks of a spectrum for the peak table: arPLS baseline (kPeakBaseline), noise-based picking, relative heights; width 0
+// where a neighbour makes it unreadable (olderWidths: at half prominence).
+std::vector<PeakEntry> autoPeaks(const Vec& x, const Vec& y, const QString& spec = kPeakBaseline,
+                                 bool olderWidths = false) {
     if (x.size() < 16) return {};
     const QStringList ms = (spec.isEmpty() ? QStringLiteral("snip") : spec).split(QLatin1Char(':'));
     Vec base = processing::baseline(x, y, ms[0], ms.size() > 1 ? ms[1].toDouble() : 5.0);
@@ -138,7 +140,7 @@ std::vector<PeakEntry> autoPeaks(const Vec& x, const Vec& y, const QString& spec
     if (pk.size() > 40) pk.resize(40);
     const double hmax = pk.empty() ? 1.0 : std::max(pk.front().height, 1e-300);
     std::vector<PeakEntry> out;
-    for (const auto& p : pk) out.push_back({p.position, p.height / hmax, p.fwhm, {}});
+    for (const auto& p : pk) out.push_back({p.position, p.height / hmax, olderWidths ? p.width : std::isfinite(p.fwhm) ? p.fwhm : 0.0, {}});
     std::sort(out.begin(), out.end(), [](const PeakEntry& a, const PeakEntry& b) { return a.position < b.position; });
     return out;
 }
@@ -375,12 +377,12 @@ struct Library::Impl {
                 stored.push_back({qp.value(0).toDouble(), qp.value(1).toDouble(), qp.value(2).toDouble(),
                                   qp.value(3).toString()});
             qp.finish();
-            const std::vector<PeakEntry> old = autoPeaks(x, y, prev);
+            const std::vector<PeakEntry> old = autoPeaks(x, y, prev, true);   // widths as 0.7.8 stored them
             bool automatic = !stored.empty() && stored.size() == old.size();
             for (size_t i = 0; automatic && i < old.size(); ++i)
                 automatic = stored[i].label.isEmpty() && same(stored[i].position, old[i].position, 1e-9) &&
                             same(stored[i].intensity, old[i].intensity, 1e-9) &&
-                            same(stored[i].width, old[i].width, 1e-9);
+                            (stored[i].width == 0 || same(stored[i].width, old[i].width, 1e-9));
             if (!automatic) continue;
             del.addBindValue(id);
             exec(del);

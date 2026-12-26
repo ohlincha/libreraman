@@ -1,4 +1,5 @@
 // Computed Raman spectra panel (see computedpanel.h).
+#include "setcommand.h"
 #include "computedpanel.h"
 
 #include <QCheckBox>
@@ -61,7 +62,15 @@ QDoubleSpinBox* spin(double lo, double hi, double value, int decimals, double st
 }  // namespace
 
 // ============================================================================================== set-up
-ComputedPanel::ComputedPanel(QWidget* parent) : QWidget(parent) { build(); }
+ComputedPanel::ComputedPanel(QWidget* parent) : QWidget(parent) {
+    build();
+    setCommands("analysis", {
+        {m_list, "computed-structures"}, {m_laser, "computed-laser"}, {m_temp, "computed-temperature"}, {m_quantity, "computed-strength"},
+        {m_factor, "computed-scale-factor"}, {m_two, "computed-two-regions"}, {m_factorHigh, "computed-scale-factor-above"},
+        {m_split, "computed-regions-split-at"}, {m_matching, "computed-matching"}, {m_tolerance, "computed-match-tolerance"},
+        {m_shape, "computed-profile"}, {m_fwhm, "computed-fwhm"}, {m_eta, "computed-lorentzian-fraction"}, {m_layout, "computed-layout"},
+        {m_sticks, "computed-sticks"}, {m_baseline, "computed-baseline-correct"}, {m_plot, "computed-plot"}, {m_table, "computed-assignments"}});
+}
 
 ComputedPanel::~ComputedPanel() = default;
 
@@ -101,7 +110,9 @@ void ComputedPanel::build() {
             &QPushButton::clicked, this, &ComputedPanel::openFilesDialog);
     connect(button(tr("Folder…"), tr("<p>Every supported output file under a folder (e.g. an ECCE project)</p>")),
             &QPushButton::clicked, this, &ComputedPanel::openFolderDialog);
-    connect(button(tr("Remove")), &QPushButton::clicked, this, [this] { removeRow(currentRow()); });
+    auto* removeBtn = button(tr("Remove"));
+    setCommand(removeBtn, "analysis.computed-remove");
+    connect(removeBtn, &QPushButton::clicked, this, [this] { removeRow(currentRow()); });
     lv->addLayout(row);
     m_info = new QLabel;
     m_info->setWordWrap(true);
@@ -116,7 +127,7 @@ void ComputedPanel::build() {
     m_quantity->setToolTip(tr("<p><b>cross-section</b>: dσ/dΩ ∝ (ν₀ − νᵢ)⁴ Sᵢ / (νᵢ (1 − exp(−hcνᵢ/kT))) "
                               "(Polavarapu 1990), comparable with a measured spectrum.<br>"
                               "<b>Raman activity</b>: Sᵢ as computed (Å⁴/amu).</p>"));
-    sf->addRow(tr("Show"), m_quantity);
+    sf->addRow(tr("Quantity"), m_quantity);
     m_laser = spin(200, 2000, 532, 1, 1, " nm");
     sf->addRow(tr("Laser"), m_laser);
     m_temp = spin(1, 2000, 298.15, 2, 5, " K");
@@ -127,7 +138,7 @@ void ComputedPanel::build() {
     sc->setStyleSheet(theme::groupBoxStyle());
     auto* scf = new QFormLayout(sc);
     m_factor = spin(0.5, 1.5, 1.0, 4, 0.001);
-    scf->addRow(tr("Factor"), m_factor);
+    scf->addRow(tr("Shift scale factor"), m_factor);
     m_two = new QCheckBox(tr("two regions"));
     m_two->setToolTip(tr("<p>One factor below and one above the split frequency (e.g. C–H stretches)</p>"));
     scf->addRow(m_two);
@@ -142,7 +153,7 @@ void ComputedPanel::build() {
                               "first.</p>"));
     scf->addRow(tr("Matching"), m_matching);
     m_tolerance = spin(1, 200, 30, 0, 5, " cm⁻¹");
-    scf->addRow(tr("Tolerance"), m_tolerance);
+    scf->addRow(tr("Match tolerance"), m_tolerance);
     auto* fitRow = new QHBoxLayout;
     auto* fit = new QPushButton(tr("Fit to experimental"));
     fit->setToolTip(tr("<p>Least-squares factor(s) from the assigned band positions</p>"));
@@ -224,6 +235,7 @@ void ComputedPanel::build() {
     bar->addWidget(new QLabel(tr("<b>Computed and experimental spectra</b> (normalised)")));
     bar->addStretch();
     auto* exp = new QToolButton;
+    setCommand(exp, "analysis.computed-export");
     exp->setText(tr("Export ▾"));
     exp->setPopupMode(QToolButton::InstantPopup);
     auto* m = new QMenu(exp);
@@ -253,7 +265,7 @@ void ComputedPanel::build() {
     trow->addWidget(m_tableNote);
     rv->addLayout(trow);
     m_table = new QTableWidget(0, 7);
-    m_table->setHorizontalHeaderLabels({tr("computed (cm⁻¹)"), tr("unscaled"), tr("symmetry"), tr("rel. int."),
+    m_table->setHorizontalHeaderLabels({tr("computed (cm⁻¹)"), tr("unscaled (cm⁻¹)"), tr("symmetry"), tr("rel. int."),
                                         tr("experimental (cm⁻¹)"), tr("rel. int."), QStringLiteral("Δ (cm⁻¹)")});
     m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     m_table->verticalHeader()->setVisible(false);
@@ -563,7 +575,7 @@ bool ComputedPanel::fitScaling(QString* error) {
         const ScaleFit f = computed::fitScaling(bands(m_entries[std::size_t(r)].calc, unit), pos, fo);
         m_entries[std::size_t(r)].scaling = f.scaling;
         onCurrentChanged();
-        m_fitNote = tr("fitted: %1 · %2 bands matched · rms %3 cm⁻¹")
+        m_fitNote = tr("Fitted scaling: %1; %2 bands matched, RMS deviation %3 cm⁻¹")
                         .arg(f.scaling.text())
                         .arg(f.matched)
                         .arg(f.rms, 0, 'f', 1);
@@ -601,7 +613,7 @@ std::vector<StructureScore> ComputedPanel::compareStructures(QString* error) {
     }
     onCurrentChanged();
     if (!s.empty()) {
-        m_fitNote = tr("best match: %1 (r = %2)")
+        m_fitNote = tr("Best match: %1 (correlation %2; 1 = identical)")
                         .arg(m_entries[std::size_t(s.front().index)].calc.name())
                         .arg(s.front().correlation, 0, 'f', 3);
         m_fitLabel->setText(m_fitNote);
@@ -723,7 +735,7 @@ void ComputedPanel::redraw() {
     if (lay == Layout::Mirror) m_plot->addHLine(0, QPen(pal.reference, 1.0));
     updateTable();
     updateInfo();
-    m_fitLabel->setText(m_fitNote.isEmpty() && cur >= 0 ? tr("scaling %1").arg(m_entries[std::size_t(cur)].scaling.text())
+    m_fitLabel->setText(m_fitNote.isEmpty() && cur >= 0 ? tr("Scaling: %1").arg(m_entries[std::size_t(cur)].scaling.text())
                                                         : m_fitNote);
 }
 
@@ -749,7 +761,7 @@ void ComputedPanel::updateTable() {
         }
     }
     if (!hasExperimental()) m_tableNote->setText(tr("no experimental spectrum"));
-    else if (matched) m_tableNote->setText(tr("%1 matched, rms Δ %2 cm⁻¹").arg(matched).arg(std::sqrt(ss / matched), 0, 'f', 1));
+    else if (matched) m_tableNote->setText(tr("%1 bands matched, RMS deviation %2 cm⁻¹").arg(matched).arg(std::sqrt(ss / matched), 0, 'f', 1));
     else m_tableNote->setText(tr("no bands matched"));
 }
 

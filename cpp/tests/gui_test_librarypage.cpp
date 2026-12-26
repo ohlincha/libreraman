@@ -231,8 +231,7 @@ private slots:
                 if (l->text().contains("1 reference spectrum showed another material")) return l;
             return nullptr;
         };
-        QTest::qWait(50);
-        QVERIFY(note() && note()->toolTip() == "Chitin" && note()->height() >= note()->sizeHint().height());
+        QTRY_VERIFY(note() && note()->toolTip() == "Chitin" && note()->height() >= note()->sizeHint().height());   // the layout comes with the next events
         QCOMPARE(page.library().count(), library::referenceCount() + 1);
         QVERIFY(page.setLibraryPath(path));               // said once
         QVERIFY(!note());
