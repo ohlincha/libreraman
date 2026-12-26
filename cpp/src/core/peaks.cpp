@@ -778,6 +778,7 @@ FitResult fitImpl(const Vec& x, const Vec& y, std::pair<double, double> region, 
     for (const auto& f : fwhm) width.push_back(std::max(f.value_or(10.0), 3 * step));
     // groups of peaks that may overlap: `common` is the geometric mean of the start widths of a group, `wide` the largest
     std::vector<double> common = width, wide = width;
+    std::vector<bool> grouped(pos.size(), false);
     bool overlapping = false;
     std::vector<size_t> order(pos.size());
     for (size_t k = 0; k < order.size(); ++k) order[k] = k;
@@ -792,6 +793,7 @@ FitResult fitImpl(const Vec& x, const Vec& y, std::pair<double, double> region, 
         for (size_t k = a; k < b; ++k) {
             common[order[k]] = std::exp(sum / double(b - a));
             wide[order[k]] = top;
+            grouped[order[k]] = b - a > 1;
         }
         overlapping |= b - a > 1;
         a = b;
@@ -825,7 +827,7 @@ FitResult fitImpl(const Vec& x, const Vec& y, std::pair<double, double> region, 
         for (const auto [even, odd, eta] : {std::tuple{1.0, 1.0, 0.9}, {0.5, 0.5, 0.5}, {2.0, 2.0, 0.5}, {2.0, 0.6, 0.5}, {0.6, 2.0, 0.5}}) {
             std::vector<double> w = width;
             for (size_t i = 0; i < order.size(); ++i)
-                if (const size_t k = order[i]; common[k] != width[k] || wide[k] != width[k]) w[k] = common[k] * (i % 2 ? odd : even);
+                if (const size_t k = order[i]; grouped[k]) w[k] = common[k] * (i % 2 ? odd : even);
             others.push_back(start(w, eta));
         }
     }
