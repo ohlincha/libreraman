@@ -732,7 +732,7 @@ FitResult solve(const Region& rg, const std::vector<int>& kinds, const QStringLi
         if (kind == 2) fp.eta = q[3];
         // a peak below 3 standard errors of its height has no width; pinv gives no error at height 0
         fp.widthUncertain = !(fp.fwhmErr <= kUncertain * fp.fwhm) || !(fp.height > 3 * fp.heightErr) ||
-                            fp.fwhm <= rg.step * 1.001 || fp.fwhm >= xr.back() - xr.front();
+                            fp.fwhm <= rg.step * 1.001 || fp.fwhm >= std::abs(xr.back() - xr.front());
         if (kind != 3) fp.widthUncertain |= q[2] <= vlo(off + 2) * 1.001 || q[2] >= vhi(off + 2) * 0.999;
         for (const Eigen::VectorXd& v : ends) {               // solutions that fit as well: the error spans them
             const double w = widthOf(p, k), dw = std::abs(widthOf(v, k) - w);
