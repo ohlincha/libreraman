@@ -649,14 +649,17 @@ FitResult solve(const Region& rg, const std::vector<int>& kinds, const QStringLi
     model.eval(p, resid, &J);
     const double dof = double(std::max<Eigen::Index>(1, Eigen::Index(yr.size()) - m));
     const double s2 = resid.squaredNorm() / dof;
-    // covariance = pinv(J'J) * s2 (numpy.linalg.pinv, rcond 1e-15)
-    const Eigen::MatrixXd JtJ = J.transpose() * J;
-    Eigen::JacobiSVD<Eigen::MatrixXd> svd(JtJ, Eigen::ComputeFullU | Eigen::ComputeFullV);
+    // covariance = s2 (J'J)^-1 from the singular values of J itself, its columns scaled to length 1 (heights are counts,
+    // shapes are 0 to 1). A direction the data say nothing about gets a huge error, not none.
+    Eigen::VectorXd scale = J.colwise().norm().transpose();
+    for (Eigen::Index k = 0; k < m; ++k)
+        if (!(scale(k) > 0)) scale(k) = 1;
+    const Eigen::JacobiSVD<Eigen::MatrixXd> svd(J * scale.cwiseInverse().asDiagonal(), Eigen::ComputeThinU | Eigen::ComputeThinV);
     const Eigen::VectorXd sv = svd.singularValues();
-    Eigen::VectorXd inv = Eigen::VectorXd::Zero(sv.size());
-    for (Eigen::Index k = 0; k < sv.size(); ++k)
-        if (sv(k) > 1e-15 * sv(0)) inv(k) = 1.0 / sv(k);
-    const Eigen::MatrixXd cov = svd.matrixV() * inv.asDiagonal() * svd.matrixU().transpose() * s2;
+    Eigen::MatrixXd V = Eigen::MatrixXd::Zero(m, m);
+    for (Eigen::Index k = 0; k < sv.size(); ++k)              // 0: a parameter without effect (peak of height 0)
+        if (sv(k) > 0) V.col(k) = svd.matrixV().col(k).cwiseQuotient(scale) / std::max(sv(k), 1e-10 * sv(0));
+    const Eigen::MatrixXd cov = V * V.transpose() * s2;
     Eigen::VectorXd err(m);
     for (Eigen::Index k = 0; k < m; ++k) err(k) = std::sqrt(std::max(cov(k, k), 0.0));
 
