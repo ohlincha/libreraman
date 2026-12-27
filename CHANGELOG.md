@@ -2,7 +2,7 @@
 
 Newest first. The program was called LibreRamen up to 0.3.9.
 
-## Next version
+## 0.7.12 (27 December 2026)
 
 The first version of the program, in Python, is removed: its installers (`LibreRaman-Setup-0.1.0.exe`, `LibreRaman-Windows.zip`, `LibreRamanCLI-Windows.zip`, `LibreRaman-macOS-Intel.dmg`) are no longer part of a release. Macs with an Intel processor use the universal .dmg. The small Python client that drives the running program is now `clients/python/libreraman_client.py`.
 
