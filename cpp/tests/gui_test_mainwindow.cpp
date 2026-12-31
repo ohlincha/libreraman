@@ -396,18 +396,16 @@ void GuiTestMainWindow::failedSimulatorKeepsKind() {
     QTRY_VERIFY(!m_ctl->isBusy());
     m_ctl->setKind(Controller::Kind::Molly);          // the bar: the simulator plays Molly
     QSignalSpy errors(m_ctl, &Controller::error);
+    QSignalSpy failed(m_ctl, &Controller::connectFailed);
+    m_ctl->failNextSimulator(QStringLiteral("test: no simulator"));   // the connection job itself fails
     m_win->connectInstrument(true);
     QVERIFY(m_ctl->isBusy());
-    emit m_ctl->connectFailed(QStringLiteral("test: no simulator"));   // (while its connection job runs)
+    QTRY_VERIFY_WITH_TIMEOUT(!m_ctl->isBusy(), 15000);
+    QCOMPARE(failed.size(), 1);
+    QVERIFY(!m_ctl->instrument());
     QVERIFY(!menu->simulator());
     QCOMPARE(menu->key(), QStringLiteral("cora"));
-    QVERIFY(errors.isEmpty());
-    QTRY_VERIFY_WITH_TIMEOUT(!m_ctl->isBusy(), 15000);
-    // (the job itself succeeded here: the simulator again, as Molly; leaving it gives Cora in both)
-    if (menu->simulator()) menu->choose(menu->kept());
-    QTRY_VERIFY(!m_ctl->isBusy());
-    QCOMPARE(menu->key(), QStringLiteral("cora"));
-    QCOMPARE(m_ctl->kind(), Controller::Kind::Cora);
+    QCOMPARE(m_ctl->kind(), Controller::Kind::Cora);   // (restored when the job ended: busyChanged)
     QVERIFY(errors.isEmpty());
     QSignalSpy connected(m_ctl, &Controller::connected);
     menu->choose(InstrumentMenu::simulatorKey());

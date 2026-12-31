@@ -104,6 +104,7 @@ public:
     void setSimulatorSpeed(double speed);
     double simulatorSpeed() const { return m_simSpeed; }
     void setSimulatorSeed(uint64_t seed) { m_simSeed = seed; }   // before connecting: the same noise every time (tests)
+    void failNextSimulator(const QString& why) { m_simFail = why; }   // tests: the next simulator connection fails so
     void setPollInterval(int ms);             // default 500
 
     // Python _save: <folder>/<safe sample>_yyyyMMdd_HHmmss.csv (time of the spectrum); sets meta "file".
@@ -201,6 +202,7 @@ private:
     StatusView m_last;
     double m_simSpeed = 1.0;
     std::optional<uint64_t> m_simSeed;
+    QString m_simFail;
 
     std::thread m_worker;
     bool m_busy = false;                      // GUI thread

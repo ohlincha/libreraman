@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "core/calibration.h"
 #include "core/errors.h"
@@ -196,8 +197,9 @@ void Controller::connectInstrument(bool simulate) {
     const double speed = m_simSpeed;
     const std::optional<uint64_t> seed = m_simSeed;
     const Kind kind = m_kind;
+    const QString fail = simulate ? std::exchange(m_simFail, QString()) : QString();
     m_connectJob = true;   // (GUI thread, as run() and jobFinished())
-    run([this, simulate, speed, seed, old, kind] {
+    run([this, simulate, speed, seed, old, kind, fail] {
         if (*old) {                                    // reconnect: release the old instrument (laser off)
             try {
                 (*old)->close();
@@ -210,6 +212,8 @@ void Controller::connectInstrument(bool simulate) {
         const lr::LogFn logFn = [this](const QString& m) { emit log(m); };
         auto inst = std::make_shared<std::unique_ptr<lr::Instrument>>();
         try {
+            if (!fail.isEmpty())
+                throw lr::Error(fail.toStdString());
             if (kind == Kind::Molly && simulate) {
                 *inst = lr::makeMollySimulator(logFn, speed);
             } else if (kind == Kind::Molly) {
