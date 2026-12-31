@@ -61,6 +61,7 @@ private slots:
     void ccl4Only();
     void wrongCalibrationInUse();
     void intensityResponse();
+    void leaveSimulatorOnHistory();
 
 private:
     void arm();
@@ -597,6 +598,37 @@ void GuiTestCalibrationPage::intensityResponse() {
     QVERIFY(panel->removeActive());
     QCOMPARE(changed.count(), 2);
     QVERIFY(!lr::response::active(QStringLiteral("SIMULATOR"), 532));
+}
+
+// History open on the simulator, then the simulator is left without leaving the page: the page shows the real
+// instrument (offline) at once, and nothing of the simulator can be made active for it or reverted on it.
+void GuiTestCalibrationPage::leaveSimulatorOnHistory() {
+    if (!inst() || !inst()->simulated()) {
+        QSignalSpy connected(m_ctl, &Controller::connected);
+        m_win->connectInstrument(true);
+        QVERIFY(connected.wait(10000));
+    }
+    QTRY_VERIFY(!m_ctl->isBusy());
+    lr::calib::Result r;
+    r.poly = lr::Poly{{0.0, 1.0}, 0.0, 1.0};
+    r.residuals = {{218.0, 0.1, 100.0}, {459.0, -0.1, 300.0}};
+    r.standards = {QStringLiteral("carbon tetrachloride")};
+    r.date = QStringLiteral("2026-03-04 05:06");
+    r.degree = 1;
+    calstore::accept(r, 532, QStringLiteral("SIMULATOR"), QStringLiteral("polynomial"));
+    m_page->refreshHistory();
+    QVERIFY(!m_page->historyEntries().empty());
+    const QString real = lr::defaultCalibration().serial;
+    QVERIFY(!QFileInfo::exists(calstore::activePath(real, 532)));
+    m_ctl->disconnectInstrument();                              // e.g. another instrument chosen in the menu
+    QCOMPARE(m_page->serial(), real);
+    for (const auto& e : m_page->historyEntries())
+        QVERIFY2(!e.path.contains(QLatin1String("SIMULATOR")), qPrintable(e.path));
+    QVERIFY(!m_page->makeActive(0));                            // the real instrument has no history here
+    QVERIFY(!QFileInfo::exists(calstore::activePath(real, 532)));
+    QVERIFY(!m_page->revertToFactory() || !QFileInfo::exists(calstore::activePath(real, 532)));
+    QVERIFY(QFileInfo::exists(calstore::activePath(QStringLiteral("SIMULATOR"), 532)));   // the simulator's own stays
+    QVERIFY(m_ctl->info().serial.isEmpty());                         // the controller no longer names the simulator
 }
 
 QTEST_MAIN(GuiTestCalibrationPage)

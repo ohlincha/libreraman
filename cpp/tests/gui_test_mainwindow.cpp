@@ -19,6 +19,7 @@
 #include "core/simulator.h"
 
 #include <QApplication>
+#include <functional>
 #include <QDialog>
 #include <QMenuBar>
 #include <QTableWidget>
@@ -95,6 +96,8 @@ private slots:
     void busyRefusesSecondJob();
     void instrumentMenu();
     void simulatorNotKept();
+    void lidAccessoryKept();
+    void failedSimulatorKeepsKind();
     void damageNote();
     void acquireUntilSnr();
     void repeatedMeasurements();
@@ -317,26 +320,101 @@ void GuiTestMainWindow::instrumentMenu() {       // locked while measuring; leav
     m_ctl->simCloseCompartment();
 }
 
-// The simulator is chosen by hand only: never kept, never restored at the next start (a Cora found on USB is then selected).
+// The simulator is chosen by hand only: never kept, never restored at the next start; an instrument found goes before
+// the one kept, and the kept one comes back when it is gone.
 void GuiTestMainWindow::simulatorNotKept() {
     auto* menu = static_cast<InstrumentMenu*>(m_win->findChild<QComboBox*>(QStringLiteral("instrumentMenu")));
     QVERIFY(menu->simulator());
-    QCOMPARE(QSettings().value(QStringLiteral("gui/instrument_menu")).toString() == QLatin1String("simulator"), false);
+    QVERIFY(QSettings().value(QStringLiteral("gui/instrument_menu")).toString() != QLatin1String("simulator"));
     const QVariant before = QSettings().value(QStringLiteral("gui/instrument_menu"));
-    QSettings().setValue(QStringLiteral("gui/instrument_menu"), QStringLiteral("simulator"));   // as if kept by mistake
+    const QVariant kindBefore = QSettings().value(QStringLiteral("instrument/kind"));
     RecordingPage* const recorder = g_recorder;       // (the second window makes its own page)
-    {
+    const QString slug = MeasurePage::currentUserSlug();
+    struct Restore {                                  // also when a check below fails
+        std::function<void()> f;
+        ~Restore() { f(); }
+    } restore{[&] {
+        g_recorder = recorder;
+        MeasurePage::setUserSlug(slug);
+        if (before.isValid()) QSettings().setValue(QStringLiteral("gui/instrument_menu"), before);
+        else QSettings().remove(QStringLiteral("gui/instrument_menu"));
+        if (kindBefore.isValid()) QSettings().setValue(QStringLiteral("instrument/kind"), kindBefore);
+        else QSettings().remove(QStringLiteral("instrument/kind"));
+    }};
+    for (const char* kept : {"simulator", "molly"}) {   // the simulator kept by mistake (older version); Molly kept
+        QSettings().setValue(QStringLiteral("gui/instrument_menu"), QString::fromLatin1(kept));
         Controller ctl;
         MainWindow w(&ctl);
         auto* m = static_cast<InstrumentMenu*>(w.findChild<QComboBox*>(QStringLiteral("instrumentMenu")));
         QVERIFY(!m->simulator());
+        QCOMPARE(m->key(), QString::fromLatin1(kept) == QLatin1String("molly") ? QStringLiteral("molly") : QStringLiteral("cora"));
+        QVERIFY(m->following());
+        bool cora = true;
+        w.setCoraDetector([&cora] { return cora; });
+        w.detectInstrument();                         // a Cora on USB: selected, and the controller on it
         QCOMPARE(m->key(), QStringLiteral("cora"));
-        QVERIFY(m->following());                         // an instrument found goes first
+        QCOMPARE(ctl.kind(), Controller::Kind::Cora);
+        QVERIFY(!m->simulator());
+        cora = false;
+        w.detectInstrument();                         // gone: the one kept again (never the simulator)
+        QCOMPARE(m->key(), QString::fromLatin1(kept) == QLatin1String("molly") ? QStringLiteral("molly") : QStringLiteral("cora"));
+        QVERIFY(!m->simulator());
         QVERIFY(!ctl.instrument());
     }
-    g_recorder = recorder;
-    if (before.isValid()) QSettings().setValue(QStringLiteral("gui/instrument_menu"), before);
-    else QSettings().remove(QStringLiteral("gui/instrument_menu"));
+}
+
+// The simulator bar's lid-open accessory applies to every new simulated Cora, as the bar shows it.
+void GuiTestMainWindow::lidAccessoryKept() {
+    auto* menu = static_cast<InstrumentMenu*>(m_win->findChild<QComboBox*>(QStringLiteral("instrumentMenu")));
+    auto* acc = m_win->findChild<QCheckBox*>(QStringLiteral("simLidAccessory"));
+    QVERIFY(acc && menu->simulator());
+    QTRY_VERIFY(!m_ctl->isBusy());
+    acc->setChecked(true);
+    menu->choose(menu->kept());
+    QVERIFY(!m_ctl->instrument());
+    QSignalSpy connected(m_ctl, &Controller::connected);
+    menu->choose(InstrumentMenu::simulatorKey());
+    QVERIFY(connected.wait(10000));
+    QVERIFY(acc->isChecked());
+    m_ctl->simCloseCompartment();
+    m_ctl->simPressArm();
+    QTRY_VERIFY(m_ctl->lastStatus().armed);
+    m_ctl->simOpenCompartment();                      // with the accessory the lid reads closed: still armed
+    QTest::qWait(200);
+    QVERIFY(m_ctl->lastStatus().armed);
+    acc->setChecked(false);
+    m_ctl->simCloseCompartment();
+    m_ctl->simPressArm();
+}
+
+// A failed simulator connection goes back to the instrument kept, also in the controller (not only the menu), and
+// without a "Busy" error while its connection job ends.
+void GuiTestMainWindow::failedSimulatorKeepsKind() {
+    auto* menu = static_cast<InstrumentMenu*>(m_win->findChild<QComboBox*>(QStringLiteral("instrumentMenu")));
+    QVERIFY(menu->simulator());
+    QCOMPARE(menu->kept(), QStringLiteral("cora"));
+    QTRY_VERIFY(!m_ctl->isBusy());
+    m_ctl->setKind(Controller::Kind::Molly);          // the bar: the simulator plays Molly
+    QSignalSpy errors(m_ctl, &Controller::error);
+    m_win->connectInstrument(true);
+    QVERIFY(m_ctl->isBusy());
+    emit m_ctl->connectFailed(QStringLiteral("test: no simulator"));   // (while its connection job runs)
+    QVERIFY(!menu->simulator());
+    QCOMPARE(menu->key(), QStringLiteral("cora"));
+    QVERIFY(errors.isEmpty());
+    QTRY_VERIFY_WITH_TIMEOUT(!m_ctl->isBusy(), 15000);
+    // (the job itself succeeded here: the simulator again, as Molly; leaving it gives Cora in both)
+    if (menu->simulator()) menu->choose(menu->kept());
+    QTRY_VERIFY(!m_ctl->isBusy());
+    QCOMPARE(menu->key(), QStringLiteral("cora"));
+    QCOMPARE(m_ctl->kind(), Controller::Kind::Cora);
+    QVERIFY(errors.isEmpty());
+    QSignalSpy connected(m_ctl, &Controller::connected);
+    menu->choose(InstrumentMenu::simulatorKey());
+    QVERIFY(connected.wait(10000));
+    QCOMPARE(m_ctl->kind(), Controller::Kind::Cora);
+    m_ctl->simPressArm();
+    m_ctl->simCloseCompartment();
 }
 
 void GuiTestMainWindow::damageNote() {
@@ -428,12 +506,14 @@ void GuiTestMainWindow::repeatedMeasurements() {
     QVERIFY(d->running());
     for (int k = 1; k < 3; ++k) {
         QTRY_VERIFY_WITH_TIMEOUT(d->waitingForVial(), 20000);
+        QVERIFY(m_win->quitQuestion().contains(QStringLiteral("repeated measurements are not finished")));   // quit asks
         QCOMPARE(int(d->spectra().size()), k);
         QVERIFY(d->continueButton()->isVisible());
         QVERIFY(!m_ctl->isBusy());
         d->continueButton()->click();
     }
     QTRY_VERIFY_WITH_TIMEOUT(!d->running(), 20000);
+    QTRY_VERIFY(m_win->quitQuestion().isEmpty());
     QCOMPARE(int(d->spectra().size()), 3);
     QCOMPARE(d->spectra()[1].metaValue(QStringLiteral("repeat")), QStringLiteral("2/3"));
     QCOMPARE(d->spectra()[1].metaValue(QStringLiteral("comment")), QStringLiteral("repeat comment"));   // kept

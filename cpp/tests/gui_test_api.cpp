@@ -66,6 +66,7 @@ private slots:
     void cliRemote();
     void mcpServer();
     void mollySettingsRefused();
+    void leftSimulatorNotNamed();
     void stopRemovesApiFile();
 
 private:
@@ -677,6 +678,28 @@ void GuiTestApi::mollySettingsRefused() {
     QVERIFY(connected.wait(10000));
     QVERIFY(!m_ctl->connectedToMolly());
     setControl(false);
+}
+
+void GuiTestApi::leftSimulatorNotNamed() {
+    // status and info no longer name the simulator once it is left (simulated Molly here, then Cora)
+    for (const Controller::Kind k : {Controller::Kind::Molly, Controller::Kind::Cora}) {
+        QTRY_VERIFY(!m_ctl->isBusy());
+        if (!m_ctl->instrument() || m_ctl->kind() != k) {
+            m_ctl->setKind(k);
+            QSignalSpy connected(m_ctl, &Controller::connected);
+            m_win->connectInstrument(true);
+            QVERIFY(connected.wait(10000));
+        }
+        QCOMPARE(call("GET", "/info").json.toObject().value("instrument").toObject().value("serial").toString(),
+                 QStringLiteral("SIMULATOR"));
+        m_ctl->disconnectInstrument();
+        const QJsonObject s = call("GET", "/status").json.toObject();
+        QCOMPARE(s.value("simulated").toBool(), false);
+        QVERIFY(s.value("serial").toString().isEmpty());
+        const QJsonObject i = call("GET", "/info").json.toObject().value("instrument").toObject();
+        QCOMPARE(i.value("simulated").toBool(), false);
+        QVERIFY(i.value("serial").toString().isEmpty());
+    }
 }
 
 void GuiTestApi::stopRemovesApiFile() {

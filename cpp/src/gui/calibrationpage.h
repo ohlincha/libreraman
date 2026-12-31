@@ -168,6 +168,8 @@ private:
     QWidget* buildLog();
     void onAcquired(const lr::Spectrum& sp, const QString& tag);
     void onConnected();
+    void instrumentChanged();                         // connection ended: header, history, log of the instrument now
+    bool shownIsCurrent();                            // the page shows the instrument now (else: refreshed, refused)
     // Molly calibrates itself: the page shows one sentence (and the qualification state) instead of the tabs.
     void updateMolly();
     void updateHeader();
@@ -229,6 +231,7 @@ private:
     QTabWidget* m_tabs;
     QWidget* m_header = nullptr;
     QLabel* m_mollyNote = nullptr;
+    QString m_historyFor;                             // samplesKey() of the history shown
     QString m_lastConnection;                         // (updateMolly() when it changes)
     // wizard
     QListWidget* m_stdList;

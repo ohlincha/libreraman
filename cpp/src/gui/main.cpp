@@ -276,8 +276,11 @@ int main(int argc, char** argv) {
                 static bool once = false;   // the first connection only, and never an instrument
                 if (once || !ctl.simulated()) return;
                 once = true;
-                QTimer::singleShot(800, &win, [&] {
-                    if (!ctl.simulated()) return;
+                // every delayed step runs only on this simulator connection (never on an instrument chosen meanwhile)
+                const quint64 simId = ctl.connectionId();
+                const auto onSim = [&ctl, simId] { return ctl.simulated() && ctl.connectionId() == simId; };
+                QTimer::singleShot(800, &win, [&, onSim] {
+                    if (!onSim()) return;
                     ctl.simPressArm();
                     win.simulatorSample()->setCurrentText(QStringLiteral("carbon tetrachloride"));
                     MeasurePage* m = win.measurePage();
@@ -289,7 +292,7 @@ int main(int argc, char** argv) {
                         ctl.simSetLidAccessory(true);
                         m->openFocus();
                         if (auto* f = m->findChild<FocusWindow*>())
-                            QTimer::singleShot(300, f, [f] { f->startButton()->click(); });
+                            QTimer::singleShot(300, f, [f, onSim] { if (onSim()) f->startButton()->click(); });
                     } else if (demo == QLatin1String("browser")) {   // three samples, one processed, "All loaded"
                         static int taken = 0;
                         const QStringList samples = win.simulatorSample()->count() > 0 && ctl.kind() == Controller::Kind::Cora
@@ -298,9 +301,11 @@ int main(int argc, char** argv) {
                                                         : QStringList{win.simulatorSample()->itemText(0),
                                                                       win.simulatorSample()->itemText(1),
                                                                       win.simulatorSample()->itemText(2)};
-                        QObject::connect(&ctl, &Controller::spectrum, &win, [&win, &ctl, m, samples](const lr::Spectrum&) {
+                        QObject::connect(&ctl, &Controller::spectrum, &win, [&win, &ctl, m, samples, onSim](const lr::Spectrum&) {
+                            if (!onSim()) return;
                             if (++taken < samples.size()) {
-                                QTimer::singleShot(300, &win, [&win, &ctl, m, samples] {
+                                QTimer::singleShot(300, &win, [&win, &ctl, m, samples, onSim] {
+                                    if (!onSim()) return;
                                     if (taken == 1) ctl.simPressArm();
                                     win.simulatorSample()->setCurrentText(samples[taken]);
                                     m->sampleEdit()->setText(samples[taken]);
@@ -340,11 +345,12 @@ int main(int argc, char** argv) {
                         m->exposureBox()->setValue(1.0);
                         if (auto* d = win.findChild<DataPage*>()) d->setBandHelp(false, false);
                         auto hook = std::make_shared<QMetaObject::Connection>();
-                        *hook = QObject::connect(&ctl, &Controller::spectrum, &win, [&win, &ctl, m, n, hook](const lr::Spectrum&) {
-                            if (!ctl.simulated()) return;
+                        *hook = QObject::connect(&ctl, &Controller::spectrum, &win, [&win, &ctl, m, n, hook, onSim](const lr::Spectrum&) {
+                            if (!onSim()) return;
                             ++taken;
                             if (taken == 1) {   // the ethanol spectrum: a moment to look at it, then the reaction
-                                QTimer::singleShot(4000, &win, [&win, &ctl, m, n] {
+                                QTimer::singleShot(4000, &win, [&win, &ctl, m, n, onSim] {
+                                    if (!onSim()) return;
                                     m->clearAll();   // a clean start for the reaction (the Measure page's Clear)
                                     if (auto* h = win.findChild<DataPageHost*>()) h->flushPending();
                                     if (auto* d = win.findChild<DataPage*>()) d->clear();
@@ -378,7 +384,7 @@ int main(int argc, char** argv) {
                         });
                         const int meas = int(pageAreas().indexOf(QStringLiteral("Measure")));
                         if (meas >= 0) win.showArea(meas);
-                        QTimer::singleShot(1500, m, [m] { m->measureOnce(); });   // once the window is up
+                        QTimer::singleShot(1500, m, [m, onSim] { if (onSim()) m->measureOnce(); });   // once the window is up
                     } else if (demo == QLatin1String("series")) {
                         m->intervalUnitBox()->setCurrentText(QStringLiteral("s"));
                         m->intervalBox()->setValue(std::max(2.5, std::ceil(m->minInterval() * 10) / 10));

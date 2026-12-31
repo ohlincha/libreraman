@@ -801,6 +801,7 @@ QString MeasurePage::dataRoot() {
 }
 
 void MeasurePage::setUserSlug(const QString& slug) { userSlug() = slug; }
+QString MeasurePage::currentUserSlug() { return userSlug(); }
 
 QString MeasurePage::defaultFolder(const QDate& day) {
     const QString user = userSlug().isEmpty() ? QString() : userSlug() + QLatin1Char('/');

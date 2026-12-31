@@ -14,6 +14,7 @@
 // default off). The REMOTE tile of the status strip shows off / read-only / control.
 #include <QMainWindow>
 #include <QString>
+#include <functional>
 #include <vector>
 
 #include "controller.h"
@@ -53,6 +54,7 @@ class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
     QString changeRefusal() const;
+    QString quitQuestion() const;                    // what quitting now would stop ("": nothing)
     enum class OnClose { Ask, ShutDown, LeaveOn };
 
     explicit MainWindow(Controller* ctl, QWidget* parent = nullptr);
@@ -113,6 +115,7 @@ public slots:
 
     // At the start without --sim: selects an instrument found on USB in the instrument menu (never connects).
     void detectInstrument();
+    void setCoraDetector(std::function<bool()> f) { m_coraOnUsb = std::move(f); }   // (tests: instead of USB)
     // Instrument > Molly connection… (and when connecting to Molly finds no connection file): the window-modal
     // MollyConnectDialog; after it stored the connection, connects to Molly; its "Load connection file…" asks for
     // the file and imports it. nullptr when refused (busy).
@@ -189,6 +192,8 @@ private:
     QComboBox* m_simMollyTip = nullptr;
     QStringList m_coraSamples;                        // simulator samples of each instrument
     std::vector<QWidget*> m_simCoraOnly;              // ARM, compartment, lid accessory
+    std::function<bool()> m_coraOnUsb = &Controller::coraOnUsb;
+    QCheckBox* m_simLidAccessory = nullptr;          // the simulator bar: lid-open accessory (simulated Cora)
     std::vector<QWidget*> m_simMollyOnly;             // laser armed, tip
     std::vector<QAction*> m_coraOnly, m_mollyOnly;    // Instrument menu entries of one instrument
     InstrumentMenu* m_instrument = nullptr;           // top left: Cora 5000, Molly

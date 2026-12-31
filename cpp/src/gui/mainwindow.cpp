@@ -125,8 +125,12 @@ MainWindow::MainWindow(Controller* ctl, QWidget* parent) : QMainWindow(parent), 
     m_strip->addFirst(choice);
     m_detect = new QTimer(this);                      // is a Cora on USB? (listing devices sends nothing to them)
     connect(m_detect, &QTimer::timeout, this, &MainWindow::detectInstrument);
-    connect(m_ctl, &Controller::busyChanged, m_strip, [this](bool) {
+    connect(m_ctl, &Controller::busyChanged, m_strip, [this](bool busy) {
         m_strip->setBusy(m_ctl->isMeasuring());
+        if (!busy && !m_instrument->simulator()) {    // (the simulator left during its connection job: its kind now)
+            const auto k = m_instrument->key() == kindKey(Controller::Kind::Molly) ? Controller::Kind::Molly : Controller::Kind::Cora;
+            if (k != m_ctl->kind() && !m_ctl->instrument()) m_ctl->setKind(k);
+        }
         updateInstrument();
     });
     m_simBar = buildSimulatorBar();
@@ -426,6 +430,8 @@ QWidget* MainWindow::buildSimulatorBar() {
         m_simCoraOnly.push_back(b);
     }
     auto* acc = new QCheckBox(QStringLiteral("Lid-open accessory"));
+    acc->setObjectName(QStringLiteral("simLidAccessory"));
+    m_simLidAccessory = acc;
     acc->setToolTip(QStringLiteral("Simulate the lid-open accessory (Focus)"));
     connect(acc, &QCheckBox::toggled, m_ctl, &Controller::simSetLidAccessory);
     sl->addWidget(acc);
@@ -700,12 +706,27 @@ QString MainWindow::changeRefusal() const {
     return {};
 }
 
+// What quitting now would stop, as a question ("": nothing runs).
+QString MainWindow::quitQuestion() const {
+    const bool sim = m_instrument->simulator();
+    if (m_ctl->isBusy() && !m_ctl->isMeasuring())     // a connection job
+        return sim ? QStringLiteral("The simulator is starting. Stop it and quit?")
+                   : QStringLiteral("The instrument is being connected. Stop and quit?");
+    if (const RepeatDialog* r = m_measure->repeatDialog(); r && r->running())   // (also waiting for the next vial)
+        return sim ? QStringLiteral("Simulated repeated measurements are not finished. Stop them and quit?")
+                   : QStringLiteral("Repeated measurements are not finished. Stop them and quit?");
+    if (m_ctl->isBusy() || m_measure->toolsRunning())
+        return sim ? QStringLiteral("A simulated measurement is running. Stop it and quit?")
+                   : QStringLiteral("A measurement is running. Stop it and quit?");
+    return {};
+}
+
 // The instrument menu leaves the simulator (not connected): the instrument chosen last again, and its kind.
 void MainWindow::leaveSimulator() {
     if (!m_instrument->simulator()) return;
     m_instrument->leaveSimulator();
     const auto k = m_instrument->key() == kindKey(Controller::Kind::Molly) ? Controller::Kind::Molly : Controller::Kind::Cora;
-    if (k != m_ctl->kind()) m_ctl->setKind(k);
+    if (k != m_ctl->kind() && !m_ctl->isBusy()) m_ctl->setKind(k);   // (busy: once its job has ended, busyChanged)
     updateInstrument();
 }
 
@@ -747,7 +768,7 @@ bool MainWindow::onInstrumentChosen(const QString& to) {
 void MainWindow::detectInstrument() {
     if (!m_instrument->following()) return m_detect->stop();
     if (!m_detect->isActive()) m_detect->start(3000);
-    if (!m_instrument->setDetected(Controller::coraOnUsb() ? kindKey(Controller::Kind::Cora) : QString())) return;
+    if (!m_instrument->setDetected(m_coraOnUsb() ? kindKey(Controller::Kind::Cora) : QString())) return;
     m_ctl->setKind(m_instrument->key() == kindKey(Controller::Kind::Molly) ? Controller::Kind::Molly : Controller::Kind::Cora);
     onStatus(m_status);
 }
@@ -987,6 +1008,8 @@ void MainWindow::onConnected(const InstrumentInfo& info) {
     m_measure->setReady(true);
     if (info.simulated && m_simSample)
         m_ctl->simSetSample(m_simSample->currentText());
+    if (info.simulated && m_simLidAccessory && !m_ctl->connectedToMolly())   // a new simulated Cora: as the bar shows
+        m_ctl->simSetLidAccessory(m_simLidAccessory->isChecked());
     if (info.simulated && m_simMollyArmed && m_ctl->connectedToMolly()) {   // a new simulated device: as the bar shows
         m_ctl->simSetMollyArmed(m_simMollyArmed->isChecked());
         m_ctl->simSetMollyTip(m_simMollyTip->currentText());
@@ -1154,10 +1177,8 @@ void MainWindow::closeEvent(QCloseEvent* e) {
         e->ignore();
         return;
     }
-    if (m_ctl->isBusy() && dialogsEnabled() &&
-        QMessageBox::question(this, QStringLiteral("Quit"), m_ctl->simulated() ? QStringLiteral("A simulated measurement is running. Stop it and quit?")
-                                                             : QStringLiteral("A measurement is running. Stop it and quit?")) !=
-            QMessageBox::Yes) {
+    if (const QString q = quitQuestion(); !q.isEmpty() && dialogsEnabled() &&
+        QMessageBox::question(this, QStringLiteral("Quit"), q) != QMessageBox::Yes) {
         e->ignore();
         return;
     }

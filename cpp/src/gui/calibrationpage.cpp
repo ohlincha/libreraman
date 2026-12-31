@@ -756,8 +756,11 @@ void CalibrationPage::setController(Controller* c) {
     connect(c, &Controller::status, this, [this](const StatusView& st) {
         updateEnabled();
         if (st.connection != m_lastConnection) {          // qualification only while connected
+            const bool left = m_lastConnection == Controller::connectionName(Controller::Connection::Connected);
             m_lastConnection = st.connection;
             updateMolly();
+            if (left)
+                instrumentChanged();
         }
     });
     m_busy = c->isBusy();
@@ -949,6 +952,31 @@ void CalibrationPage::onConnected() {
     const QString rem = reminderText();
     if (!rem.isEmpty())                                // after the window's "Instrument ready" line
         QTimer::singleShot(0, this, [this, rem] { emit logMessage(QStringLiteral("Calibration reminder: ") + rem); });
+}
+
+// The connection ended (e.g. the simulator was left): what the page shows is now the instrument offline, so that
+// nothing of the simulator can be made active for, or reverted on, the real instrument.
+void CalibrationPage::instrumentChanged() {
+    if (!m_samples.empty() && m_samplesFor != samplesKey()) {
+        m_samples.clear();
+        invalidateFit();
+        updateSamplesTable();
+    }
+    updateHeader();
+    refreshHistory();
+    refreshLog();
+    updateEnabled();
+}
+
+bool CalibrationPage::shownIsCurrent() {
+    if (m_historyFor == samplesKey())
+        return true;
+    updateHeader();
+    refreshHistory();
+    refreshLog();
+    message(QStringLiteral("Calibration"), QStringLiteral("The instrument has changed: the page now shows S/N %1, %2 nm. "
+                                                          "Choose again.").arg(serial()).arg(channel()));
+    return false;
 }
 
 void CalibrationPage::updateEnabled() {
@@ -1982,6 +2010,7 @@ void CalibrationPage::refreshHistory() {
                                  ? m_history[std::size_t(m_histTable->currentRow())].path
                                  : QString();
     m_history = calstore::history(serial(), channel());
+    m_historyFor = samplesKey();
     const QSignalBlocker block(m_histTable);
     m_histTable->setRowCount(int(m_history.size()));
     int sel = -1;
@@ -2056,7 +2085,13 @@ bool CalibrationPage::makeActive(int row) {
         message(QStringLiteral("Calibration"), QStringLiteral("Stop the running measurement first."));
         return false;
     }
+    if (!shownIsCurrent())
+        return false;
     const calstore::HistoryEntry e = m_history[std::size_t(row)];
+    if (e.channel > 0 && e.channel != channel()) {
+        message(QStringLiteral("Calibration"), QStringLiteral("This calibration is for %1 nm, not %2 nm.").arg(e.channel).arg(channel()));
+        return false;
+    }
     try {
         calstore::makeActive(e.path, channel(), serial());
         const auto c = calib::load(channel(), serial());
@@ -2100,6 +2135,8 @@ bool CalibrationPage::revertToFactory() {
         message(QStringLiteral("Calibration"), QStringLiteral("Stop the running measurement first."));
         return false;
     }
+    if (!shownIsCurrent())
+        return false;
     bool removed = false;
     try {
         removed = calstore::revertToFactory(channel(), serial());

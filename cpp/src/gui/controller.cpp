@@ -191,6 +191,7 @@ void Controller::connectInstrument(bool simulate) {
     auto old = std::make_shared<std::unique_ptr<lr::Instrument>>(std::move(m_inst));
     m_simulated = false;
     m_info = {};
+    ++m_connectionId;
     m_conn = Connection::Searching;
     const double speed = m_simSpeed;
     const std::optional<uint64_t> seed = m_simSeed;
@@ -270,6 +271,7 @@ void Controller::connectInstrument(bool simulate) {
                 m_closed = false;
                 m_simulated = simulate;
                 m_conn = Connection::Connected;
+                ++m_connectionId;
                 m_info = makeInfo(serial);
                 startWatchdog();
                 poll();
@@ -294,6 +296,8 @@ void Controller::disconnectInstrument(bool powerDown) {
     }
     m_inst.reset();
     m_simulated = false;
+    m_info = {};                                       // (status and info must not name the instrument left)
+    ++m_connectionId;
     m_conn = Connection::NotFound;
     poll();
 }

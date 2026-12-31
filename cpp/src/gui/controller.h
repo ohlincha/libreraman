@@ -76,6 +76,8 @@ public:
     lr::Instrument* instrument() const { return m_inst.get(); }
     lr::SimControls* simControls() const;     // nullptr unless connected to the simulator
     bool simulated() const { return m_simulated; }
+    // changes with every connection made or ended: a delayed action checks it is still on the connection it was meant for
+    quint64 connectionId() const { return m_connectionId; }
     Connection connection() const { return m_conn.load(); }
     static QString connectionName(Connection c);   // "searching", "initialising", "connected", "lost", "not found"
     bool isBusy() const { return m_busy; }
@@ -195,6 +197,7 @@ private:
     Kind m_kind = Kind::Cora;
     bool m_simulated = false;
     InstrumentInfo m_info;
+    quint64 m_connectionId = 0;
     StatusView m_last;
     double m_simSpeed = 1.0;
     std::optional<uint64_t> m_simSeed;
