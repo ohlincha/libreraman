@@ -2,7 +2,7 @@
 
 Newest first. The program was called LibreRamen up to 0.3.9.
 
-## Unreleased
+## 0.7.13 (31 December 2026)
 
 - The instrument menu has **Simulator** again, as its last entry; Help > Practice run is gone. Its bar chooses the instrument it plays. Every start is on an instrument (a Cora found on USB first), also when the simulator was used last. Files open always.
 - Command line: `simulator on` and `simulator off` replace `practice`; `state` says `simulator`; the simulator bar's commands are `window.simulator-…`. Refused while it measures. Quit names a simulated measurement.
