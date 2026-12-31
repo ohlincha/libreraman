@@ -39,6 +39,7 @@
 #include "acquiredialogs.h"
 #include "controller.h"
 #include "focuswindow.h"
+#include "instrumentmenu.h"
 #include "mainwindow.h"
 #include "page.h"
 #include "plotwidget.h"
@@ -139,7 +140,7 @@ QStringList columns(const QAbstractItemModel* m) {
     for (int i = 0; i < m->columnCount(); ++i) c << caption(m->headerData(i, Qt::Horizontal).toString()).simplified();
     return c;
 }
-const QStringList kGeneral{"commands", "state", "page", "open", "answer", "wait", "picture", "practice", "quit"};
+const QStringList kGeneral{"commands", "state", "page", "open", "answer", "wait", "picture", "simulator", "quit"};
 const QStringList kHelp{
     "commands [TEXT]: all commands of the window (or those with TEXT in the name), with their values and choices",
     "state: page shown, instrument, measurement, open question, latest log lines",
@@ -148,7 +149,7 @@ const QStringList kHelp{
     "answer CHOICE | FILE | TEXT | close: answers the open question or dialog",
     "wait [SECONDS]: answers when nothing is being measured (at most SECONDS, 60 without)",
     "picture FILE.png [--replace]: picture of the window or of the dialog that is open",
-    "practice [on|off]: the simulator (Help > Practice run)",
+    "simulator on|off: the instrument menu: Simulator, or the instrument chosen last",
     "quit: closes the program"};
 }  // namespace
 
@@ -347,7 +348,7 @@ QJsonObject WindowCommands::state() {
     s["pages"] = p;
     const Controller* c = m_w->controller();
     s["instrument"] = m_w->instrumentText();
-    s["practice_run"] = c->simulated() && c->instrument();
+    s["simulator"] = c->simulated() && c->instrument();
     s["measuring"] = c->isMeasuring(), s["series_running"] = c->isSeriesRunning(), s["paused"] = c->isPaused();
     s["measuring_from_outside"] = !m_permission || m_permission().isEmpty() ? u("allowed") : m_permission();
     const QStringList log = m_w->logView()->toPlainText().split('\n', Qt::SkipEmptyParts);
@@ -709,8 +710,13 @@ void WindowCommands::run(const QJsonObject& q, const Reply& reply) {
         if (args.isEmpty()) return finish(no(u("Which files?"), {"open FILE..."}));
         m_answers.prepend(args.join('\n')), args.clear();
         o = find("file.open");
-    } else if (m_name == "practice") {
-        o = find("help.practice-run");
+    } else if (m_name == "simulator") {   // the instrument menu, as if chosen there
+        if (text != "on" && text != "off") return finish(no(u("On or off?"), {"simulator on", "simulator off"}));
+        auto* menu = static_cast<InstrumentMenu*>(m_w->findChild<QComboBox*>(u("instrumentMenu")));
+        if (menu->simulator() == (text == "on")) return finish(ok(state()));
+        if (const QString why = m_w->changeRefusal(); !why.isEmpty()) return finish(no(why));
+        o = menu;
+        args = QStringList{text == "on" ? u("Simulator") : menu->itemText(menu->findData(menu->kept()))};
     } else o = find(m_name);
     if (!o && m_name != "page") return finish(no(u("No command ") + (m_name.size() > 60 ? m_name.left(60) + u("…") : m_name) + u("."), names()));
     auto* w = qobject_cast<QWidget*>(o);

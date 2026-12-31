@@ -36,7 +36,7 @@ Details are in the [README](../README.md#install).
 
 While the laser is on, the LASER tile turns red: **✹ LASER ON**.
 
-To practise without the instrument: **Help → Practice run** (or start `LibreRaman --sim`). The simulator
+To practise without the instrument: **Simulator** in the instrument menu (or start `LibreRaman --sim`). The simulator
 bar below the status strip has *Press ARM*, *Open/Close compartment* and a choice of samples.
 
 ## 3. Laser safety

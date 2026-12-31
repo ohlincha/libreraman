@@ -6,7 +6,7 @@ LibreRaman must be running. `LibreRamanCLI --remote COMMAND` drives its window; 
   (cpp/README.md, "Automation").
 - Everything else answers JSON: `"ok"`, or `"error"` with `"choices"`. Exit code 0 ok, 1 not done, 3 LibreRaman not running, 4 not allowed.
   - `commands [TEXT]`: all commands with help, value, unit, limits and choices. Start here.
-  - `state`, `page NAME`, `open FILE...`, `wait [SECONDS]`, `picture FILE.png`, `practice on|off`, `quit`.
+  - `state`, `page NAME`, `open FILE...`, `wait [SECONDS]`, `picture FILE.png`, `simulator on|off`, `quit`.
   - `PAGE.CONTROL [VALUE]`: without VALUE it tells the value or the table; a button is pressed.
   - Tables: `select ROW...`, `open ROW`, `check ROW on|off`, `set ROW COLUMN TEXT`, `menu ROW`. Plots: `zoom FROM TO`, `all`, `click X`, `save FILE`.
 - A question comes back as an error with its choices: `answer CHOICE`, or give it at once: `--answer CHOICE`, also for file names

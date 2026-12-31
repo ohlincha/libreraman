@@ -52,6 +52,7 @@ class StatusStrip;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
+    QString changeRefusal() const;
     enum class OnClose { Ask, ShutDown, LeaveOn };
 
     explicit MainWindow(Controller* ctl, QWidget* parent = nullptr);
@@ -75,9 +76,8 @@ public:
 
     HelpWindow* helpWindow() const { return m_help; }  // nullptr until Help was used
     WindowCommands* commands() const { return m_commands; }   // everything the window can do, from outside
-    QString instrumentText() const;                  // "Connected to …", "Not connected (…)", "Practice run: …"
+    QString instrumentText() const;                  // "Connected to …", "Not connected (…)", "Simulator: …"
     ApiServer* apiServer() const { return m_api; }
-    QAction* practiceAction() const { return m_practice; }
     QAction* apiAction() const { return m_apiAction; }
     QAction* remoteControlAction() const { return m_remoteAction; }
     QAction* shutDownAction() const { return m_shutDownAction; }
@@ -138,10 +138,10 @@ private:
     void buildMenus();
     QWidget* buildSimulatorBar();
     static QString kindKey(Controller::Kind k);
-    QString changeRefusal() const;
     void leaveInstrument();
     bool onInstrumentChosen(const QString& to);
     void updateInstrument();                          // the instrument menu and Connect
+    void leaveSimulator();                            // the instrument menu: back to the instrument chosen last, not connected
     void updateForKind();                             // menus, simulator bar, title of the instrument choice
     QString mollyFileRefusal() const;                 // why the connection file can't change now ("": it can)
     void reconnectMolly();                            // after a change of the connection file (real Molly)
@@ -192,7 +192,6 @@ private:
     std::vector<QWidget*> m_simMollyOnly;             // laser armed, tip
     std::vector<QAction*> m_coraOnly, m_mollyOnly;    // Instrument menu entries of one instrument
     InstrumentMenu* m_instrument = nullptr;           // top left: Cora 5000, Molly
-    QAction* m_practice = nullptr;                    // Help > Practice run
     WindowCommands* m_commands = nullptr;
     bool m_signedInFromOutside = false;
     QPushButton* m_connect = nullptr;

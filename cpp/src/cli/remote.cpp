@@ -99,7 +99,7 @@ QString describeJob(const QJsonObject& j) {
 
 // Commands of the window (gui/windowcommands.h): everything that is not one of the commands below. Always JSON.
 static bool isWindowCommand(const QString& c) {
-    return c.contains('.') || QStringList{"commands", "state", "page", "open", "answer", "wait", "picture", "practice", "quit"}.contains(c);
+    return c.contains('.') || QStringList{"commands", "state", "page", "open", "answer", "wait", "picture", "simulator", "quit"}.contains(c);
 }
 static int runWindowCommand(QStringList a) {
     QString api;

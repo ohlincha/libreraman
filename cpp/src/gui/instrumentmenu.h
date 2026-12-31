@@ -1,7 +1,7 @@
 #pragma once
 // The instrument menu, the same control in every program: at the top left of the window,
-//   the program's instruments, nothing else. The simulator is Help > Practice run.
-// The last choice is selected again at the next start (remember, restore), except the simulator.
+//   the program's instruments, and the simulator as its last entry (chosen only by hand: never remembered nor restored).
+// The last instrument chosen is selected again at the next start (remember, restore).
 // Choosing never connects to an instrument by itself: the program shows its Connect button for that. An instrument
 // found without sending it anything (setDetected) is selected as long as the user has not chosen.
 // One file, identical in all programs (Qt 5.6 to 6).
@@ -30,14 +30,12 @@ public:
         key_ = base_ = instruments.first().first;
         QObject::connect(this, static_cast<void (QComboBox::*)(int)>(&QComboBox::activated), this, [this](int) {
             const QString to = currentData().toString(), from = key_;
-            const bool byHand = byHand_, practice = practice_;
+            const bool byHand = byHand_;
             byHand_ = true;
             if (to == from) return keep(to);   // a detected one, now chosen
             key_ = to;
-            practice_ = false;
             if (chosen && !chosen(to, from)) {   // refused: back to what it was
                 byHand_ = byHand;
-                practice_ = practice;
                 put(from);
                 return;
             }
@@ -46,16 +44,17 @@ public:
     }
 
     QString key() const { return key_; }
-    bool simulator() const { return practice_; }      // a practice run: the instrument chosen is simulated
+    bool simulator() const { return key_ == simulatorKey(); }   // the simulator is selected
+    QString kept() const { return base_; }                       // the instrument chosen last
 
     // the user chose: (new, old); false refuses, and the menu goes back to the old one
     std::function<bool(const QString &to, const QString &from)> chosen;
 
-    // called with the choice to select again at the next start: an instrument, never the practice run
+    // called with the choice to select again at the next start: an instrument, never the simulator
     std::function<void(const QString &key)> remember;
     // at the start: the choice kept last time. It connects nothing, and a detected instrument still goes before it.
     void restore(const QString &key) {
-        if (byHand_ || key.isEmpty() || findData(key) < 0) return;   // (older versions kept "files")
+        if (byHand_ || key.isEmpty() || key == simulatorKey() || findData(key) < 0) return;   // (older versions kept "files")
         base_ = key;
         put(key);
     }
@@ -66,11 +65,14 @@ public:
     // set by the program (connected from elsewhere, a demonstration): no call to chosen
     // (remembered false: shown now, but the choice kept for the next start stays)
     void select(const QString &key, bool remembered = true) {
-        practice_ = key == simulatorKey();
         if (findData(key) < 0) return;
         byHand_ = true;
         put(key);
         if (remembered) keep(key);
+    }
+    // the simulator ends: the instrument chosen last again (no call to chosen)
+    void leaveSimulator() {
+        if (simulator()) put(base_);
     }
     // as if the user chose it
     void choose(const QString &key) {
@@ -117,7 +119,6 @@ protected:
     }
 
 private:
-    bool practice_ = false;
     void keep(const QString &key) {
         if (key == simulatorKey() || key == base_) return;
         base_ = key;

@@ -34,7 +34,6 @@ Tools
     After 120 min checkable
 Help
   Quick start  [F1]
-  Practice run checkable
   Manual
   Methods and references
   Molly network set-up
@@ -58,7 +57,7 @@ label "REMOTE"
 label "READ-ONLY"
 label "127.0.0.1:<port>"
 button "■  STOP"
-combo [Cora 5000 | Molly] #instrumentMenu
+combo [Cora 5000 | Molly | Simulator] #instrumentMenu
 button "Connect" #connectBtn
 label "<b>Simulator:</b>"
 combo [Cora 5000 | Molly] #simKind
@@ -917,7 +916,7 @@ label "REMOTE"
 label "READ-ONLY"
 label "127.0.0.1:<port>"
 button "■  STOP"
-combo [Cora 5000 | Molly] #instrumentMenu
+combo [Cora 5000 | Molly | Simulator] #instrumentMenu
 button "Disconnect" #connectBtn
 label "<b>Simulator:</b>"
 combo [Cora 5000 | Molly] #simKind

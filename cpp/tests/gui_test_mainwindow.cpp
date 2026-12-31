@@ -94,6 +94,7 @@ private slots:
     void measureOnce();
     void busyRefusesSecondJob();
     void instrumentMenu();
+    void simulatorNotKept();
     void damageNote();
     void acquireUntilSnr();
     void repeatedMeasurements();
@@ -184,13 +185,16 @@ void GuiTestMainWindow::connectSimulator() {
     auto* menu = static_cast<InstrumentMenu*>(m_win->findChild<QComboBox*>(QStringLiteral("instrumentMenu")));
     auto* connectBtn = m_win->findChild<QPushButton*>(QStringLiteral("connectBtn"));
     QCOMPARE(menu->key(), QStringLiteral("cora"));       // the start: nothing looked for
-    QCOMPARE(menu->count(), 2);                          // instruments only
+    QCOMPARE(menu->count(), 3);                          // the instruments, then the simulator
+    QCOMPARE(menu->itemText(2), QStringLiteral("Simulator"));
     QCOMPARE(m_win->statusStrip()->instrumentTile()->mainText(), QStringLiteral("○ NOT CONNECTED"));
     menu->choose(QStringLiteral("cora"));                // chosen, not connected
     QVERIFY(connectBtn->isVisible());
     QVERIFY(!m_ctl->isBusy() && !m_ctl->instrument());
     QCOMPARE(m_win->statusStrip()->instrumentTile()->mainText(), QStringLiteral("○ NOT CONNECTED"));
-    m_win->practiceAction()->trigger();        // ready by itself
+    menu->choose(InstrumentMenu::simulatorKey());        // ready by itself
+    QVERIFY(menu->simulator());
+    QCOMPARE(menu->currentText(), QStringLiteral("Simulator"));
     QVERIFY(!connectBtn->isVisible());
     QVERIFY(connected.wait(10000));
     const auto info = connected.at(0).at(0).value<InstrumentInfo>();
@@ -286,29 +290,53 @@ QAction* menuAction(QMainWindow* w, const QString& name) {
 }
 
 // #9: the damage check runs on every multi-scan spectrum; the note appears only when it fires.
-void GuiTestMainWindow::instrumentMenu() {       // locked while measuring; ending the practice run ends the connection
+void GuiTestMainWindow::instrumentMenu() {       // locked while measuring; leaving the simulator ends the connection
     auto* menu = static_cast<InstrumentMenu*>(m_win->findChild<QComboBox*>(QStringLiteral("instrumentMenu")));
     QSignalSpy spectra(m_ctl, &Controller::spectrum);
     QTest::mouseClick(m_win->measurePage()->measureButton(), Qt::LeftButton);
     QVERIFY(m_ctl->isBusy());
     QVERIFY(!menu->isEnabled());
-    QVERIFY(!m_win->practiceAction()->isEnabled());
-    m_win->practiceAction()->trigger();
+    menu->choose(QStringLiteral("cora"));                // refused while it measures
     QVERIFY(menu->simulator());
+    QCOMPARE(menu->currentText(), QStringLiteral("Simulator"));
     QVERIFY(m_ctl->instrument());
+    QVERIFY(!m_win->changeRefusal().isEmpty());
     QTRY_VERIFY_WITH_TIMEOUT(!m_ctl->isBusy(), 15000);
     QTRY_VERIFY(menu->isEnabled());
     QTRY_VERIFY(!m_win->statusStrip()->status().laserOn);
-    m_win->practiceAction()->trigger();
+    menu->choose(menu->kept());                          // back to the instrument chosen last
     QVERIFY(!menu->simulator());
+    QCOMPARE(menu->key(), QStringLiteral("cora"));
     QVERIFY(!m_ctl->instrument());
     QVERIFY(!m_win->measurePage()->measureButton()->isEnabled());
     QCOMPARE(m_win->statusStrip()->instrumentTile()->mainText(), QStringLiteral("○ NOT CONNECTED"));
     QSignalSpy connected(m_ctl, &Controller::connected);
-    m_win->practiceAction()->trigger();
+    menu->choose(InstrumentMenu::simulatorKey());
     QVERIFY(connected.wait(10000));
     m_ctl->simPressArm();                                // (a new simulated instrument: not armed)
     m_ctl->simCloseCompartment();
+}
+
+// The simulator is chosen by hand only: never kept, never restored at the next start (a Cora found on USB is then selected).
+void GuiTestMainWindow::simulatorNotKept() {
+    auto* menu = static_cast<InstrumentMenu*>(m_win->findChild<QComboBox*>(QStringLiteral("instrumentMenu")));
+    QVERIFY(menu->simulator());
+    QCOMPARE(QSettings().value(QStringLiteral("gui/instrument_menu")).toString() == QLatin1String("simulator"), false);
+    const QVariant before = QSettings().value(QStringLiteral("gui/instrument_menu"));
+    QSettings().setValue(QStringLiteral("gui/instrument_menu"), QStringLiteral("simulator"));   // as if kept by mistake
+    RecordingPage* const recorder = g_recorder;       // (the second window makes its own page)
+    {
+        Controller ctl;
+        MainWindow w(&ctl);
+        auto* m = static_cast<InstrumentMenu*>(w.findChild<QComboBox*>(QStringLiteral("instrumentMenu")));
+        QVERIFY(!m->simulator());
+        QCOMPARE(m->key(), QStringLiteral("cora"));
+        QVERIFY(m->following());                         // an instrument found goes first
+        QVERIFY(!ctl.instrument());
+    }
+    g_recorder = recorder;
+    if (before.isValid()) QSettings().setValue(QStringLiteral("gui/instrument_menu"), before);
+    else QSettings().remove(QStringLiteral("gui/instrument_menu"));
 }
 
 void GuiTestMainWindow::damageNote() {

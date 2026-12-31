@@ -5,7 +5,7 @@ open
 answer
 wait
 picture
-practice
+simulator
 quit
 analysis.add-files
 analysis.band-values
@@ -237,7 +237,6 @@ help.manual
 help.methods-and-references
 help.molly-connection-test
 help.molly-network-set-up
-help.practice-run
 help.quick-start
 instrument.allow-remote-measurements
 instrument.forget-mollys-certificate
@@ -354,11 +353,11 @@ window.measure-or-open-a-file
 window.new-user
 window.open
 window.open-compartment
-window.practice-instrument
-window.practice-laser-armed
-window.practice-optic
-window.practice-sample
 window.press-arm
+window.simulator-instrument
+window.simulator-laser-armed
+window.simulator-optic
+window.simulator-sample
 window.start
 window.stop
 window.test-user

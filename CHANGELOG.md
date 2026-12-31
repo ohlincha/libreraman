@@ -2,6 +2,11 @@
 
 Newest first. The program was called LibreRamen up to 0.3.9.
 
+## Unreleased
+
+- The instrument menu has **Simulator** again, as its last entry; Help > Practice run is gone. Its bar chooses the instrument it plays. Every start is on an instrument (a Cora found on USB first), also when the simulator was used last. Files open always.
+- Command line: `simulator on` and `simulator off` replace `practice`; `state` says `simulator`; the simulator bar's commands are `window.simulator-…`. Refused while it measures. Quit names a simulated measurement.
+
 ## 0.7.12 (27 December 2026)
 
 The first version of the program, in Python, is removed: its installers (`LibreRaman-Setup-0.1.0.exe`, `LibreRaman-Windows.zip`, `LibreRamanCLI-Windows.zip`, `LibreRaman-macOS-Intel.dmg`) are no longer part of a release. Macs with an Intel processor use the universal .dmg. The small Python client that drives the running program is now `clients/python/libreraman_client.py`.

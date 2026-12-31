@@ -21,7 +21,7 @@ common standards.
 
 First start on macOS, access rights on Linux, repairing the USB drivers: [docs/INSTALL.md](docs/INSTALL.md).
 
-To try the program without an instrument, choose *Help > Practice run*, or start `LibreRaman --sim`.
+To try the program without an instrument, choose *Simulator* in the instrument menu at the top left, or start `LibreRaman --sim`.
 
 ## Instruments
 

@@ -121,10 +121,11 @@ private slots:
         cli({}, 2);
         cli({"--nonsense"}, 2);
     }
-    // every command that opens a dialog or a menu: all in it has a name of its own, too (practice run, one spectrum open)
+    // every command that opens a dialog or a menu: all in it has a name of its own, too (the simulator, one spectrum open)
     void everyDialog() {
-        QVERIFY(run("practice", {"on"})["ok"].toBool());
-        QTRY_COMPARE_WITH_TIMEOUT(run("state")["practice_run"].toBool(), true, 30000);
+        QVERIFY(!run("simulator", {"maybe"})["ok"].toBool());
+        QVERIFY(run("simulator", {"on"})["ok"].toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(run("state")["simulator"].toBool(), true, 30000);
         QTRY_VERIFY_WITH_TIMEOUT(!m_ctl->isBusy(), 30000);
         QStringList found, bad;
         // the answers come from inside the dialog's own event loop, as those of the API do
@@ -165,20 +166,33 @@ private slots:
         QVERIFY(bad.isEmpty());
         QVERIFY(found.size() > 20);
         QVERIFY(run("wait")["ok"].toBool());
-        QVERIFY(run("practice", {"off"})["ok"].toBool());
+        QVERIFY(run("simulator", {"off"})["ok"].toBool());
     }
     void laserGuarded() {
         QVERIFY(!run("instrument.allow-remote-measurements", {"on"})["ok"].toBool());
         QVERIFY(!m_win->apiServer()->remoteControl());
         QVERIFY(!run("window.connect")["ok"].toBool());
-        const QJsonObject on = run("practice", {"on"});
+        const QJsonObject on = run("simulator", {"on"});
         QVERIFY2(on["ok"].toBool(), QJsonDocument(on).toJson(QJsonDocument::Compact));
-        QTRY_COMPARE_WITH_TIMEOUT(run("state")["practice_run"].toBool(), true, 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(run("state")["simulator"].toBool(), true, 30000);
+        QCOMPARE(run("state")["instrument"].toString().left(10), QStringLiteral("Simulator:"));
         MeasureSettings s;
         QVERIFY(!run("measure.acquire")["ok"].toBool());
         QVERIFY(!m_ctl->isMeasuring());
         QVERIFY(run("wait")["ok"].toBool());
-        QVERIFY(run("practice", {"off"})["ok"].toBool());
+        // started at the window: the instrument cannot change while it measures
+        QTRY_VERIFY_WITH_TIMEOUT(!m_ctl->isBusy(), 30000);
+        m_ctl->simPressArm();
+        s.folder = m_dir.filePath("data");
+        s.exposure_s = 100;
+        QVERIFY(m_ctl->measureOnce(s));
+        const QJsonObject busy = run("simulator", {"off"});
+        QVERIFY2(!busy["ok"].toBool() && !busy["error"].toString().isEmpty(), QJsonDocument(busy).toJson(QJsonDocument::Compact));
+        QVERIFY(run("state")["simulator"].toBool());
+        m_ctl->stop();
+        QVERIFY(run("wait")["ok"].toBool());
+        QVERIFY(run("simulator", {"off"})["ok"].toBool());
+        QTRY_VERIFY(!run("state")["simulator"].toBool());
     }
     void quitLast() {                                   // the answer comes before the window closes
         QVERIFY(run("quit")["ok"].toBool());

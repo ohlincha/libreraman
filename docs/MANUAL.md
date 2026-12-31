@@ -28,8 +28,8 @@ selected; connecting switches it on). The status says *Connected to* the instrum
 always, without an instrument. The choice is locked while a measurement runs, and the last instrument chosen is
 selected again at the next start (not connected). **Disconnect** ends the connection and leaves the instrument on.
 
-**Practice run (Help menu).** A simulated instrument with calculated spectra and no laser; its bar chooses the instrument
-it plays. Choose it again to end it.
+**Simulator (instrument menu).** A simulated instrument with calculated spectra and no laser; its bar chooses the instrument
+it plays. Choose an instrument in the menu to end it. Every start is on an instrument, also when the simulator was used last.
 
 **From outside.** Every control has a command: `LibreRamanCLI --remote commands` lists them, with values and choices
 (AGENTS.md).
@@ -60,7 +60,7 @@ log); **Tools → Sign out when idle** sets the time.
    spectra at a fixed interval (or *as fast as possible*, laser stays on; the background is then measured once
    at the start, or not at all with *background: none*, and a pre-bleach runs once before the first spectrum).
    **❚❚ Pause** / **■ Stop** control the series.
-4. To try a series without the instrument: choose **Help → Practice run**, then a *reaction:* sample in the
+4. To try a series without the instrument: choose **Simulator** in the instrument menu, then a *reaction:* sample in the
    simulator bar (its spectra change with time), press *Press ARM* and *Close compartment*. The sample
    *demo: sample changing under the laser* fades and shifts while the laser is on (to try the damage check).
 5. During a series the *Trend* plot follows one peak; right-click a peak and choose *Use peak … for the trend*.
@@ -401,7 +401,7 @@ Qt sets, which an administrator can still read). If Molly does not reveal its na
 LibreRaman remembers Molly's certificate (the log shows its SHA-256 fingerprint) and from then on refuses any
 other; loading a connection file again keeps it. Make the first connection through the dock's cable rather than a
 shared Wi-Fi network. **Instrument → Forget Molly's certificate** is for a repaired or replaced instrument.
-**Help → Practice run**, with *Molly* in its bar, gives a simulated Molly.
+**Simulator** in the instrument menu, with *Molly* in its bar, gives a simulated Molly.
 
 **Connection test.** **Help → Molly connection test…** (Address, User name, Password, **Run**) sends Molly two
 reading requests (its service description, `GET /soap/Info?wsdl`, and one status request) and shows the TLS

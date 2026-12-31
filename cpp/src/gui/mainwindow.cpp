@@ -97,7 +97,8 @@ MainWindow::MainWindow(Controller* ctl, QWidget* parent) : QMainWindow(parent), 
     outer->addWidget(m_strip);
     // at the top left, before the tiles: the instrument menu and, for an instrument, Connect
     m_instrument = new InstrumentMenu({{kindKey(Controller::Kind::Cora), Controller::kindName(Controller::Kind::Cora)},
-                                       {kindKey(Controller::Kind::Molly), Controller::kindName(Controller::Kind::Molly)}});
+                                       {kindKey(Controller::Kind::Molly), Controller::kindName(Controller::Kind::Molly)},
+                                       {InstrumentMenu::simulatorKey(), QStringLiteral("Simulator")}});
     m_instrument->chosen = [this](const QString& to, const QString&) { return onInstrumentChosen(to); };
     m_instrument->remember = [](const QString& key) { QSettings().setValue(QStringLiteral("gui/instrument_menu"), key); };
     m_instrument->restore(QSettings().value(QStringLiteral("gui/instrument_menu")).toString());
@@ -278,7 +279,7 @@ MainWindow::MainWindow(Controller* ctl, QWidget* parent) : QMainWindow(parent), 
     Tile* inst = m_strip->instrumentTile();
     inst->setContextMenuPolicy(Qt::ActionsContextMenu);
     inst->addAction(m_shutDownAction);
-    setCommands("window", {{m_log, "log"}, {m_simKind, "practice-instrument"}, {m_simSample, "practice-sample"}, {m_simMollyTip, "practice-optic"}, {m_simMollyArmed, "practice-laser-armed"}});
+    setCommands("window", {{m_log, "log"}, {m_simKind, "simulator-instrument"}, {m_simSample, "simulator-sample"}, {m_simMollyTip, "simulator-optic"}, {m_simMollyArmed, "simulator-laser-armed"}});
 }
 
 bool MainWindow::addToLibrary(const lr::Spectrum& sp) {
@@ -365,8 +366,8 @@ void MainWindow::finishShutDown() {
     m_measure->setReady(false);
     m_info = {};
     m_connectTried = false;
-    if (sim) m_instrument->select(InstrumentMenu::filesKey());
     m_ctl->disconnectInstrument(!sim);                // real instrument: vendor power-down sequence
+    if (sim) leaveSimulator();
     addLog(sim ? QStringLiteral("Instrument shut down (simulator disconnected)") : QStringLiteral("Instrument shut down"));
     if (m_shutDownAction)
         m_shutDownAction->setEnabled(false);
@@ -623,19 +624,6 @@ void MainWindow::buildMenus() {
     m = menuBar()->addMenu(QStringLiteral("&Help"));
     QAction* qs = m->addAction(QStringLiteral("Quick start"), this, [this] { showHelp(HelpWindow::Doc::QuickStart); });
     qs->setShortcut(QKeySequence::HelpContents);
-    m_practice = m->addAction(QStringLiteral("Practice run"));
-    m_practice->setCheckable(true);
-    m_practice->setToolTip(QStringLiteral("Simulated instrument: no laser, calculated spectra"));
-    connect(m_practice, &QAction::triggered, this, [this](bool on) {
-        if (const QString why = changeRefusal(); !why.isEmpty()) {
-            updateInstrument();
-            return onError(why);
-        }
-        leaveInstrument();
-        m_instrument->select(on ? InstrumentMenu::simulatorKey() : InstrumentMenu::filesKey());
-        if (on) connectInstrument(true);
-        else onStatus(m_status);
-    });
     m->addAction(QStringLiteral("Manual"), this, [this] { showHelp(HelpWindow::Doc::Manual); });
     m->addAction(QStringLiteral("Methods and references"), this, [this] { showHelp(HelpWindow::Doc::Methods); })
         ->setObjectName(QStringLiteral("methodsHelp"));
@@ -712,6 +700,15 @@ QString MainWindow::changeRefusal() const {
     return {};
 }
 
+// The instrument menu leaves the simulator (not connected): the instrument chosen last again, and its kind.
+void MainWindow::leaveSimulator() {
+    if (!m_instrument->simulator()) return;
+    m_instrument->leaveSimulator();
+    const auto k = m_instrument->key() == kindKey(Controller::Kind::Molly) ? Controller::Kind::Molly : Controller::Kind::Cora;
+    if (k != m_ctl->kind()) m_ctl->setKind(k);
+    updateInstrument();
+}
+
 // The connection there is ends (laser off); a Cora stays switched on (Instrument > Shut down switches it off).
 void MainWindow::leaveInstrument() {
     m_measure->setReady(false);
@@ -724,13 +721,20 @@ void MainWindow::leaveInstrument() {
     onStatus(m_status);
 }
 
-// The instrument menu: another instrument ends the connection there is (Connect connects).
+// The instrument menu: another instrument ends the connection there is (Connect connects); the simulator (it plays the
+// instrument chosen last, its bar changes that) starts at once.
 bool MainWindow::onInstrumentChosen(const QString& to) {
     if (const QString why = changeRefusal(); !why.isEmpty()) {
         QTimer::singleShot(0, this, [this, why] { onError(why); });   // (a dialog: once the menu shows the old one again)
         return false;
     }
     leaveInstrument();
+    if (to == InstrumentMenu::simulatorKey()) {
+        addLog(QStringLiteral("Instrument: Simulator"));
+        connectInstrument(true);
+        updateInstrument();
+        return true;
+    }
     {
         const auto k = to == kindKey(Controller::Kind::Molly) ? Controller::Kind::Molly : Controller::Kind::Cora;
         if (k != m_ctl->kind()) m_ctl->setKind(k);
@@ -751,14 +755,13 @@ void MainWindow::detectInstrument() {
 QString MainWindow::instrumentText() const {
     const QString name = Controller::kindName(m_ctl->kind());
     if (m_ctl->connection() != Controller::Connection::Connected || !m_ctl->instrument()) return QStringLiteral("Not connected (%1)").arg(name);
-    return m_ctl->simulated() ? QStringLiteral("Practice run: simulated %1").arg(name) : QStringLiteral("Connected to %1 S/N %2").arg(name, m_info.serial);
+    return m_ctl->simulated() ? QStringLiteral("Simulator: simulated %1").arg(name) : QStringLiteral("Connected to %1 S/N %2").arg(name, m_info.serial);
 }
 
 void MainWindow::updateInstrument() {
     const bool instrument = !m_instrument->simulator();
-    if (m_practice) m_practice->setChecked(!instrument), m_practice->setEnabled(!m_ctl->isBusy());
     m_instrument->setEnabled(!m_ctl->isBusy());
-    m_connect->setVisible(instrument);                // the practice run has nothing to connect
+    m_connect->setVisible(instrument);                // the simulator has nothing to connect
     m_connect->setEnabled(!m_ctl->isBusy());
     if (m_simKind) m_simKind->setEnabled(!m_ctl->isBusy());
     m_connect->setText(m_ctl->connection() == Controller::Connection::Connected && m_ctl->instrument() ? QStringLiteral("Disconnect")
@@ -994,7 +997,7 @@ void MainWindow::onConnected(const InstrumentInfo& info) {
 void MainWindow::onConnectFailed(const QString& msg) {
     addLog(QStringLiteral("No instrument: ") + msg.section(QLatin1Char('\n'), 0, 0));
     if (m_instrument->simulator()) {                  // nothing to connect again
-        m_instrument->select(InstrumentMenu::filesKey());
+        leaveSimulator();
         m_connectTried = false;
         updateInstrument();
         if (dialogsEnabled())
@@ -1152,7 +1155,8 @@ void MainWindow::closeEvent(QCloseEvent* e) {
         return;
     }
     if (m_ctl->isBusy() && dialogsEnabled() &&
-        QMessageBox::question(this, QStringLiteral("Quit"), QStringLiteral("A measurement is running. Stop it and quit?")) !=
+        QMessageBox::question(this, QStringLiteral("Quit"), m_ctl->simulated() ? QStringLiteral("A simulated measurement is running. Stop it and quit?")
+                                                             : QStringLiteral("A measurement is running. Stop it and quit?")) !=
             QMessageBox::Yes) {
         e->ignore();
         return;
