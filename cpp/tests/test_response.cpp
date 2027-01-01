@@ -2,6 +2,8 @@
 #include <QFile>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <QJsonObject>
+#include <QJsonDocument>
 #include <cmath>
 #include <random>
 
@@ -178,6 +180,36 @@ private slots:
         QVERIFY(!response::active("TEST1", 532));
         QVERIFY(QFile::exists(hist));                              // history kept
         QVERIFY(!response::remove("TEST1", 532));
+    }
+
+    // a correction saved before 0.7.14 was made with SRM 2241's polynomial under the name "NIST SRM 2242": loading it
+    // converts it to what the certified curve gives (codex)
+    void oldSrm2242FileIsConverted() {
+        const Vec x = axis();
+        response::Reference cert, wrong;
+        wrong.coeff = {0.0971937, 0.228325, -0.0586762, 0.216023, -0.0977171, 0.0115596};
+        const Vec meas = measure(x, cert.curve(x, 532.1), 1e5, 5);
+        const response::Response good = response::compute(x, meas, cert, 532.1);
+        response::Response old = response::compute(x, meas, wrong, 532.1);
+        const QString p = m_dir.filePath("old2242.json");
+        response::save(old, p);
+        QFile f(p);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+        f.close();
+        QVERIFY(o.contains("srm2242_curve"));
+        o.remove("srm2242_curve");
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write(QJsonDocument(o).toJson());
+        f.close();
+        const auto conv = response::loadFile(p);
+        QVERIFY(conv);
+        for (double s : {500.0, 1000.0, 2000.0, 3000.0})
+            QVERIFY2(std::abs(conv->factorAt({s})[0] / good.factorAt({s})[0] - 1) < 1e-9, qPrintable(QString::number(s)));
+        QVERIFY(conv->warnings.join(' ').contains("converted"));
+        response::save(good, m_dir.filePath("good2242.json"));
+        const auto g = response::loadFile(m_dir.filePath("good2242.json"));
+        QVERIFY(g && std::abs(g->factorAt({3000})[0] / good.factorAt({3000})[0] - 1) < 1e-12);
     }
 
 private:

@@ -268,6 +268,7 @@ void save(const Response& r, const QString& path) {
     o["warnings"] = QJsonArray::fromStringList(r.warnings);
     o["shift"] = toArray(r.shift);
     o["factor"] = toArray(r.factor);
+    if (r.reference == QStringLiteral("NIST SRM 2242")) o["srm2242_curve"] = QStringLiteral("certificate 2013");
     QDir().mkpath(QFileInfo(path).absolutePath());
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) throw Error(("cannot write " + path).toStdString());
@@ -302,6 +303,37 @@ std::optional<Response> loadFile(const QString& path) {
     r.factor = toVec(o["factor"]);
     if (r.shift.size() < 2 || r.shift.size() != r.factor.size() || !(r.range[1] > r.range[0]))
         throw Error(("invalid response file " + path + ": no correction curve").toStdString());
+    // Saved before 0.7.14 with "NIST SRM 2242": made with SRM 2241's polynomial (the 785 nm glass). The factor is
+    // reference / measured, normalised to its median, so multiplying by SRM 2242 / SRM 2241 and normalising again gives
+    // exactly the factor the certified curve would have given.
+    if (r.reference == QStringLiteral("NIST SRM 2242") && !o.contains("srm2242_curve")) {
+        static const std::vector<double> srm2241 = {0.0971937, 0.228325, -0.0586762, 0.216023, -0.0977171, 0.0115596};
+        auto poly = [](const std::vector<double>& c, double shift) {
+            const double x = shift / 1000.0;
+            double s = 0.0;
+            for (size_t k = c.size(); k-- > 0;) s = s * x + c[k];
+            return s;
+        };
+        Vec in;
+        size_t lo = r.shift.size(), hi = 0;
+        for (size_t i = 0; i < r.shift.size(); ++i) {
+            if (r.shift[i] < r.range[0] || r.shift[i] > r.range[1]) continue;
+            const double old = poly(srm2241, r.shift[i]);
+            if (!(old > 0)) continue;
+            r.factor[i] *= poly(Reference::srm2242(), r.shift[i]) / old;
+            in.push_back(r.factor[i]);
+            lo = std::min(lo, i), hi = std::max(hi, i);
+        }
+        if (!in.empty()) {
+            const double norm = medianOf(in);
+            for (size_t i = lo; i <= hi; ++i) r.factor[i] /= norm;
+            for (size_t i = 0; i < lo; ++i) r.factor[i] = r.factor[lo];
+            for (size_t i = hi + 1; i < r.factor.size(); ++i) r.factor[i] = r.factor[hi];
+            const auto [mn, mx] = std::minmax_element(r.factor.begin() + long(lo), r.factor.begin() + long(hi) + 1);
+            r.dynamic = *mn > 0 ? *mx / *mn : kNaN;
+            r.warnings << QStringLiteral("converted to the certified SRM 2242 curve (it was made with the 785 nm glass's)");
+        }
+    }
     return r;
 }
 
