@@ -240,12 +240,6 @@ response::Reference IntensityPanel::reference() const {
     if (kind == response::Reference::Kind::Table) return m_table;
     r.kind = kind;
     r.temperatureK = m_temp->value();
-    if (kind == response::Reference::Kind::Srm2242)
-        if (const ChannelCal* c = m_host.channelCal ? m_host.channelCal() : nullptr; c && c->nist_coeff.size() >= 2) {
-            r.coeff = c->nist_coeff;
-            r.range[0] = c->nist_range[0];
-            r.range[1] = c->nist_range[1];
-        }
     return r;
 }
 

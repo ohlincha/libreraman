@@ -46,18 +46,29 @@ private slots:
         qputenv("XDG_CONFIG_HOME", m_dir.path().toUtf8());
     }
 
-    // The vendor's NIST_Coeff_00..05 are the SRM 2242 certificate values (the reference's true curve).
+    // SRM 2242 (532 nm) certificate, Table 1 (revision of 22 October 2013): I = sum A_k shift^k, 150-4000 cm-1.
+    // Worked example: I(1000) = 0.037014 + 0.122531 - 0.0421311 + 0.219705 - 0.0904836 + 0.00976795 = 0.25640325.
     void srmCoefficientsAreTheCertificate() {
-        const ChannelCal& c = defaultCalibration().channels.at(532);
-        QCOMPARE(c.nist_coeff.size(), response::Reference::srm2242().size());
-        for (size_t k = 0; k < c.nist_coeff.size(); ++k) QCOMPARE(c.nist_coeff[k], response::Reference::srm2242()[k]);
+        const double a[6] = {0.037014, 1.22531e-4, -4.21311e-8, 2.19705e-10, -9.04836e-14, 9.76795e-18};
+        auto cert = [&](double v) {
+            double s = 0, p = 1;
+            for (double c : a) { s += c * p; p *= v; }
+            return s;
+        };
         response::Reference r;
-        const Vec v = r.curve({100.0, 1000.0, 3000.0, 3600.0}, 532.1);
-        QVERIFY(std::isnan(v[0]) && std::isnan(v[3]));            // outside 195-3500
-        double s = 0;                                              // polynomial in shift/1000
-        for (size_t k = r.srm2242().size(); k-- > 0;) s = s * 1.0 + r.srm2242()[k];
-        QCOMPARE(v[1], s);
-        QVERIFY(v[2] > 0);
+        const Vec v = r.curve({100.0, 150.0, 1000.0, 3000.0, 4000.0, 4100.0}, 532.1);
+        QVERIFY(std::isnan(v[0]) && std::isnan(v[5]));            // outside the certified 150-4000 cm-1
+        for (size_t i = 1; i < 5; ++i)
+            QVERIFY2(std::abs(v[i] - cert(std::vector<double>{100, 150, 1000, 3000, 4000, 4100}[i])) < 1e-12,
+                     qPrintable(QString::number(i)));
+        QVERIFY(std::abs(v[2] - 0.25640325) < 1e-9);
+        QVERIFY(std::abs(v[3] - 1.00190235) < 1e-8);
+        // the vendor's NIST_Coeff_00..05 are SRM 2241's (785 nm glass): A0 = 9.71937e-2, A1 = 2.28325e-4, ...;
+        // a 532 nm SRM 2242 correction must not use them (their 3000/1000 ratio is 2.47, the certificate's 3.91)
+        const ChannelCal& c = defaultCalibration().channels.at(532);
+        QCOMPARE(c.nist_coeff.size(), size_t(6));
+        QCOMPARE(c.nist_coeff[0], 0.0971937);
+        QVERIFY(std::abs(c.nist_coeff[0] - r.srm2242()[0]) > 0.05);
     }
 
     void blackbodyShape() {

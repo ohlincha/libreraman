@@ -65,9 +65,11 @@ QString stem(const QString& serial, int channel) {
 
 // ============================================================================================ reference
 const std::vector<double>& Reference::srm2242() {
-    // NIST SRM 2242 certificate, relative spectral intensity for 532 nm excitation, x = shift / 1000 cm-1
-    // (A0..A5 = 9.71937e-2, 2.28325e-4, -5.86762e-8, 2.16023e-10, -9.77171e-14, 1.15596e-17 with x in cm-1)
-    static const std::vector<double> c = {0.0971937, 0.228325, -0.0586762, 0.216023, -0.0977171, 0.0115596};
+    // NIST SRM 2242 certificate (revised 22 October 2013), Table 1: relative spectral intensity for 532 nm excitation,
+    // certified 150-4000 cm-1; here x = shift / 1000 cm-1
+    // (A0..A5 = 3.7014e-2, 1.22531e-4, -4.21311e-8, 2.19705e-10, -9.04836e-14, 9.76795e-18 with x in cm-1).
+    // Not the vendor's NIST_Coeff_00..05 (9.71937e-2, 2.28325e-4, ...): those are SRM 2241's, the 785 nm glass.
+    static const std::vector<double> c = {0.037014, 0.122531, -0.0421311, 0.219705, -0.0904836, 0.00976795};
     return c;
 }
 

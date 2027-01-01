@@ -16,10 +16,6 @@ class QLabel;
 class QPushButton;
 class QSpinBox;
 
-namespace lr {
-struct ChannelCal;
-}
-
 namespace lr::gui {
 
 class Controller;
@@ -32,7 +28,6 @@ public:
         std::function<QString()> serial;               // file key ("SIMULATOR" for the simulator)
         std::function<int()> channel;
         std::function<double()> laserNm;
-        std::function<const ChannelCal*()> channelCal; // for the SRM coefficients and range (may be nullptr)
         std::function<Controller*()> controller;       // nullptr or not connected: measuring disabled
         std::function<bool()> ready;                   // instrument connected and idle
         std::function<void(const QString&)> log;

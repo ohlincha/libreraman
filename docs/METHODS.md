@@ -32,10 +32,10 @@ Detector, grating and filters weight every shift differently, so band ratios far
 with a strong background) depend on the instrument. A reference with a known relative emission T(ν̃) is measured,
 M(ν̃) = R(ν̃)·T(ν̃). The measurement is despiked and smoothed (41-point Savitzky–Golay), and the correction factor
 F = T/M, normalised to a median of 1, turns any spectrum measured the same way into relative intensities, S·F [2]. References:
-- **NIST SRM 2242**, luminescent glass for 532 nm: a 5th-degree polynomial in the Raman shift [2, 3]. The program
-  uses the coefficients in the instrument's calibration file (built in: those of the Cora's factory file). These
-  differ from the ones in NIST's 2013 certificate (constant term 0.0972 against 0.0370), for a reason not known:
-  compare them with the certificate that came with your glass before relying on the correction.
+- **NIST SRM 2242**, luminescent glass for 532 nm: a 5th-degree polynomial in the Raman shift, certified from 150 to
+  4000 cm⁻¹ [2, 3]. The program uses the coefficients of NIST's 2013 certificate. The instrument's factory file
+  carries other coefficients (constant term 0.0972 against 0.0370): those are the certificate values of SRM 2241,
+  the glass for 785 nm, and are not used.
 - **A tungsten-halogen lamp** of known colour temperature: Planck photon flux (tungsten is not a perfect blackbody;
   good to a few per cent).
 - **A table** from a certificate (shift, relative intensity).

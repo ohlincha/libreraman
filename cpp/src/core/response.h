@@ -8,9 +8,9 @@
 // relative intensities: S_corrected = S * F. Pixel widths cancel because reference and sample share pixels.
 //
 // References:
-//   * NIST SRM 2242 (luminescent glass for 532 nm): certified 5th-order polynomial in x = shift / 1000 cm-1.
-//     The vendor's BS_Device_Settings.ini carries the same coefficients (NIST_Coeff_00..05,
-//     ChannelCal::nist_coeff), which are therefore the reference's true curve, not this instrument's response.
+//   * NIST SRM 2242 (luminescent glass for 532 nm): certified 5th-order polynomial in x = shift / 1000 cm-1,
+//     150-4000 cm-1. The vendor's BS_Device_Settings.ini carries NIST_Coeff_00..05 (ChannelCal::nist_coeff), the
+//     same for both channels: they are SRM 2241's (785 nm glass) certificate values, so they are not used here.
 //   * A tungsten-halogen lamp of known colour temperature: Planck photon flux per unit wavenumber,
 //     N ~ v^2 / (exp(c2 v / T) - 1), v the absolute wavenumber (approximation: tungsten is not a perfect
 //     blackbody; good to a few % over the Stokes range).
@@ -41,7 +41,7 @@ struct Reference {
     enum class Kind { Srm2242, Blackbody, Table };
     Kind kind = Kind::Srm2242;
     std::vector<double> coeff;                   // SRM: polynomial in shift/1000 (empty = certified values)
-    double range[2] = {195.0, 3500.0};           // SRM: certified range (cm-1)
+    double range[2] = {150.0, 4000.0};           // SRM 2242: certified range (cm-1)
     double temperatureK = 2856.0;                // blackbody (CIE illuminant A)
     Vec tableShift, tableValue;                  // table, ascending shift
     QString tableName;

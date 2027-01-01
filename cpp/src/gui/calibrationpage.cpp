@@ -190,11 +190,6 @@ CalibrationPage::CalibrationPage(const PageContext& ctx, QWidget* parent) : Page
         host.serial = [this] { return serial(); };
         host.channel = [this] { return channel(); };
         host.laserNm = [this] { return laserNm(); };
-        host.channelCal = [this]() -> const lr::ChannelCal* {
-            const lr::Calibration& cal = instrument() ? instrument()->calibration() : lr::defaultCalibration();
-            const auto it = cal.channels.find(channel());
-            return it != cal.channels.end() ? &it->second : nullptr;
-        };
         host.controller = [this]() -> Controller* { return instrument() ? controller() : nullptr; };
         host.ready = [this] { return instrument() != nullptr && !m_busy; };
         host.log = [this](const QString& m) { emit logMessage(m); };
