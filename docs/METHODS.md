@@ -36,6 +36,11 @@ F = T/M, normalised to a median of 1, turns any spectrum measured the same way i
   4000 cm⁻¹ [2, 3]. The program uses the coefficients of NIST's 2013 certificate. The instrument's factory file
   carries other coefficients (constant term 0.0972 against 0.0370): those are the certificate values of SRM 2241,
   the glass for 785 nm, and are not used.
+- **NIST SRM 2242a**, the successor glass for 532 nm: a linearly shifted log-normal curve,
+  I = H·exp(−ln2/(ln ρ)²·[ln((ν̃ − x₀)(ρ² − 1)/(wρ) + 1)]²) + m·ν̃ + b, with the certified mean values H = 0.99747,
+  w = 3100.6 cm⁻¹, ρ = 1.1573, x₀ = 2972.1 cm⁻¹, m = −3.7168·10⁻⁶ cm, b = 0.012864, certified from 150 to 4000 cm⁻¹
+  (at 20–25 °C) [3]. The two glasses are different materials: the curve must be the one of the glass measured. The
+  saved correction and every corrected result name it ("NIST SRM 2242" or "NIST SRM 2242a").
 - **A tungsten-halogen lamp** of known colour temperature: Planck photon flux (tungsten is not a perfect blackbody;
   good to a few per cent).
 - **A table** from a certificate (shift, relative intensity).
@@ -227,7 +232,9 @@ set the scale factor for the method before comparing positions.
    *Appl. Spectrosc.* 61 (2007) 117–129. [doi:10.1366/000370207779947585](https://doi.org/10.1366/000370207779947585)
 3. NIST, *Certificate of Analysis, Standard Reference Material 2242, Relative Intensity Correction Standard for
    Raman Spectroscopy: 532 nm Excitation*. Issued 12 January 2004, revised 30 September 2008 and 22 October 2013.
-   SRM 2242a (2025) replaces it with a log-normal model.
+   SRM 2242a replaces it: NIST, *Certificate, Standard Reference Material 2242a, Relative Intensity Correction
+   Standard for Raman Spectroscopy: 532 nm Excitation*, issue date 20 June 2025 (Equation 1, Table 1; valid until
+   31 December 2029), from NIST's certificate archive (tsapps.nist.gov, srmext).
 4. F. R. Hampel, The influence curve and its role in robust estimation. *J. Am. Stat. Assoc.* 69 (1974) 383–393.
    [doi:10.1080/01621459.1974.10482962](https://doi.org/10.1080/01621459.1974.10482962)
 5. J. Rice, Bandwidth choice for nonparametric regression. *Ann. Statist.* 12 (1984) 1215–1230.

@@ -2,6 +2,12 @@
 
 Newest first. The program was called LibreRamen up to 0.3.9.
 
+## 0.7.15 (2 January 2027)
+
+- Intensity correction: **NIST SRM 2242a (glass, 532 nm)** is a second choice beside SRM 2242, with its own certified
+  curve (log-normal model of the NIST certificate of 20 June 2025, 150–4000 cm⁻¹). The saved correction and corrected
+  results name the glass used; corrections saved earlier load as before.
+
 ## 0.7.14 (1 January 2027)
 
 - Intensity correction with NIST SRM 2242 (532 nm): the built-in curve was the one of SRM 2241, the 785 nm glass, and the

@@ -65,10 +65,14 @@ QString slug(const QString& t) {
 }
 int choice(const QStringList& names, const QString& what) {   // the whole text first, then the only one that begins so
     for (int i = 0; i < names.size(); ++i) if (!names[i].compare(what, Qt::CaseInsensitive)) return i;
-    int hit = -1;
+    int hit = -1, whole = -1, wholes = 0;   // whole: begins so and the text ends at a word ("NIST SRM 2242", not "... 2242a")
+    bool many = false;
     for (int i = 0; i < names.size(); ++i)
-        if (!what.isEmpty() && names[i].startsWith(what, Qt::CaseInsensitive)) { if (hit >= 0) return -1; hit = i; }
-    return hit;
+        if (!what.isEmpty() && names[i].startsWith(what, Qt::CaseInsensitive)) {
+            many = hit >= 0, hit = i;
+            if (names[i].size() == what.size() || !names[i][what.size()].isLetterOrNumber()) whole = i, ++wholes;
+        }
+    return !many ? hit : wholes == 1 ? whole : -1;
 }
 bool number(QString t, double* v) {
     bool good = false;

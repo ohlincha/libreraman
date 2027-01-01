@@ -11,6 +11,8 @@
 //   * NIST SRM 2242 (luminescent glass for 532 nm): certified 5th-order polynomial in x = shift / 1000 cm-1,
 //     150-4000 cm-1. The vendor's BS_Device_Settings.ini carries NIST_Coeff_00..05 (ChannelCal::nist_coeff), the
 //     same for both channels: they are SRM 2241's (785 nm glass) certificate values, so they are not used here.
+//   * NIST SRM 2242a (its successor, a different glass for 532 nm): certified linearly shifted log-normal model,
+//     150-4000 cm-1 (certificate issued 20 June 2025, valid until 31 December 2029).
 //   * A tungsten-halogen lamp of known colour temperature: Planck photon flux per unit wavenumber,
 //     N ~ v^2 / (exp(c2 v / T) - 1), v the absolute wavenumber (approximation: tungsten is not a perfect
 //     blackbody; good to a few % over the Stokes range).
@@ -38,18 +40,19 @@ inline constexpr double kMaxDynamic = 30.0;     // larger max/min factor ratios 
 inline constexpr double kSaturated = 65000.0;   // raw counts
 
 struct Reference {
-    enum class Kind { Srm2242, Blackbody, Table };
+    enum class Kind { Srm2242, Blackbody, Table, Srm2242a };
     Kind kind = Kind::Srm2242;
     std::vector<double> coeff;                   // SRM: polynomial in shift/1000 (empty = certified values)
-    double range[2] = {150.0, 4000.0};           // SRM 2242: certified range (cm-1)
+    double range[2] = {150.0, 4000.0};           // SRM 2242 and 2242a: certified range (cm-1)
     double temperatureK = 2856.0;                // blackbody (CIE illuminant A)
     Vec tableShift, tableValue;                  // table, ascending shift
     QString tableName;
 
-    QString label() const;                       // "NIST SRM 2242", "blackbody 2856 K", "table <name>"
+    QString label() const;                       // "NIST SRM 2242", "NIST SRM 2242a", "blackbody 2856 K", "table <name>"
     // True relative curve at the shifts (NaN outside the reference's own range).
     Vec curve(const Vec& shift, double laserNm) const;
     static const std::vector<double>& srm2242();   // certified coefficients
+    static double srm2242a(double shift);          // SRM 2242a certified model at a shift (cm-1), no range check
 };
 
 // Reads a table reference: two columns (shift cm-1, relative intensity), comma/semicolon/tab/space separated,

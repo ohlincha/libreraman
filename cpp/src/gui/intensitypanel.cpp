@@ -78,10 +78,11 @@ IntensityPanel::IntensityPanel(Host host, QWidget* parent) : QWidget(parent), m_
         "correction</i> in Measure or Data; raw data are not changed.")));
     m_kind = new QComboBox;
     m_kind->addItem(QStringLiteral("NIST SRM 2242 (glass, 532 nm)"), int(response::Reference::Kind::Srm2242));
+    m_kind->addItem(QStringLiteral("NIST SRM 2242a (glass, 532 nm)"), int(response::Reference::Kind::Srm2242a));
     m_kind->addItem(QStringLiteral("Tungsten-halogen lamp (blackbody)"), int(response::Reference::Kind::Blackbody));
     m_kind->addItem(QStringLiteral("Table from a file (shift, intensity)"), int(response::Reference::Kind::Table));
     m_kind->setToolTip(QStringLiteral(
-        "<p><b>SRM 2242</b>: certified curve.<br>"
+        "<p><b>SRM 2242, SRM 2242a</b>: certified curve of the glass measured.<br>"
         "<b>Lamp</b>: Planck curve at the lamp's colour temperature.<br>"
         "<b>Table</b>: two columns, Raman shift (cm⁻¹) and relative intensity.</p>"));
     connect(m_kind, &QComboBox::currentIndexChanged, this, [this] {

@@ -29,10 +29,10 @@ double instrumentResponse(double s) {
 
 Vec measure(const Vec& x, const Vec& truth, double scale, unsigned seed, double noise = 20.0) {
     std::mt19937 g(seed);
-    std::normal_distribution<double> n(0.0, noise);
+    std::normal_distribution<double> n(0.0, noise > 0 ? noise : 1.0);   // (a width of 0 is not allowed: no noise then)
     Vec y(x.size());
     for (size_t i = 0; i < x.size(); ++i)
-        y[i] = (std::isfinite(truth[i]) ? truth[i] : 0.0) * instrumentResponse(x[i]) * scale + n(g);
+        y[i] = (std::isfinite(truth[i]) ? truth[i] : 0.0) * instrumentResponse(x[i]) * scale + (noise > 0 ? n(g) : 0.0);
     return y;
 }
 
@@ -89,7 +89,8 @@ private slots:
     // With a known reference, the correction recovers the true curve and removes the instrument from a sample.
     void recoversTheTrueCurve() {
         const Vec x = axis();
-        for (const auto kind : {response::Reference::Kind::Srm2242, response::Reference::Kind::Blackbody}) {
+        for (const auto kind : {response::Reference::Kind::Srm2242, response::Reference::Kind::Srm2242a,
+                                response::Reference::Kind::Blackbody}) {
             response::Reference ref;
             ref.kind = kind;
             const Vec truth = ref.curve(x, 532.1);
@@ -210,6 +211,75 @@ private slots:
         response::save(good, m_dir.filePath("good2242.json"));
         const auto g = response::loadFile(m_dir.filePath("good2242.json"));
         QVERIFY(g && std::abs(g->factorAt({3000})[0] / good.factorAt({3000})[0] - 1) < 1e-12);
+    }
+
+    // SRM 2242a (532 nm) certificate, issue date 20 June 2025: Equation 1 with the Table 1 mean values, certified
+    // 150-4000 cm-1. Expected values: NIST's "SRM 2242a certified log normal calculations" spreadsheet, column CERT.
+    void srm2242aIsTheCertificate() {
+        response::Reference r;
+        r.kind = response::Reference::Kind::Srm2242a;
+        QCOMPARE(r.label(), QStringLiteral("NIST SRM 2242a"));
+        const Vec v = r.curve({100.0, 150.0, 1000.0, 3000.0, 4000.0, 4100.0}, 532.1);
+        QVERIFY(std::isnan(v[0]) && std::isnan(v[5]));            // outside the certified 150-4000 cm-1
+        QVERIFY(std::abs(v[1] - 5.5906463641295631e-2) < 1e-12);
+        QVERIFY(std::abs(v[2] - 0.25916420115162275) < 1e-12);
+        QVERIFY(std::abs(v[3] - 0.99895869658932446) < 1e-12);
+        QVERIFY(std::abs(v[4] - 0.75224485269848806) < 1e-12);
+        // not the SRM 2242 polynomial (the two certified shapes differ by up to ~1.5 %, e.g. 1000 cm-1: 0.2592 vs 0.2564)
+        response::Reference old;
+        QVERIFY(std::abs(old.curve({1000.0}, 532.1)[0] - v[2]) > 0.002);
+    }
+
+    // A glass measured as SRM 2242a with the 2242a curve chosen: a flat true spectrum measured on the same instrument
+    // is corrected back to flat over the valid range.
+    void srm2242aCorrectsFlatSpectrum() {
+        const Vec x = axis();
+        response::Reference ref;
+        ref.kind = response::Reference::Kind::Srm2242a;
+        const Vec glass = measure(x, ref.curve(x, 532.1), 30000.0, 11);
+        const response::Response r = response::compute(x, glass, ref, 532.1, 40000);
+        QCOMPARE(r.reference, QStringLiteral("NIST SRM 2242a"));
+        QVERIFY(r.range[0] >= 150 && r.range[1] <= 4000 && r.range[1] > 3500);
+        const Vec flat = measure(x, Vec(x.size(), 1.0), 20000.0, 12, 0.0);
+        const Vec c = r.apply(x, flat);
+        Vec q;
+        for (size_t i = 0; i < x.size(); ++i)
+            if (x[i] >= r.range[0] + 50 && x[i] <= r.range[1] - 50) q.push_back(c[i]);
+        std::sort(q.begin(), q.end());
+        const double med = q[q.size() / 2];
+        const double lo = q[q.size() / 50], hi = q[q.size() - 1 - q.size() / 50];   // 2nd/98th percentile
+        QVERIFY2(lo > 0.98 * med && hi < 1.02 * med, qPrintable(QStringLiteral("%1 %2").arg(lo / med).arg(hi / med)));
+        // saved and loaded: the glass is named, nothing converted
+        const QString p = m_dir.filePath("srm2242a.json");
+        response::save(r, p);
+        QFile f(p);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QJsonObject o = QJsonDocument::fromJson(f.readAll()).object();
+        QCOMPARE(o["reference"].toString(), QStringLiteral("NIST SRM 2242a"));
+        QVERIFY(o["srm2242_curve"].toString().contains("2242a"));
+        const auto l = response::loadFile(p);
+        QVERIFY(l && l->warnings.isEmpty() && l->reference == QStringLiteral("NIST SRM 2242a"));
+        for (double s : {300.0, 1500.0, 3500.0}) QCOMPARE(l->factorAt({s})[0], r.factorAt({s})[0]);
+        QVERIFY(l->summary().startsWith(QStringLiteral("NIST SRM 2242a, ")));
+    }
+
+    // a file written by 0.7.14 (SRM 2242, "srm2242_curve": "certificate 2013") loads exactly as before
+    void file0714LoadsUnchanged() {
+        const QString p = m_dir.filePath("v0714.json");
+        QFile f(p);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(R"({"kind": "intensity response", "serial": "TEST2", "channel": 532, "date": "2027-01-01 12:00",
+            "reference": "NIST SRM 2242", "laser_nm": 532.1, "range": [200, 3000], "exposure_s": 1, "averages": 1,
+            "source": "", "snr": 500, "dynamic": 3, "warnings": [], "shift": [100, 200, 1000, 3000, 4000],
+            "factor": [1.5, 1.5, 1.0, 0.5, 0.5], "srm2242_curve": "certificate 2013"})");
+        f.close();
+        const auto l = response::loadFile(p);
+        QVERIFY(l);
+        QCOMPARE(l->reference, QStringLiteral("NIST SRM 2242"));
+        QVERIFY(l->warnings.isEmpty());
+        QCOMPARE(l->factor, (Vec{1.5, 1.5, 1.0, 0.5, 0.5}));
+        QCOMPARE(l->factorAt({600.0})[0], 1.25);
+        QCOMPARE(l->dynamic, 3.0);
     }
 
 private:

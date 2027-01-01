@@ -370,6 +370,7 @@ the spectrum (2D/G in carbons, or ratios of bands at 500 and 3000 cm⁻¹) depen
 | Reference | True curve |
 |---|---|
 | NIST SRM 2242 glass (532 nm) | the certified polynomial (NIST certificate, 150–4000 cm⁻¹) |
+| NIST SRM 2242a glass (532 nm) | the certified log-normal curve (NIST certificate of 20 June 2025, 150–4000 cm⁻¹); choose the glass you measured |
 | Tungsten-halogen lamp | blackbody (Planck) curve at the lamp's colour temperature, a few % approximation |
 | Table from a file | two columns: Raman shift (cm⁻¹) and relative intensity, e.g. from a certificate |
 

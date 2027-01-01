@@ -73,9 +73,23 @@ const std::vector<double>& Reference::srm2242() {
     return c;
 }
 
+double Reference::srm2242a(double shift) {
+    // NIST SRM 2242a certificate (issue date 20 June 2025, https://tsapps.nist.gov/srmext/certificates/2242A.pdf),
+    // Equation 1 and Table 1 (mean values): linearly shifted
+    // log-normal model, certified 150-4000 cm-1 for 532 nm excitation,
+    //   I = H exp(-ln2/(ln rho)^2 * [ln((shift - x0)(rho^2 - 1)/(w rho) + 1)]^2) + m shift + b
+    // (the formula of NIST's "SRM 2242a certified log normal calculations" spreadsheet).
+    constexpr double H = 9.9747e-01, w = 3.1006e+03, rho = 1.1573, x0 = 2.9721e+03, m = -3.7168e-06, b = 1.2864e-02;
+    const double a = (shift - x0) * (rho * rho - 1.0) / (w * rho) + 1.0;
+    if (!(a > 0)) return m * shift + b;              // far below the certified range only (shift < -7600 cm-1)
+    const double l = std::log(a), lr = std::log(rho);
+    return H * std::exp(-std::log(2.0) / (lr * lr) * l * l) + m * shift + b;
+}
+
 QString Reference::label() const {
     switch (kind) {
     case Kind::Srm2242: return QStringLiteral("NIST SRM 2242");
+    case Kind::Srm2242a: return QStringLiteral("NIST SRM 2242a");
     case Kind::Blackbody: return QStringLiteral("blackbody %1 K").arg(temperatureK, 0, 'f', 0);
     case Kind::Table: return QStringLiteral("table %1").arg(tableName);
     }
@@ -96,6 +110,10 @@ Vec Reference::curve(const Vec& shift, double laserNm) const {
         }
         break;
     }
+    case Kind::Srm2242a:
+        for (size_t i = 0; i < shift.size(); ++i)
+            if (shift[i] >= range[0] && shift[i] <= range[1]) out[i] = srm2242a(shift[i]);
+        break;
     case Kind::Blackbody: {
         constexpr double c2 = 1.438777;                       // second radiation constant, cm K
         for (size_t i = 0; i < shift.size(); ++i) {
@@ -269,6 +287,7 @@ void save(const Response& r, const QString& path) {
     o["shift"] = toArray(r.shift);
     o["factor"] = toArray(r.factor);
     if (r.reference == QStringLiteral("NIST SRM 2242")) o["srm2242_curve"] = QStringLiteral("certificate 2013");
+    if (r.reference == QStringLiteral("NIST SRM 2242a")) o["srm2242_curve"] = QStringLiteral("SRM 2242a certificate 2025");
     QDir().mkpath(QFileInfo(path).absolutePath());
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) throw Error(("cannot write " + path).toStdString());

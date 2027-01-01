@@ -92,7 +92,7 @@ tabs [Calibrate | Quick check | History | Intensity | Instrument log]
   group "Intensity response"
     label "Measure a reference with a known emission curve. To apply the correction, tick <i>intensity correction</i> in Measure or Data; raw data are not changed."
     label "Reference"
-    combo [NIST SRM 2242 (glass, 532 nm) | Tungsten-halogen lamp (blackbody) | Table from a file (shift, intensity)]
+    combo [NIST SRM 2242 (glass, 532 nm) | NIST SRM 2242a (glass, 532 nm) | Tungsten-halogen lamp (blackbody) | Table from a file (shift, intensity)]
     label "Temperature"
     spin QDoubleSpinBox 1000..4000  K
     label "Table"
@@ -821,7 +821,7 @@ tabs [Calibrate | Quick check | History | Intensity | Instrument log]
   group "Intensity response"
     label "Measure a reference with a known emission curve. To apply the correction, tick <i>intensity correction</i> in Measure or Data; raw data are not changed."
     label "Reference"
-    combo [NIST SRM 2242 (glass, 532 nm) | Tungsten-halogen lamp (blackbody) | Table from a file (shift, intensity)]
+    combo [NIST SRM 2242 (glass, 532 nm) | NIST SRM 2242a (glass, 532 nm) | Tungsten-halogen lamp (blackbody) | Table from a file (shift, intensity)]
     label "Temperature"
     spin QDoubleSpinBox 1000..4000  K
     label "Table"
@@ -951,7 +951,7 @@ tabs [Calibrate | Quick check | History | Intensity | Instrument log]
   group "Intensity response"
     label "Measure a reference with a known emission curve. To apply the correction, tick <i>intensity correction</i> in Measure or Data; raw data are not changed."
     label "Reference"
-    combo [NIST SRM 2242 (glass, 532 nm) | Tungsten-halogen lamp (blackbody) | Table from a file (shift, intensity)]
+    combo [NIST SRM 2242 (glass, 532 nm) | NIST SRM 2242a (glass, 532 nm) | Tungsten-halogen lamp (blackbody) | Table from a file (shift, intensity)]
     label "Temperature"
     spin QDoubleSpinBox 1000..4000  K
     label "Table"
