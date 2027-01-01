@@ -2,6 +2,13 @@
 
 Newest first. The program was called LibreRamen up to 0.3.9.
 
+## 0.7.14 (1 January 2027)
+
+- Intensity correction with NIST SRM 2242 (532 nm): the built-in curve was the one of SRM 2241, the 785 nm glass, and the
+  Intensity tab took the same values from the instrument's settings file. Band ratios far apart were wrong (3000 to 1000 cm⁻¹
+  by a factor of 1.58). Now the certificate's coefficients (150–4000 cm⁻¹); corrections saved earlier are converted exactly
+  when loaded, with a note. Calculations checked against published formulas and worked examples (new tests).
+
 ## 0.7.13 (31 December 2026)
 
 - The instrument menu has **Simulator** again, as its last entry; Help > Practice run is gone. Its bar chooses the instrument it plays. Every start is on an instrument (a Cora found on USB first), also when the simulator was used last. Files open always.
