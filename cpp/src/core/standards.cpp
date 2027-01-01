@@ -27,7 +27,7 @@ const std::vector<Standard>& all() {
         {"toluene/acetonitrile 50:50", "liquid", "ASTM", "", {"toluene-acetonitrile"},
          {{378.5, M}, {521.7, M}, {786.5, S}, {919.0, M}, {1003.6, S}, {1030.6, M}, {1211.4, M}, {1376.4, M},
           {1605.1, M}, {2253.7, S}, {2940.8, S}, {3057.1, M}}},
-        {"indene", "liquid", "ASTM", "", {},
+        {"indene", "liquid", "lit", "", {},
          {{730.4, S}, {1018.6, M}, {1205.6, M}, {1552.6, S}, {1610.2, M}, {3054.7, M}}},
         {"carbon tetrachloride", "liquid", "lit", "", {"ccl4", "tetrachloromethane"},
          {{218.0, S}, {314.0, S}, {459.0, S}, {762.0, M}, {790.0, M}}},

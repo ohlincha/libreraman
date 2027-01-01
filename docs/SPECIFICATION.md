@@ -144,7 +144,7 @@ Decoded and tested on the real instrument (see `PROTOCOL.md`):
 
 ### 5.7 Calibration
 - Library of reference standards: ASTM E1840 (cyclohexane, naphthalene, polystyrene, sulfur,
-  paracetamol, benzonitrile, toluene/acetonitrile, indene), common solvents and solids.
+  paracetamol, benzonitrile, toluene/acetonitrile), indene, common solvents and solids.
 - Wizard: choose standard(s) → measure → automatic peak matching → polynomial fit → residual per
   band → accept/reject. Several standards can be combined. Stored per instrument with history.
 - Quick check with one standard; reminder after N days; laser-wavelength one-point correction.

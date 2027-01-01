@@ -9,7 +9,7 @@ The detector pixel p gives a wavelength from the factory polynomial λ(p) = c₀
 instrument's own coefficients), and the Raman shift is ν̃ = 10⁷/λ<sub>laser</sub> − 10⁷/λ(p) (nm in, cm⁻¹ out).
 
 **Calibration ▸ Calibrate** corrects this with standards of known band positions. Each reference band has a
-tolerance: 0.5 cm⁻¹ for the ASTM E1840 values [1] (and indene), 2 cm⁻¹ for other literature values. Peaks are found in the
+tolerance: 0.5 cm⁻¹ for the ASTM E1840 values [1], 2 cm⁻¹ for other literature values. Peaks are found in the
 background-subtracted spectrum and matched to the reference bands within ±12 cm⁻¹. LibreRaman then fits a
 **correction** to the factory calibration, Δ(p) = reference − factory(p), not a free polynomial. A free polynomial
 through bands on a small part of the detector extrapolates wildly: carbon tetrachloride alone, fitted with a cubic,

@@ -2,6 +2,10 @@
 
 Newest first. The program was called LibreRamen up to 0.3.9.
 
+## 0.7.16 (2 January 2027)
+
+- Calibration standards: indene is no ASTM E1840 material; it is now a literature standard (tolerance 2 cm⁻¹, was 0.5).
+
 ## 0.7.15 (2 January 2027)
 
 - Intensity correction: **NIST SRM 2242a (glass, 532 nm)** is a second choice beside SRM 2242, with its own certified
