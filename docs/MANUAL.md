@@ -78,8 +78,11 @@ wide) or **Save plot…** (PNG 2000 px wide, or SVG for article figures).
 **Spectra list and Details (left, under the areas).** Every spectrum measured in this session is added; **Open…**
 adds files (LibreRaman CSV, SPC, WDF, JCAMP-DX, text). A text file with several data columns gives one spectrum per
 column, named from its heading, all in the same list; columns of SD, errors, counts (n) or one constant value are
-left out, and the log says which. An SPC file with absolute wavenumbers (all above 5000 cm⁻¹) is converted to Raman
-shift with the laser wavelength in the file; when the file has none, the program asks for it. Select a spectrum to see its *Details*: the
+left out, and the log says which, as are columns with fewer than two values and rows without an x value; when every
+data column is left out, nothing is opened and the message says why. An SPC file with absolute wavenumbers (all above
+5000 cm⁻¹) is converted to Raman shift with the laser wavelength in the file (a number in nm, or under a wavelength
+key; a laser power never counts); when the file has none, the program asks for it. A wavelength given (the answer,
+`--laser-nm`) is used instead of the file's. Select a spectrum to see its *Details*: the
 processing applied to it, then how it was recorded (sample, comment, time, instrument, laser, exposure or
 integration time, scans, tip, calibration, …) and its file. Right-click a spectrum for:
 
@@ -380,7 +383,8 @@ the spectrum (2D/G in carbons, or ratios of bands at 500 and 3000 cm⁻¹) depen
 A table from a file may use a decimal comma (with `;`, tabs or spaces between the columns). A table whose first
 column is in nm or µm (said in its heading) is converted to Raman shift with the laser wavelength of the measurement;
 without a laser it is refused. Only the axis is converted: the values are used as given, so a table given per
-nanometre (a spectral density) needs the λ² factor applied before use. A table on a pixel axis is refused.
+nanometre (a spectral density) needs the λ² factor applied before use. A table on a pixel axis is refused. The
+heading may be quoted or a `#` comment line.
 
 1. Put the reference in the sample position, choose it, and press **▶ MEASURE REFERENCE** (or **Use a saved
    spectrum…**). Use an exposure that keeps the signal well below saturation; the reference must reach S/N ≥ 50.
