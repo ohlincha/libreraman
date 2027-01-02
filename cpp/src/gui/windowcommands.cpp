@@ -1,4 +1,5 @@
 #include "windowcommands.h"
+#include "spectrumbrowser.h"
 
 #include <QAbstractButton>
 #include <QAbstractItemView>
@@ -149,7 +150,7 @@ const QStringList kHelp{
     "commands [TEXT]: all commands of the window (or those with TEXT in the name), with their values and choices",
     "state: page shown, instrument, measurement, open question, latest log lines",
     "page NAME: shows a page",
-    "open FILE...: opens files (File > Open)",
+    "open FILE... [--laser-nm N]: opens files (File > Open); --laser-nm: the laser line for files with absolute x values that do not give it",
     "answer CHOICE | FILE | TEXT | close: answers the open question or dialog",
     "wait [SECONDS]: answers when nothing is being measured (at most SECONDS, 60 without)",
     "picture FILE.png [--replace]: picture of the window or of the dialog that is open",
@@ -711,7 +712,17 @@ void WindowCommands::run(const QJsonObject& q, const Reply& reply) {
         if (k < 0) return finish(no(u("Which page?"), pageAreas()));
         if (!modal && !popup) { m_w->showArea(k); return finish(ok(state())); }
     } else if (m_name == "open") {
-        if (args.isEmpty()) return finish(no(u("Which files?"), {"open FILE..."}));
+        // --laser-nm N: the laser line for files with absolute x values and none given (SPC); without it such a
+        // file is refused with the reason instead of asking
+        double laser = -1;
+        if (const int k = int(args.indexOf(u("--laser-nm"))); k >= 0) {
+            bool okNum = false;
+            laser = args.value(k + 1).toDouble(&okNum);
+            if (!okNum || !(laser >= 200 && laser <= 1100)) return finish(no(u("Laser wavelength in nm (200-1100)?"), {"open FILE... --laser-nm 532"}));
+            args.remove(k, 2);
+        }
+        if (args.isEmpty()) return finish(no(u("Which files?"), {"open FILE...", "open FILE... --laser-nm 532"}));
+        if (auto* b = m_w->findChild<SpectrumBrowser*>()) b->setLaserForNextOpen(laser);
         m_answers.prepend(args.join('\n')), args.clear();
         o = find("file.open");
     } else if (m_name == "simulator") {   // the instrument menu, as if chosen there

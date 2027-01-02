@@ -601,6 +601,8 @@ QStringList DataPage::openFiles(const QStringList& paths) {
     if (m_dirty) redraw();
     if (!errors.isEmpty())
         warn(tr("Open spectra"), tr("Some files could not be read:") + "\n\n" + errors.mid(0, 15).join('\n'));
+    if (!m_openNotes.isEmpty()) info(tr("Open spectra"), m_openNotes.mid(0, 15).join('\n'));
+    m_openNotes.clear();
     return errors;
 }
 
@@ -624,7 +626,25 @@ void DataPage::openPaths(const QStringList& paths, QStringList& errors) {
             continue;
         }
         try {
-            for (const fileio::DataSpectrum& sp : fileio::read(p)) addEntry(sp, count() < MAX_TICKED_ON_OPEN);
+            std::vector<fileio::DataSpectrum> sps;
+            try {
+                sps = fileio::read(p);
+            } catch (const fileio::LaserNeeded&) {   // absolute x without the laser line: the reader decides, we ask
+                bool ok = false;
+                const double nm = !dialogsEnabled() ? 0.0
+                                  : QInputDialog::getDouble(this, tr("Laser wavelength"),
+                                                            tr("%1 has absolute x values and does not give the laser wavelength.\n"
+                                                               "Laser wavelength (nm), to convert them to Raman shift:").arg(fi.fileName()),
+                                                            532.0, 200.0, 1100.0, 2, &ok);
+                if (!ok || !(nm > 0)) throw;
+                fileio::ReadOptions opt;
+                opt.laserNm = nm;
+                sps = fileio::read(p, opt);
+            }
+            for (const fileio::DataSpectrum& sp : sps) {
+                if (!sp.note.isEmpty()) m_openNotes << fi.fileName() + ": " + sp.note;
+                addEntry(sp, count() < MAX_TICKED_ON_OPEN);
+            }
         } catch (const std::exception& e) {
             errors << fi.fileName() + ": " + QString::fromUtf8(e.what());
         }

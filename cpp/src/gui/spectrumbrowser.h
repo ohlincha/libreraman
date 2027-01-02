@@ -45,6 +45,11 @@ public:
 
     int addRecorded(const lr::Spectrum& sp);           // named like the Data list ("<sample> HH:MM:SS [#n]")
     QStringList openFiles(const QStringList& paths);   // returns the errors (also shown/logged)
+    // A file that needs the laser wavelength (SPC with absolute x and none in the file) asks for it (nm; 0 = cancel).
+    void setLaserQuestion(std::function<double(const QString& file)> fn) { m_laserAsk = std::move(fn); }
+    // The next openFiles() uses this laser wavelength instead of asking (> 0), or refuses without asking (< 0):
+    // the remote "open FILE --laser-nm N".
+    void setLaserForNextOpen(double nm) { m_nextLaser = nm; }
     void openFilesDialog();
 
     int currentRow() const;
@@ -92,6 +97,7 @@ private:
     bool write(int row, const QString& path);
     void showMenu(const QPoint& pos);
     void warn(const QString& title, const QString& text);
+    double askLaser(const QString& file);   // the laser question (nm; 0 = cancelled)
     QString chooseFile(int row);
 
     lr::loaded::Set m_set;
@@ -105,6 +111,8 @@ private:
     std::function<SaveChoice(const QString&)> m_ask;
     std::function<QString(const QString&)> m_choose;
     std::function<bool(const QString&)> m_discard;
+    std::function<double(const QString&)> m_laserAsk;
+    double m_nextLaser = 0;
 };
 
 }  // namespace lr::gui

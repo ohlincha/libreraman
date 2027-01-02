@@ -12,6 +12,7 @@
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QTest>
+#include <cstring>
 
 namespace {
 
@@ -52,6 +53,7 @@ private slots:
     void goldenRuns();
     void savedCalibration();
     void liveCalibrationSimulator();
+    void readFiles();
 };
 
 void TestCli::goldenRuns() {
@@ -137,6 +139,46 @@ void TestCli::liveCalibrationSimulator() {
     const Run none = cli({"calibrate", "--sim", "--speed", "200"}, {}, 120000);
     QCOMPARE(none.code, 1);
     QVERIFY2(none.out.contains("error: give at least one --standard"), qPrintable(none.out));
+}
+
+// `read --from FILE [--laser-nm N]`: spectra as File > Open reads them (synthetic files)
+void TestCli::readFiles() {
+    QTemporaryDir tmp;
+    auto put = [&](const QString& name, const QByteArray& bytes) {
+        QFile f(tmp.filePath(name));
+        if (f.open(QIODevice::WriteOnly)) f.write(bytes);
+        return tmp.filePath(name);
+    };
+    // 5 columns with an SD column: three spectra named from the headings, the SD column left out with a note
+    const QString csv = put("five.csv", "shift,toluene,cyclohexane,SD,polystyrene\n100,1,10,0.1,5\n200,2,20,0.2,6\n300,3,30,0.3,7\n");
+    const Run five = cli({"read", "--from", csv, "--json"});
+    QCOMPARE(five.code, 0);
+    const QJsonArray sps = QJsonDocument::fromJson(five.out.toUtf8()).object()["files"].toArray()[0].toObject()["spectra"].toArray();
+    QCOMPARE(sps.size(), 3);
+    QCOMPARE(sps[0].toObject()["name"].toString(), QString("toluene"));
+    QCOMPARE(sps[2].toObject()["name"].toString(), QString("polystyrene"));
+    QVERIFY(sps[0].toObject()["note"].toString().contains("SD"));
+    // SPC, absolute wavenumbers (fxtype 1), no laser in the file: refused with the reason; --laser-nm converts
+    QByteArray b(512, '\0');
+    auto* h = reinterpret_cast<uchar*>(b.data());
+    const double v0 = 1e7 / 532.0, first = v0 - 300, last = v0 - 100;
+    h[1] = 0x4B;
+    h[3] = 0x80;
+    h[4] = 3;                                          // points
+    std::memcpy(h + 8, &first, 8);                     // (little-endian hosts)
+    std::memcpy(h + 16, &last, 8);
+    h[24] = 1;                                         // sub-files
+    h[28] = 1;                                         // fxtype: wavenumbers
+    b += QByteArray(32, '\0');
+    b[512 + 1] = char(0x80);
+    for (float f : {1.0f, 2.0f, 3.0f}) b += QByteArray(reinterpret_cast<const char*>(&f), 4);
+    const QString spc = put("abs.spc", b);
+    const Run refused = cli({"read", "--from", spc});
+    QCOMPARE(refused.code, 1);
+    QVERIFY2(refused.out.contains("absolute wavenumbers") && refused.out.contains("--laser-nm"), qPrintable(refused.out));
+    const Run given = cli({"read", "--from", spc, "--laser-nm", "532"});
+    QCOMPARE(given.code, 0);
+    QVERIFY2(given.out.contains("3 points, 100.0-300.0 cm-1") && given.out.contains("note:"), qPrintable(given.out));
 }
 
 QTEST_GUILESS_MAIN(TestCli)

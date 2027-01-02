@@ -10,6 +10,8 @@
 //         (measures each standard in turn, asking you to swap samples and press ARM)
 //   LibreRamanCLI calibrate --standard chloroform --from chcl3.csv ...   (offline, from saved spectra)
 //   LibreRamanCLI standards                    (list the reference standards)
+//   LibreRamanCLI read --from FILE [--from FILE ...] [--laser-nm N]   (the spectra in files, as File > Open reads
+//         them: name, points, range, notes; --laser-nm for SPC files with absolute x values that do not give it)
 // Options: --ini BS_Device_Settings.ini (calibration; default: built-in values of the development unit);
 //          --sim: use the simulator (its ARM button is pressed for you), --speed: simulator time factor.
 //          --json: machine-readable result on stdout (status, dark, acquire, series, standards; messages go to
@@ -46,6 +48,7 @@
 #include "core/calibrate.h"
 #include "core/calibration.h"
 #include "core/errors.h"
+#include "core/fileio.h"
 #include "core/instrument.h"
 #include "core/pyformat.h"
 #include "core/series.h"
@@ -95,14 +98,15 @@ void errorOut(const QString& msg) {
 }
 
 const QStringList COMMANDS = {"gui",    "selftest",  "watchdog",  "status",   "init",   "dark",   "acquire",
-                              "series", "calibrate", "standards", "shutdown", "drivers", "computed"};
+                              "series", "calibrate", "standards", "shutdown", "drivers", "computed", "read"};
 
 const char* USAGE =
     "usage: libreraman [-h] [-e EXPOSURE] [-n AVERAGES] [--channel {532,1064}] [--power POWER]\n"
     "                  [--interval INTERVAL] [--count COUNT] [--background {each,once}] [--ini INI]\n"
     "                  [-o OUTPUT] [--standard STANDARD] [--from FROM_FILES] [--degree DEGREE] [--sim]\n"
-    "                  [--speed SPEED] [--screenshot SCREENSHOT] [--port PORT] [--parent PARENT] [--json]\n"
-    "                  {gui,selftest,watchdog,status,init,dark,acquire,series,calibrate,standards,shutdown,drivers,computed}\n"
+    "                  [--speed SPEED] [--screenshot SCREENSHOT] [--port PORT] [--parent PARENT] [--laser-nm NM]\n"
+    "                  [--json]\n"
+    "                  {gui,selftest,watchdog,status,init,dark,acquire,series,calibrate,standards,shutdown,drivers,computed,read}\n"
     "       libreraman --remote COMMAND ...   (the running application; --remote -h for help)\n"
     "       libreraman molly-probe --host HOST --user USER ...   (Molly connection test; molly-probe -h)\n";
 
@@ -127,6 +131,7 @@ struct Args {
     bool sim = false;
     double speed = 1.0;
     qint64 parent = 0;
+    double laserNm = 0;                       // read: laser line for files with absolute x that do not give it
 };
 
 // argparse-like: "--opt value", "--opt=value", "-e value", "-e1.5"; errors exit with code 2.
@@ -136,7 +141,7 @@ Args parse(const QStringList& argv) {
     const QStringList withValue = {"--exposure", "--averages",   "--channel", "--power",      "--interval",
                                    "--count",    "--background", "--ini",     "--output",     "--standard",
                                    "--from",     "--degree",     "--speed",   "--screenshot", "--port",
-                                   "--parent"};
+                                   "--parent",   "--laser-nm"};
     auto num = [&](const QString& opt, const QString& v, bool integer) {
         bool ok = false;
         const double d = integer ? double(v.toLongLong(&ok)) : v.toDouble(&ok);
@@ -201,6 +206,10 @@ Args parse(const QStringList& argv) {
         else if (o == "--screenshot") a.screenshot = v;
         else if (o == "--port") a.port = v;
         else if (o == "--parent") a.parent = qint64(num(o, v, true));
+        else if (o == "--laser-nm") {
+            a.laserNm = num(o, v, false);
+            if (!(a.laserNm >= 200 && a.laserNm <= 1100)) usageError("argument --laser-nm: must be 200-1100 (nm)");
+        }
     }
     if (positional.isEmpty()) usageError("the following arguments are required: cmd");
     if (positional.size() > 1) usageError("unrecognized arguments: " + positional.mid(1).join(' '));
@@ -528,6 +537,55 @@ int showComputed(const Args& a) {
     return rc;
 }
 
+// `read --from FILE [--from FILE ...] [--laser-nm N]`: the spectra in each file, as the window's File > Open reads
+// them (name, points, shift range, note). A file that needs the laser wavelength and does not give it is refused
+// with the reason unless --laser-nm is given (never asks). --json: {"files": [{"file", "spectra": [...]} | {"file",
+// "error"}]}.
+int readFiles(const Args& a) {
+    if (a.fromFiles.isEmpty()) {
+        errorOut("give the file(s) with --from FILE");
+        return 2;
+    }
+    lr::fileio::ReadOptions opt;
+    opt.laserNm = a.laserNm;
+    QJsonArray files;
+    int rc = 0;
+    for (const QString& f : a.fromFiles) {
+        std::vector<lr::fileio::DataSpectrum> sps;
+        try {
+            sps = lr::fileio::read(f, opt);
+        } catch (const lr::fileio::LaserNeeded& e) {
+            const QString msg = QString::fromUtf8(e.what()) + "; give it with --laser-nm N";
+            if (g_json) files.append(QJsonObject{{"file", f}, {"error", msg}});
+            else out("error: " + msg);
+            rc = 1;
+            continue;
+        } catch (const lr::Error& e) {
+            const QString msg = f + ": " + QString::fromUtf8(e.what());
+            if (g_json) files.append(QJsonObject{{"file", f}, {"error", QString::fromUtf8(e.what())}});
+            else out("error: " + msg);
+            rc = 1;
+            continue;
+        }
+        QJsonArray js;
+        for (const auto& d : sps) {
+            const double lo = d.x.empty() ? 0 : d.x.front(), hi = d.x.empty() ? 0 : d.x.back();
+            if (g_json) {
+                QJsonObject meta;
+                for (const auto& kv : d.meta) meta[kv.first] = kv.second;
+                js.append(QJsonObject{{"name", d.name}, {"points", int(d.x.size())}, {"from_cm1", lo}, {"to_cm1", hi},
+                                      {"note", d.note}, {"meta", meta}});
+                continue;
+            }
+            out(QString("%1: %2, %3 points, %4-%5 cm-1").arg(f, d.name).arg(d.x.size()).arg(lo, 0, 'f', 1).arg(hi, 0, 'f', 1));
+            if (!d.note.isEmpty()) out("  note: " + d.note);
+        }
+        if (g_json) files.append(QJsonObject{{"file", f}, {"spectra", js}});
+    }
+    if (g_json) jsonOut(QJsonObject{{"files", files}});
+    return rc;
+}
+
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     lr::legacy::env();                                  // carried over from LibreRamen (<= 0.3.9)
@@ -552,6 +610,7 @@ int main(int argc, char** argv) {
     }
     if (a.cmd == "standards") return listStandards();
     if (a.cmd == "computed") return showComputed(a);
+    if (a.cmd == "read") return readFiles(a);
     if (a.cmd == "calibrate" && !a.fromFiles.isEmpty()) {
         try {
             return offlineCalibration(a);

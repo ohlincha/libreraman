@@ -250,6 +250,7 @@ private:
     void build();
     void addEntry(const fileio::DataSpectrum& sp, bool checked);
     void openPaths(const QStringList& paths, QStringList& errors);
+    QStringList m_openNotes;                     // what the readers left out (shown once after opening)
     void onItemChanged(QListWidgetItem* it);
     void listContextMenu(const QPoint& pos);
     void setAreaHeading(bool fitted);

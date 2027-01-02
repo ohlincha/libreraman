@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QInputDialog>
 #include <QLabel>
 #include <QListWidget>
 #include <QMenu>
@@ -22,6 +23,7 @@
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
+#include <utility>
 
 namespace lr::gui {
 
@@ -143,10 +145,32 @@ int SpectrumBrowser::addRecorded(const lr::Spectrum& sp) {
 QStringList SpectrumBrowser::openFiles(const QStringList& paths) {
     QStringList errors;
     std::vector<int> rows;
+    const double given = std::exchange(m_nextLaser, 0.0);
+    lr::fileio::ReadOptions opt;
+    if (given > 0) opt.laserNm = given;
     for (const QString& p : paths) {
         try {
-            const auto r = m_set.openFile(p);
+            std::vector<int> r;
+            try {
+                r = m_set.openFile(p, opt);
+            } catch (const lr::fileio::LaserNeeded&) {
+                // the reader says what is missing; the window only asks (the remote gives --laser-nm instead)
+                const double nm = given < 0 ? 0.0
+                                  : m_laserAsk ? m_laserAsk(p)
+                                  : dialogsEnabled() ? askLaser(p)
+                                                     : 0.0;
+                if (!(nm > 0)) throw;
+                lr::fileio::ReadOptions again = opt;
+                again.laserNm = nm;
+                r = m_set.openFile(p, again);
+            }
+            for (int row : r)
+                if (const QString note = m_set.at(row).data.note; !note.isEmpty())
+                    emit message(QStringLiteral("%1: %2").arg(QFileInfo(p).fileName(), note));
             rows.insert(rows.end(), r.begin(), r.end());
+        } catch (const lr::fileio::LaserNeeded& e) {
+            errors << QStringLiteral("%1: %2").arg(QFileInfo(p).fileName(), QString::fromUtf8(e.what())) +
+                          (given < 0 ? QStringLiteral(" (give it: open FILE --laser-nm N)") : QString());
         } catch (const std::exception& e) {
             errors << QStringLiteral("%1: %2").arg(QFileInfo(p).fileName(), QString::fromUtf8(e.what()));
         }
@@ -156,12 +180,23 @@ QStringList SpectrumBrowser::openFiles(const QStringList& paths) {
     return errors;
 }
 
+double SpectrumBrowser::askLaser(const QString& file) {
+    bool ok = false;
+    const double nm = QInputDialog::getDouble(
+        this, QStringLiteral("Laser wavelength"),
+        QStringLiteral("%1 has absolute x values and does not give the laser wavelength.\n"
+                       "Laser wavelength (nm), to convert them to Raman shift:").arg(QFileInfo(file).fileName()),
+        532.0, 200.0, 1100.0, 2, &ok);
+    return ok ? nm : 0.0;
+}
+
 void SpectrumBrowser::openFilesDialog() {
     const QString dir = m_folder ? m_folder() : QDir::homePath();
     const QStringList paths = QFileDialog::getOpenFileNames(this, QStringLiteral("Open spectra"),
                                                             QFileInfo::exists(dir) ? dir : QDir::homePath(),
                                                             QString::fromLatin1(kOpenFilter));
     if (!paths.isEmpty()) openFiles(paths);
+    else m_nextLaser = 0;                              // cancelled: a later open asks again
 }
 
 void SpectrumBrowser::addRows(const std::vector<int>& rows, bool select) {
