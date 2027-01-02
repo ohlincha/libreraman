@@ -2,7 +2,7 @@
 
 Newest first. The program was called LibreRamen up to 0.3.9.
 
-## Not released
+## 0.7.19 (2 January 2027)
 
 - Text files with several data columns give one spectrum per column, all in the same window, each named from its
   heading. Columns of SD, errors, counts (n) or one constant value are left out, and a note says which. Before, only
