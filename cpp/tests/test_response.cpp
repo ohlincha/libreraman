@@ -160,6 +160,51 @@ private slots:
         QVERIFY(golden_throws([&] { response::readTable(m_dir.filePath("missing.csv")); }));
     }
 
+    // 01-02 check: decimal commas (old: "200,5;1,5" read as x 200, y 5), tables in nm (old: nm read as cm-1), pixels
+    void tableFormats() {
+        auto put = [&](const QString& name, const QByteArray& text) {
+            QFile f(m_dir.filePath(name));
+            if (f.open(QIODevice::WriteOnly)) f.write(text);
+            return m_dir.filePath(name);
+        };
+        const response::Reference semi = response::readTable(put("semi.csv", "shift;intensity\n200,5;1,5\n1000;2,25\n2000,0;3\n"));
+        QCOMPARE(semi.tableShift, (Vec{200.5, 1000, 2000}));
+        QCOMPARE(semi.tableValue, (Vec{1.5, 2.25, 3}));
+        const response::Reference tab = response::readTable(put("tab.txt", "200,5\t1,5\n1000\t2,25\n"));
+        QCOMPARE(tab.tableShift, (Vec{200.5, 1000}));
+        QCOMPARE(tab.tableValue, (Vec{1.5, 2.25}));
+        const response::Reference blanks = response::readTable(put("blanks.txt", "200,5 1,5\n1000 2,25\n"));
+        QCOMPARE(blanks.tableValue, (Vec{1.5, 2.25}));
+        const response::Reference plain = response::readTable(put("plain.csv", "200.5,1.5\n1000,2.25\n"));   // as before
+        QCOMPARE(plain.tableShift, (Vec{200.5, 1000}));
+        QCOMPARE(plain.tableValue, (Vec{1.5, 2.25}));
+
+        // nm: kept as wavelength, converted with the laser line in curve(); compute() refuses without a laser
+        const double laser = 532.0, v0 = 1e7 / laser;
+        const double l200 = 1e7 / (v0 - 200), l2000 = 1e7 / (v0 - 2000);
+        const QByteArray nmText = "Wavelength (nm),relative intensity\n" + QByteArray::number(l200, 'g', 17) + ",1\n" +
+                                  QByteArray::number(l2000, 'g', 17) + ",3\n";
+        const response::Reference nm = response::readTable(put("nm.csv", nmText));
+        QVERIFY(nm.tableNm);
+        const Vec c = nm.curve({100, 200, 2000, 2500}, laser);
+        QVERIFY(std::isnan(c[0]) && std::isnan(c[3]));
+        QVERIFY(std::abs(c[1] - 1) < 1e-6 && std::abs(c[2] - 3) < 1e-6);
+        QVERIFY(std::isnan(nm.curve({200}, 0)[0]));
+        const Vec x = axis();
+        try {
+            response::compute(x, Vec(x.size(), 100.0), nm, 0);
+            QFAIL("not refused");
+        } catch (const Error& e) {
+            QVERIFY(QString::fromUtf8(e.what()).contains("laser"));
+        }
+        // µm as nm; cm-1 headers stay shifts; pixels refused
+        const response::Reference um = response::readTable(put("um.csv", "wavelength (um),I\n0.538,1\n0.6,2\n"));
+        QVERIFY(um.tableNm);
+        QVERIFY(std::abs(um.tableShift[0] - 538) < 1e-9 && std::abs(um.tableShift[1] - 600) < 1e-9);
+        QVERIFY(!response::readTable(put("cm.csv", "Raman shift (cm-1),I\n200,1\n300,2\n")).tableNm);
+        QVERIFY(golden_throws([&] { response::readTable(put("px.csv", "Pixel,I\n1,1\n2,2\n")); }));
+    }
+
     void storage() {
         const Vec x = axis();
         response::Reference ref;

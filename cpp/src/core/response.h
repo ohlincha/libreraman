@@ -45,8 +45,9 @@ struct Reference {
     std::vector<double> coeff;                   // SRM: polynomial in shift/1000 (empty = certified values)
     double range[2] = {150.0, 4000.0};           // SRM 2242 and 2242a: certified range (cm-1)
     double temperatureK = 2856.0;                // blackbody (CIE illuminant A)
-    Vec tableShift, tableValue;                  // table, ascending shift
+    Vec tableShift, tableValue;                  // table, ascending shift (or wavelength, see tableNm)
     QString tableName;
+    bool tableNm = false;                        // the table's x is absolute wavelength in nm (converted with the laser)
 
     QString label() const;                       // "NIST SRM 2242", "NIST SRM 2242a", "blackbody 2856 K", "table <name>"
     // True relative curve at the shifts (NaN outside the reference's own range).
@@ -56,7 +57,10 @@ struct Reference {
 };
 
 // Reads a table reference: two columns (shift cm-1, relative intensity), comma/semicolon/tab/space separated,
-// '#' comments and a header line allowed. Throws lr::Error.
+// decimal commas with ';' or tab separators ("150,5;0,25"), '#' comments and a header line allowed. A header naming
+// the x axis in nm or µm ("Wavelength (nm)") gives a table in absolute wavelength (tableNm; µm as nm): curve()
+// converts with the laser line, compute() refuses without one. "Pixel" is refused. The values are used as they
+// are (relative intensity at each x). Throws lr::Error.
 Reference readTable(const QString& path);
 
 struct Response {

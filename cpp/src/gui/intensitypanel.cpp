@@ -250,11 +250,12 @@ void IntensityPanel::setTemperature(double kelvin) { m_temp->setValue(kelvin); }
 bool IntensityPanel::setTableFile(const QString& path) {
     try {
         m_table = response::readTable(path);
-        m_tableLabel->setText(QStringLiteral("%1 (%2 points, %3–%4 cm⁻¹)")
+        m_tableLabel->setText(QStringLiteral("%1 (%2 points, %3–%4 %5)")
                                   .arg(m_table.tableName)
                                   .arg(m_table.tableShift.size())
                                   .arg(m_table.tableShift.front(), 0, 'f', 0)
-                                  .arg(m_table.tableShift.back(), 0, 'f', 0));
+                                  .arg(m_table.tableShift.back(), 0, 'f', 0)
+                                  .arg(m_table.tableNm ? QStringLiteral("nm") : QStringLiteral("cm⁻¹")));
         setReferenceKind(response::Reference::Kind::Table);
         updateEnabled();
         referenceChanged();

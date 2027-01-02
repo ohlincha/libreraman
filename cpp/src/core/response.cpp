@@ -125,40 +125,84 @@ Vec Reference::curve(const Vec& shift, double laserNm) const {
     }
     case Kind::Table:
         if (tableShift.size() < 2) break;
-        for (size_t i = 0; i < shift.size(); ++i)
-            if (shift[i] >= tableShift.front() && shift[i] <= tableShift.back())
-                out[i] = interp(tableShift, tableValue, shift[i]);
+        if (tableNm && !(laserNm > 0)) break;              // a table in nm needs the laser line (compute() refuses)
+        for (size_t i = 0; i < shift.size(); ++i) {
+            double x = shift[i];
+            if (tableNm) {                                 // the wavelength of the scattered light at this shift
+                const double v = 1e7 / laserNm - shift[i];
+                if (!(v > 0)) continue;
+                x = 1e7 / v;
+            }
+            if (x >= tableShift.front() && x <= tableShift.back()) out[i] = interp(tableShift, tableValue, x);
+        }
         break;
     }
     return out;
 }
+
+namespace {
+// One row of a table: ';' or tab separated cells (decimal commas allowed in them), else blanks (decimal commas
+// when every comma is one), else ',' (and blanks).
+QStringList tableCells(const QString& line) {
+    static const QRegularExpression decimalComma(QStringLiteral(R"(^[+-]?\d+,\d+(?:[eE][+-]?\d+)?$)"));
+    static const QRegularExpression blanks(QStringLiteral("[\\t ]+")), any(QStringLiteral("[,;\\t ]+"));
+    auto fixed = [&](QStringList c) {
+        for (QString& v : c) {
+            v = v.trimmed();
+            if (decimalComma.match(v).hasMatch()) v.replace(QLatin1Char(','), QLatin1Char('.'));
+        }
+        c.removeAll(QString());
+        return c;
+    };
+    if (line.contains(QLatin1Char(';'))) return fixed(line.split(QLatin1Char(';')));
+    if (line.contains(QLatin1Char('\t'))) return fixed(line.split(QLatin1Char('\t')));
+    const QStringList w = line.split(blanks, Qt::SkipEmptyParts);
+    if (w.size() >= 2 && std::all_of(w.begin(), w.end(), [&](const QString& c) {
+            return !c.contains(QLatin1Char(',')) || decimalComma.match(c).hasMatch();
+        }))
+        return fixed(w);
+    return line.split(any, Qt::SkipEmptyParts);
+}
+}  // namespace
 
 Reference readTable(const QString& path) {
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) throw Error(("cannot read " + path).toStdString());
     std::vector<std::pair<double, double>> rows;
     QTextStream in(&f);
-    static const QRegularExpression sep(QStringLiteral("[,;\\t ]+"));
+    QString header;                                           // the first cell of the last text line before the data
     while (!in.atEnd()) {
         const QString line = in.readLine().trimmed();
         if (line.isEmpty() || line.startsWith(QLatin1Char('#'))) continue;
-        const QStringList t = line.split(sep, Qt::SkipEmptyParts);
-        if (t.size() < 2) continue;
+        const QStringList t = tableCells(line);
         bool ok1 = false, ok2 = false;
-        const double a = t[0].toDouble(&ok1), b = t[1].toDouble(&ok2);
-        if (ok1 && ok2 && std::isfinite(a) && std::isfinite(b)) rows.emplace_back(a, b);   // header lines skipped
+        const double a = t.value(0).toDouble(&ok1), b = t.value(1).toDouble(&ok2);
+        if (t.size() >= 2 && ok1 && ok2 && std::isfinite(a) && std::isfinite(b)) rows.emplace_back(a, b);   // header lines skipped
+        else if (rows.empty() && !ok1) header = line.split(QRegularExpression(QStringLiteral("[,;\\t]"))).first().trimmed().toLower();
     }
+    if (header.startsWith(QLatin1String("pixel")))
+        throw Error(("the x axis of " + QFileInfo(path).fileName() + " is pixel numbers, not a Raman shift").toStdString());
+    static const QRegularExpression nmRe(QStringLiteral(R"((^|[^a-z])(nm|wavelength)([^a-z]|$))")),
+        umRe(QStringLiteral(R"((^|[^a-z])(um|µm|μm|micron|micromet))"));
+    const bool um = umRe.match(header).hasMatch();
+    const bool nm = (um || nmRe.match(header).hasMatch()) && !header.contains(QLatin1String("cm")) &&
+                    !header.contains(QLatin1String("shift"));
+    if (um)
+        for (auto& r : rows) r.first *= 1000.0;
     if (rows.size() < 2) throw Error(("no (shift, intensity) rows in " + path).toStdString());
     std::sort(rows.begin(), rows.end());
     Reference r;
     r.kind = Reference::Kind::Table;
     r.tableName = QFileInfo(path).fileName();
+    r.tableNm = nm;
     for (const auto& [a, b] : rows) {
         if (!r.tableShift.empty() && a == r.tableShift.back()) continue;
         r.tableShift.push_back(a);
         r.tableValue.push_back(b);
     }
     if (r.tableShift.size() < 2) throw Error(("no (shift, intensity) rows in " + path).toStdString());
+    if (nm && !(r.tableShift.front() > 0))
+        throw Error(("the wavelengths in " + QFileInfo(path).fileName() + " must be above 0 nm").toStdString());
     return r;
 }
 
@@ -184,6 +228,8 @@ QString Response::summary() const {
 Response compute(const Vec& shift, const Vec& measured, const Reference& ref, double laserNm, double rawMax) {
     const size_t n = shift.size();
     if (n < 64 || measured.size() != n) throw Error("the reference spectrum is too short");
+    if (ref.kind == Reference::Kind::Table && ref.tableNm && !(laserNm > 0))
+        throw Error("the table is in nm: the laser wavelength is needed to convert it to Raman shift");
     for (size_t i = 1; i < n; ++i)
         if (!(shift[i] > shift[i - 1])) throw Error("the reference spectrum must have ascending shifts");
     if (std::isfinite(rawMax) && rawMax >= kSaturated)
