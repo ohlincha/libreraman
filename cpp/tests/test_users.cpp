@@ -248,6 +248,18 @@ private slots:
         put("start;user;log\n2027-01-02 09:00;M\xFC" "ller \xEF\xBF\xBD;a.jsonl\n");
         QCOMPARE(lr::usage::read(tmp.path()).value(0).user, QStringLiteral("M\u00fcller \u00ef\u00bf\u00bd"));
     }
+    void usageLogQuoteInsideACell() {   // review: a quote inside an unquoted cell is a character, not the start of a quoted cell
+        QTemporaryDir tmp;
+        QDir().mkpath(lr::usage::logsDir(tmp.path()));
+        QFile f(lr::usage::csvFile(tmp.path()));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("start,user,log\n2027-01-02 09:00,Al\"ice,a.jsonl\n2027-01-02 10:00,Bo\"b,b.jsonl\n");
+        f.close();
+        const QVector<lr::UsageRow> r = lr::usage::read(tmp.path());
+        QCOMPARE(int(r.size()), 2);
+        QCOMPARE(r[0].user, QStringLiteral("Al\"ice"));
+        QCOMPARE(r[1].log, QStringLiteral("b.jsonl"));
+    }
 };
 
 QTEST_MAIN(TestUsers)
