@@ -2,6 +2,19 @@
 
 Newest first. The program was called LibreRamen up to 0.3.9.
 
+## Not released
+
+- Opening files: text in UTF-16 or Latin-1 and files with a UTF-8 BOM are read (a JCAMP-DX file with a BOM was read as
+  two columns). Decimal commas with semicolons or tabs between the columns are read (were read as x 150, y 5).
+- Empty cells: a shorter spectrum in a series table no longer gets 0 in its empty cells; a vendor text file no longer
+  stops at a shift without intensity.
+- Absolute wavelength axes (column header "Wavelength (nm)", JCAMP-DX in nanometres, SPC in nm) are converted with the
+  laser line named in the file, or refused with the reason; they were read as Raman shift.
+- JCAMP-DX: compressed data (SQZ, DIF, DUP) are decoded, "?" is a missing point, several blocks in one file are several
+  spectra; a point count that disagrees with the data is refused.
+- The program's own files: the table export opens again; an exported JCAMP-DX file gives back its processing steps;
+  spectra normalised to unit area keep their digits in exported CSV, JCAMP-DX and tables (were rounded to 4 decimals).
+
 ## 0.7.16 (2 January 2027)
 
 - Calibration standards: indene is no ASTM E1840 material; it is now a literature standard (tolerance 2 cm⁻¹, was 0.5).
