@@ -2,6 +2,20 @@
 
 Newest first. The program was called LibreRamen up to 0.3.9.
 
+## Not released
+
+- Text files with several data columns give one spectrum per column, all in the same window, each named from its
+  heading. Columns of SD, errors, counts (n) or one constant value are left out, and a note says which. Before, only
+  the first data column was read.
+- SPC files with absolute wavenumbers (all x above 5000 cm⁻¹) are converted to Raman shift with the laser wavelength
+  in the file. Without one, the window asks for it; `--remote open FILE --laser-nm N` and the new command
+  `read --from FILE [--laser-nm N] [--json]` take it as an option and refuse without it. Before, such a file was
+  read as Raman shift.
+- The first line of a recording ("Cora 5000 spectrum, <time>") is shown as the instrument and the time it was
+  recorded, not as a garbled key.
+- Intensity-correction tables: decimal commas are read; a table in nm or µm is converted with the laser wavelength
+  (refused without one); a table on a pixel axis is refused.
+
 ## 0.7.18 (2 January 2027)
 
 - The usage log (logs/usage.csv) saved again by a spreadsheet is read: semicolons or tabs between the columns,

@@ -76,7 +76,10 @@ width and with its own processing. Right-click either plot for **Copy plot** (an
 wide) or **Save plot…** (PNG 2000 px wide, or SVG for article figures).
 
 **Spectra list and Details (left, under the areas).** Every spectrum measured in this session is added; **Open…**
-adds files (LibreRaman CSV, SPC, WDF, JCAMP-DX, two-column text). Select a spectrum to see its *Details*: the
+adds files (LibreRaman CSV, SPC, WDF, JCAMP-DX, text). A text file with several data columns gives one spectrum per
+column, named from its heading, all in the same list; columns of SD, errors, counts (n) or one constant value are
+left out, and the log says which. An SPC file with absolute wavenumbers (all above 5000 cm⁻¹) is converted to Raman
+shift with the laser wavelength in the file; when the file has none, the program asks for it. Select a spectrum to see its *Details*: the
 processing applied to it, then how it was recorded (sample, comment, time, instrument, laser, exposure or
 integration time, scans, tip, calibration, …) and its file. Right-click a spectrum for:
 
@@ -373,6 +376,11 @@ the spectrum (2D/G in carbons, or ratios of bands at 500 and 3000 cm⁻¹) depen
 | NIST SRM 2242a glass (532 nm) | the certified log-normal curve (NIST certificate of 20 June 2025, 150–4000 cm⁻¹); choose the glass you measured |
 | Tungsten-halogen lamp | blackbody (Planck) curve at the lamp's colour temperature, a few % approximation |
 | Table from a file | two columns: Raman shift (cm⁻¹) and relative intensity, e.g. from a certificate |
+
+A table from a file may use a decimal comma (with `;`, tabs or spaces between the columns). A table whose first
+column is in nm or µm (said in its heading) is converted to Raman shift with the laser wavelength of the measurement;
+without a laser it is refused. Only the axis is converted: the values are used as given, so a table given per
+nanometre (a spectral density) needs the λ² factor applied before use. A table on a pixel axis is refused.
 
 1. Put the reference in the sample position, choose it, and press **▶ MEASURE REFERENCE** (or **Use a saved
    spectrum…**). Use an exposure that keeps the signal well below saturation; the reference must reach S/N ≥ 50.
