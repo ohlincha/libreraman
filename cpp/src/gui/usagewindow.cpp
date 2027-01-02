@@ -175,7 +175,7 @@ QWidget* UsageWindow::buildUsage() {
 
 void UsageWindow::reload() {
     const QString root = m_root;
-    m_rows = usage::read(root);
+    m_rows = usage::read(root, &m_usageReadable);
     std::reverse(m_rows.begin(), m_rows.end());
     QColor flag("#E5484D");
     flag.setAlphaF(theme::isDark() ? 0.16 : 0.12);
@@ -226,7 +226,7 @@ void UsageWindow::filterUsage() {
         m_usage->setRowHidden(i, !show);
         if (show) ++n, minutes += r.minutes();
     }
-    m_usageTotal->setText(QStringLiteral("%1 session%2 · %3 h:mm in total").arg(n).arg(n == 1 ? "" : "s", hmm(minutes)));
+    m_usageTotal->setText(m_usageReadable ? QStringLiteral("%1 session%2 · %3 h:mm in total").arg(n).arg(n == 1 ? "" : "s", hmm(minutes)) : usage::unreadableText(m_root));
 }
 
 void UsageWindow::openSession(const UsageRow& r) {
@@ -317,6 +317,12 @@ void UsageWindow::openSession(const UsageRow& r) {
 }
 
 void UsageWindow::exportCsv() {
+    bool readable = true;
+    usage::read(m_root, &readable);
+    if (!readable) {   // exporting would write an empty log (perhaps over the real one)
+        QMessageBox::warning(this, "Export CSV", usage::unreadableText(m_root));
+        return;
+    }
     const QString f = QFileDialog::getSaveFileName(this, "Export the usage log", QDir::homePath() + "/usage.csv", "CSV (*.csv)");
     if (f.isEmpty()) return;
     QFile out(f);

@@ -152,6 +152,102 @@ private slots:
         QCOMPARE(rows[0].minutes(), 60);
         QCOMPARE(rows[0].level(), 1);
     }
+    void usageLogSemicolons() {   // saved again by a spreadsheet: ';', Windows-1252, dates with a space; read, and the next row added
+        QTemporaryDir tmp;
+        QDir().mkpath(lr::usage::logsDir(tmp.path()));
+        QFile f(lr::usage::csvFile(tmp.path()));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("start;end;user;folder;group;errors;ended;log\r\n"
+                "2027-01-02 09:00;2027-01-02 10:00;G\xf6ran;goran;\"lab; a\";0;signed out;a.jsonl\r\n");
+        f.close();
+        bool readable = false;
+        QVector<lr::UsageRow> r = lr::usage::read(tmp.path(), &readable);
+        QVERIFY(readable);
+        QCOMPARE(int(r.size()), 1);
+        QCOMPARE(r[0].user, QStringLiteral("G\u00f6ran"));
+        QCOMPARE(r[0].group, QStringLiteral("lab; a"));
+        QCOMPARE(r[0].start, QDateTime(QDate(2027, 1, 2), QTime(9, 0)));
+        lr::UsageRow b = r[0];
+        b.log = "b.jsonl";
+        QVERIFY(lr::usage::upsert(tmp.path(), b));
+        QCOMPARE(int(lr::usage::read(tmp.path()).size()), 2);
+    }
+    void usageLogUnreadableKept() {   // a log that can't be read is never overwritten
+        QTemporaryDir tmp;
+        QDir().mkpath(lr::usage::logsDir(tmp.path()));
+        const QList<QByteArray> bad = {"Date;Who\n02/01/2027;X\n",
+                                       "start,end,user,folder,log\n02/01/2027 09:00,,X,x,a.jsonl\n"};
+        for (const QByteArray& b : bad) {
+            QFile f(lr::usage::csvFile(tmp.path()));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(b);
+            f.close();
+            lr::UsageRow n;
+            n.start = n.end = QDateTime(QDate(2027, 1, 3), QTime(8, 0));
+            n.log = "n.jsonl";
+            QString e;
+            QVERIFY(!lr::usage::upsert(tmp.path(), n, &e));
+            QVERIFY(e.contains("kept as it is"));
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            QCOMPARE(f.readAll(), b);
+            f.close();
+            bool readable = true;
+            lr::usage::read(tmp.path(), &readable);
+            QVERIFY(!readable);
+        }
+    }
+    void usageLogKeptWhenUnsure() {   // review: open quote, short or shifted row, a column added, a name twice: kept as it is
+        QTemporaryDir tmp;
+        QDir().mkpath(lr::usage::logsDir(tmp.path()));
+        const QList<QByteArray> bad = {"start,user,log\n2027-01-02 09:00,\"Alice,a.jsonl\n2027-01-02 10:00,Bob,b.jsonl\n",
+                                       "start;user;log\n2027-01-02 09:00;Alice\n",
+                                       "start;user;log\n2027-01-02 09:00;Alice;Smith;a.jsonl\n",
+                                       "start;log;invoice\n2027-01-02 09:00;a.jsonl;4711\n",
+                                       "start;log;log\n2027-01-02 09:00;a.jsonl;b\n"};
+        for (const QByteArray& b : bad) {
+            QFile f(lr::usage::csvFile(tmp.path()));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(b);
+            f.close();
+            lr::UsageRow n;
+            n.start = n.end = QDateTime(QDate(2027, 1, 3), QTime(8, 0));
+            n.log = "n.jsonl";
+            QVERIFY2(!lr::usage::upsert(tmp.path(), n), b.constData());
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            QCOMPARE(f.readAll(), b);
+            f.close();
+        }
+        // Windows-1252 punctuation; a ';' header whose names are not split by commas
+        QFile f(lr::usage::csvFile(tmp.path()));
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("start;user;log\n2027-01-02 09:00;O\x92Brien \x80;a.jsonl\n");
+        f.close();
+        const QVector<lr::UsageRow> r = lr::usage::read(tmp.path());
+        QCOMPARE(int(r.size()), 1);
+        QCOMPARE(r[0].user, QStringLiteral("O\u2019Brien \u20ac"));
+    }
+    void usageLogReviewTwo() {   // review: BOM with ';', a lone quote, a bad date keeps no rows, Windows-1252 beside U+FFFD text
+        QTemporaryDir tmp;
+        QDir().mkpath(lr::usage::logsDir(tmp.path()));
+        QFile f(lr::usage::csvFile(tmp.path()));
+        auto put = [&](const QByteArray& b) { QVERIFY(f.open(QIODevice::WriteOnly)); f.write(b); f.close(); };
+        put("\xEF\xBB\xBFstart;user;log\r\n2027-01-02 09:00;Alice;a.jsonl\r\n");
+        bool readable = false;
+        QCOMPARE(int(lr::usage::read(tmp.path(), &readable).size()), 1);
+        QVERIFY(readable);
+        for (const QByteArray& b : {QByteArray("\""), QByteArray("\"\n")}) {
+            put(b);
+            lr::UsageRow n;
+            n.start = n.end = QDateTime(QDate(2027, 1, 3), QTime(8, 0));
+            n.log = "n.jsonl";
+            QVERIFY(!lr::usage::upsert(tmp.path(), n));
+        }
+        put("start,end,log\n2027-01-02T09:00:00,,a.jsonl\n02/01/2027 09:00,,b.jsonl\n");
+        QVERIFY(lr::usage::read(tmp.path(), &readable).isEmpty());
+        QVERIFY(!readable);
+        put("start;user;log\n2027-01-02 09:00;M\xFC" "ller \xEF\xBF\xBD;a.jsonl\n");
+        QCOMPARE(lr::usage::read(tmp.path()).value(0).user, QStringLiteral("M\u00fcller \u00ef\u00bf\u00bd"));
+    }
 };
 
 QTEST_MAIN(TestUsers)
