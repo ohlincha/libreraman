@@ -2,6 +2,15 @@
 
 Newest first. The program was called LibreRamen up to 0.3.9.
 
+## 0.7.18 (2 January 2027)
+
+- The usage log (logs/usage.csv) saved again by a spreadsheet is read: semicolons or tabs between the columns,
+  Windows-1252 text, dates written back as "2027-01-02 09:00". Before, such a log was read as empty and the next
+  sign-in replaced it with one row: the earlier sessions were lost.
+- A usage log that can't be read for certain (a column the program does not write, a row of another width, a quote
+  left open, a date that can't be read) is never changed: it is kept as it is, the reason is given at sign-in and in
+  the usage window, and Export CSV says so, too.
+
 ## 0.7.17 (2 January 2027)
 
 - Opening files: text in UTF-16 or Latin-1 and files with a UTF-8 BOM are read (a JCAMP-DX file with a BOM was read as
