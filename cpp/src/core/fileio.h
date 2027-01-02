@@ -70,6 +70,12 @@ struct LaserNeeded : Error {
     using Error::Error;
 };
 std::vector<DataSpectrum> read(const QString& path, const ReadOptions& options);
+// The cells of a heading row of a text table, read with CSV quoting (a quoted cell may hold ';' or ','): split at
+// the first of ';', tab, ',' found outside quotes; quotes removed; a leading tab is an empty cell. Without a
+// separator outside quotes: the whole line, one cell.
+QStringList headingCells(const QString& line);
+// True when a column heading names pixel numbers, in any spelling ("Pixel", "pixels", "Pixel #", "CCD pixel", "px")
+bool pixelHeading(const QString& heading);
 // Text columns with 3+ columns (x and two or more data columns, not our own table): one spectrum per data column,
 // named from its heading (the file name when it has none). Columns that are clearly not spectra (headings SD,
 // std, error, err, uncertainty, ±, n) are left out; the first spectrum's note says which.

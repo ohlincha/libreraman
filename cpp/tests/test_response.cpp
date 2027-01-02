@@ -205,6 +205,30 @@ private slots:
         QVERIFY(golden_throws([&] { response::readTable(put("px.csv", "Pixel,I\n1,1\n2,2\n")); }));
     }
 
+    // review 01-02: headings read with CSV quoting, a "#" heading line is a heading, pixels in every spelling
+    void tableHeadings() {
+        auto put = [&](const QString& name, const QByteArray& text) {
+            QFile f(m_dir.filePath(name));
+            if (f.open(QIODevice::WriteOnly)) f.write(text);
+            return m_dir.filePath(name);
+        };
+        for (const QByteArray& h : {QByteArray("\"Pixel\",\"Intensity\""), QByteArray("Pixels;I"), QByteArray("Pixel #\tI"),
+                                    QByteArray("CCD pixel,I"), QByteArray("px,I"), QByteArray("# Pixel number, counts"),
+                                    QByteArray("pixel_no I")}) {
+            try {
+                response::readTable(put("pix.csv", h + "\n200,1\n300,2\n"));
+                QFAIL(h.constData());
+            } catch (const Error& e) {
+                QVERIFY2(QString::fromUtf8(e.what()).contains("pixel"), h.constData());
+            }
+        }
+        QVERIFY(response::readTable(put("hash.csv", "# Wavelength (nm)\n540,1\n600,2\n")).tableNm);
+        QVERIFY(response::readTable(put("qnm.csv", "\"Wavelength (nm)\",\"I\"\n540,1\n600,2\n")).tableNm);
+        // a "key: value" comment is not the heading; the heading above it still is
+        QVERIFY(response::readTable(put("kv.csv", "Wavelength (nm),I\n# Laser: 532 nm\n540,1\n600,2\n")).tableNm);
+        QVERIFY(!response::readTable(put("shift.csv", "# created: 2027-01-01\n200,1\n300,2\n")).tableNm);
+    }
+
     void storage() {
         const Vec x = axis();
         response::Reference ref;

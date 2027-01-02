@@ -197,9 +197,17 @@ bool decimalComma(const QString& s) {
 
 // One row of a text table. ';' separates cells (empty cells kept); else runs of tabs or spaces; else ','
 // (empty cells kept). Decimal commas are read when another separator is used: "150,07;-3,6", "150,07<tab>-3,6".
+// (a leading tab or ';' is an empty first cell: "<tab>150<tab>20" is a row without x, not x = 150)
+QString trimKeepTabs(const QString& line) {
+    int a = 0, b = int(line.size());
+    while (a < b && line[a].isSpace() && line[a] != '\t') ++a;
+    while (b > a && line[b - 1].isSpace()) --b;
+    return line.mid(a, b - a);
+}
+
 QStringList splitCells(const QString& line) {
     static const QRegularExpression ws("[\t ]+");
-    const QString t = line.trimmed();
+    const QString t = trimKeepTabs(line);
     if (t.contains(';')) {
         QStringList p = t.split(';');
         for (QString& c : p) {
@@ -230,17 +238,19 @@ QStringList splitCells(const QString& line) {
     return out;
 }
 
-// The laser wavelength (nm) named in a header text ("Laser wavelength: 532.1 nm", "laser=785"), 0 = none
+// The laser wavelength (nm) named in a header text ("Laser wavelength: 532.1 nm", "laser=785 nm", "laser line 633"),
+// 0 = none. Only a number with the unit nm, or under a key that says wavelength (wave, line, λ, excitation, "(nm)");
+// a number with another unit ("500 mW", "50 %") or under a power key is never taken.
 double laserIn(const QString& text) {
-    static const QRegularExpression re(R"(laser([^0-9\r\n]{0,40}?)(\d{3,4}(?:[.,]\d+)?)(\s*nm)?)",
+    static const QRegularExpression re(R"(laser([^0-9\r\n]{0,40}?)(\d{3,4}(?:[.,]\d+)?)(?!\d)(\s*(nm|mw|µw|uw|kw|w|mj|j|%)(?![a-z]))?)",
                                        QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression plain(R"(^[\s_:=,;"'\t]*$)");
     for (auto it = re.globalMatch(text); it.hasNext();) {
         const auto m = it.next();
-        const QString between = m.captured(1).toLower();
-        if (between.contains("power") || between.contains("mw") || between.contains('%')) continue;
-        if (!(!m.captured(3).isEmpty() || between.contains("wave") || between.contains("line") || between.contains("nm") ||
-              plain.match(between).hasMatch()))
+        const QString between = m.captured(1).toLower(), unit = m.captured(4).toLower();
+        if (between.contains("power") || between.contains("mw") || between.contains('%') || between.contains("intens")) continue;
+        if (!unit.isEmpty() && unit != "nm") continue;
+        if (!(unit == "nm" || between.contains("wave") || between.contains("line") || between.contains("nm") ||
+              between.contains(QChar(0x03BB)) || between.contains("excit")))
             continue;
         const double v = QString(m.captured(2)).replace(',', '.').toDouble();
         if (v >= 200 && v <= 1100) return v;
@@ -403,19 +413,50 @@ std::vector<DataSpectrum> readVendor(const QStringList& lines, const QString& ba
 // file name and the column number when it has none); columns that are clearly not spectra (SD, std, error, err,
 // uncertainty, ±, n) are left out and the note says which. A point is left out where that column's cell is empty.
 
-// Cells of a heading row: one separator only (';', tab, ',' or blanks), so "Raman shift (cm-1)" stays one cell
-QStringList headingCells(const QString& line) {
-    const QString t = line.trimmed();
-    QStringList c;
-    if (t.contains(';')) c = t.split(';');
-    else if (t.contains('\t')) c = t.split('\t');
-    else if (t.contains(',')) c = csvRow(t);
-    else c = t.split(QRegularExpression("[ ]+"), Qt::SkipEmptyParts);
-    for (QString& h : c) {
-        h = h.trimmed();
-        if (h.size() >= 2 && h.startsWith('"') && h.endsWith('"')) h = h.mid(1, h.size() - 2).trimmed();
+// Cells of a heading row, read with CSV quoting ("a; b" in quotes is one cell): one separator only, the first of
+// ';', tab, ',' found outside quotes, else blanks, so "Raman shift (cm-1)" stays one cell. A leading tab or separator
+// is an empty first cell.
+QStringList headingRow(const QString& line) {
+    const QString t = trimKeepTabs(line);
+    QChar sep;
+    bool quoted = false, semi = false, tab = false, comma = false;
+    for (const QChar c : t) {
+        if (c == '"') quoted = !quoted;
+        else if (!quoted) semi = semi || c == ';', tab = tab || c == '\t', comma = comma || c == ',';
     }
+    sep = semi ? QChar(';') : tab ? QChar('\t') : comma ? QChar(',') : QChar();
+    QStringList c;
+    if (sep.isNull()) {
+        c = t.split(QRegularExpression("[ ]+"), Qt::SkipEmptyParts);
+    } else {
+        QString cur;
+        quoted = false;
+        for (int i = 0; i < t.size(); ++i) {
+            const QChar ch = t[i];
+            if (ch == '"') {
+                if (quoted && i + 1 < t.size() && t[i + 1] == '"') cur += '"', ++i;
+                else quoted = !quoted;
+            } else if (ch == sep && !quoted) {
+                c << cur;
+                cur.clear();
+            } else {
+                cur += ch;
+            }
+        }
+        c << cur;
+    }
+    for (QString& h : c) h = h.trimmed();
     return c;
+}
+
+// True when the line has a cell separator (';', tab, ',') outside quotes
+bool hasSeparator(const QString& line) {
+    bool quoted = false;
+    for (const QChar c : line) {
+        if (c == '"') quoted = !quoted;
+        else if (!quoted && (c == ';' || c == '\t' || c == ',')) return true;
+    }
+    return false;
 }
 
 // A column heading that names something other than a spectrum (a spread or a count)
@@ -428,9 +469,12 @@ bool notSpectrum(const QString& heading) {
 
 std::vector<DataSpectrum> readColumns(const QStringList& lines, const QString& base, const QString& path) {
     std::vector<QStringList> rows;                            // data rows (x numeric, at least one value)
-    QString header, text;                                     // last text row before the data; all text rows
+    QString text;                                             // all text rows
+    QString oldHeader;                                        // x heading as before 0.7.19 (two-column files)
+    QString header;                                           // x heading of the last heading row before the data
     QStringList headings;                                     // the cells of that row
     QString headingLine;
+    int noX = 0;                                              // rows with values but no x (skipped)
     for (const QString& line : lines) {
         const QStringList parts = splitCells(line);
         const bool xNum = parts.size() >= 1 && num(parts[0]).has_value();
@@ -439,24 +483,39 @@ std::vector<DataSpectrum> readColumns(const QStringList& lines, const QString& b
         if (xNum && parts.size() >= 2 && anyY) {
             rows.push_back(parts);
         } else if (!xNum) {
+            if (parts.size() >= 2 && parts[0].trimmed().isEmpty() && anyY) {   // "<tab>150<tab>20": no x
+                ++noX;
+                continue;
+            }
             text += line + '\n';
-            static const QRegularExpression cellSep("[,;\t]");
-            if (rows.empty() && parts.size() >= 2 && !line.trimmed().startsWith('#') && !line.contains(':') && !line.contains('=')) {   // not "Laser: 532 nm"
-                header = (line.contains(cellSep) ? line.split(cellSep).first() : line).trimmed().toLower();
-                headings = headingCells(line);
-                headingLine = line;
+            if (rows.empty() && parts.size() >= 2 && !line.trimmed().startsWith('#')) {
+                const QStringList cells = headingRow(line);
+                const QString first = (hasSeparator(line) ? cells.value(0) : line.trimmed()).toLower();
+                if (!line.contains(':') && !line.contains('=')) oldHeader = first;   // not "Laser: 532 nm"
+                // a heading, unless it is a "key: value" line (the first cell holds the ':' or '='): "t=0s" and
+                // "time: s" in later cells are column names
+                if (!cells.value(0).contains(':') && !cells.value(0).contains('=')) {
+                    header = first;
+                    headings = cells;
+                    headingLine = line;
+                }
             }
         }
     }
-    // the data columns: those with at least two values (a trailing separator makes an empty one)
     int ncol = 0;
     for (const QStringList& r : rows) ncol = std::max(ncol, int(r.size()));
+    if (ncol <= 2) header = oldHeader;                        // two columns: as before
     // headings separated by blanks ("Raman shift A B") cannot be matched to the columns when the counts differ
-    if (headings.size() != ncol && !headingLine.contains(QRegularExpression("[,;\t]"))) headings.clear();
-    // left out: headings that name a spread or a count, and columns with the same value in every row
-    std::vector<int> cols, constant;
-    QStringList skipped;
-    for (int j = 1; j < ncol; ++j) {
+    if (headings.size() != ncol && !hasSeparator(headingLine)) headings.clear();
+    auto label = [&](int j) {
+        return headings.value(j).isEmpty() ? QString::number(j + 1) : QString("“%1”").arg(headings.value(j));
+    };
+    // Three or more columns: every data column by the same rule, whatever its position. Left out: headings that
+    // name a spread or a count, columns with fewer than two values, columns with the same value in every row.
+    std::vector<int> cols;
+    QStringList skipped, few;
+    if (ncol == 2) cols.push_back(1);                         // two columns: the data column as before
+    for (int j = 1; ncol > 2 && j < ncol; ++j) {
         int n = 0;
         std::optional<double> first;
         bool same = true;
@@ -467,23 +526,25 @@ std::vector<DataSpectrum> readColumns(const QStringList& lines, const QString& b
                     if (!first) first = v;
                     same = same && *v == *first;
                 }
-        if (n < 2 && !(j == 1 && n == 1)) continue;
         const QString h = headings.value(j);
-        if (notSpectrum(h)) skipped << QString("“%1”").arg(h);
-        else if (same && n >= 2) constant.push_back(j);
+        if (n == 0 && h.isEmpty()) continue;                  // a trailing separator makes an empty column
+        if (notSpectrum(h)) skipped << label(j);
+        else if (n < 2) few << label(j);
+        else if (same) skipped << label(j);
         else cols.push_back(j);
     }
-    if (cols.empty()) {                                       // nothing else: read as before (the first column)
-        cols.push_back(1);
-        skipped.clear();
-        constant.clear();
-    }
-    for (int j : constant)
-        skipped << (headings.value(j).isEmpty() ? QString::number(j + 1) : QString("“%1”").arg(headings.value(j)));
-    if (rows.empty() || cols.empty()) fail(QString("%1: no numeric columns found").arg(path));
+    QStringList notes;
+    if (!skipped.isEmpty())
+        notes << QString("%1 left out (not a spectrum)").arg(skipped.size() == 1 ? "column " + skipped[0] : "columns " + skipped.join(", "));
+    if (!few.isEmpty())
+        notes << QString("%1 left out (fewer than two points)").arg(few.size() == 1 ? "column " + few[0] : "columns " + few.join(", "));
+    if (noX > 0) notes << QString("%1 row%2 without x skipped").arg(noX).arg(noX == 1 ? "" : "s");
+    if (rows.empty()) fail(QString("%1: no numeric columns found").arg(path));
+    if (cols.empty())                                         // every data column left out: nothing is opened
+        fail(QString("%1: no spectrum in the file: %2").arg(baseName(path), notes.join("; ")));
     Meta meta = {{"format", "columns"}};
     static const QRegularExpression nmRe(R"((^|[^a-z])(nm|wavelength)([^a-z]|$))"), umRe(R"((^|[^a-z])(um|µm|μm|micron|micromet))");
-    if (header.startsWith("pixel"))
+    if (pixelHeading(header))
         fail(QString("%1: the x axis is pixel numbers, not a Raman shift").arg(baseName(path)));
     const bool wavelength = (nmRe.match(header).hasMatch() || umRe.match(header).hasMatch()) && !header.contains("cm") && !header.contains("shift");
     const bool um = umRe.match(header).hasMatch();
@@ -514,8 +575,7 @@ std::vector<DataSpectrum> readColumns(const QStringList& lines, const QString& b
         out.push_back(std::move(d.sorted()));
     }
     if (out.empty()) fail(QString("%1: no numeric columns found").arg(path));
-    if (!skipped.isEmpty())
-        out.front().note = QString("%1 left out (not a spectrum)").arg(skipped.size() == 1 ? "column " + skipped[0] : "columns " + skipped.join(", "));
+    if (!notes.isEmpty()) out.front().note = notes.join("; ");
     return out;
 }
 
@@ -719,7 +779,7 @@ std::vector<DataSpectrum> readSpc(const QString& path, const QString& base, doub
     }
     // x in nm or µm (fxtype 3, 2: absolute wavelength), or absolute wavenumbers (fxtype 1 with every x above
     // 5000 cm-1: no Raman shift of a usable spectrum gets there): converted with the laser line named in the comment
-    // or log, else the one given in the options, or refused (LaserNeeded: the window asks, the command line needs
+    // or log, unless one is given in the options (that one wins), or refused (LaserNeeded: the window asks, the command line needs
     // --laser-nm)
     const int fxtype = u[28];
     bool absolute = fxtype == 1 && !out.empty();
@@ -730,9 +790,9 @@ std::vector<DataSpectrum> readSpc(const QString& path, const QString& base, doub
         for (const auto& kv : meta)
             if (kv.first.contains("laser", Qt::CaseInsensitive) || kv.second.contains("laser", Qt::CaseInsensitive))
                     labels += kv.first + '=' + kv.second + '\n';   // a laser key, or a comment naming the laser; the key says power or wavelength
-        double laser = laserIn(labels);
-        const bool fromFile = laser > 0;
-        if (!fromFile) laser = laserOption;
+        // the laser given (the window's answer, --laser-nm) always wins over the file's
+        const bool fromFile = !(laserOption > 0);
+        const double laser = fromFile ? laserIn(labels) : laserOption;
         const QString what = absolute ? "absolute wavenumbers" : fxtype == 2 ? "wavelength in µm" : "wavelength in nm";
         if (!(laser > 0))
             throw LaserNeeded(QString("%1: the x axis is %2, not a Raman shift; the file does not give the laser wavelength to convert it")
@@ -1063,6 +1123,16 @@ QString DataSpectrum::metaValue(const QString& key, const QString& fallback) con
 void DataSpectrum::setMeta(const QString& key, const QString& value) { setMetaIn(meta, key, value); }
 
 // ----------------------------------------------------------------------------- reading
+QStringList headingCells(const QString& line) {
+    if (hasSeparator(line)) return headingRow(line);
+    return {QString(line).remove('"').trimmed()};
+}
+
+bool pixelHeading(const QString& heading) {
+    static const QRegularExpression re(R"((^|[^a-z])(pix|px([^a-z]|$)))");
+    return re.match(heading.trimmed().toLower()).hasMatch();
+}
+
 std::vector<DataSpectrum> read(const QString& path) { return read(path, ReadOptions{}); }
 
 std::vector<DataSpectrum> read(const QString& path, const ReadOptions& options) {

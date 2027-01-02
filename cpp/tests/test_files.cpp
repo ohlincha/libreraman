@@ -378,6 +378,88 @@ private slots:
         fileio::writeCsv(dir.filePath("own.csv"), s);
         QCOMPARE(fileio::read(dir.filePath("own.csv"))[0].metaValue("LibreRaman spectrum"), QString("toluene"));
     }
+
+    // review of 2 January 2027
+    // 1: a laser power is never a wavelength; the laser given wins over the file's
+    void laserPowerNotWavelength() {
+        const double v0 = 1e7 / 532.0;
+        const QString power = put("abs_power.spc", spc(1, "sample=toluene, Laser=500 mW", v0 - 300, v0 - 100, {1, 2, 3}));
+        QVERIFY_THROWS_EXCEPTION(fileio::LaserNeeded, fileio::read(power));
+        fileio::ReadOptions opt;
+        opt.laserNm = 532;
+        same(fileio::read(power, opt)[0], {100, 200, 300}, {3, 2, 1}, 1e-6);
+        const double v785 = 1e7 / 785.0;
+        const QString wrong = put("abs_532.spc", spc(1, "laser=532 nm", v785 - 300, v785 - 100, {1, 2, 3}));
+        opt.laserNm = 785;
+        const auto given = fileio::read(wrong, opt);
+        same(given[0], {100, 200, 300}, {3, 2, 1}, 1e-6);
+        QCOMPARE(given[0].metaValue("laser_nm"), QString("785"));
+        // a plain number under a wavelength key still counts; a power with a unit after the number never
+        QVERIFY(fileio::read(put("abs_wl.spc", spc(1, "laser wavelength=532", v0 - 300, v0 - 100, {1, 2, 3})))[0].x.front() < 150);
+        QVERIFY_THROWS_EXCEPTION(fileio::LaserNeeded,
+                                 fileio::read(put("abs_pct.spc", spc(1, "laser power 600", v0 - 300, v0 - 100, {1, 2, 3}))));
+    }
+
+    // 4: an empty first cell is a row without x (skipped, counted in the note), never a shifted row
+    void rowWithoutX() {
+        const auto r = fileio::read(put("nox.txt", "x\tA\tB\n100\t1\t10\n\t150\t20\n200\t3\t30\n300\t4\t40\n"));
+        QCOMPARE(int(r.size()), 2);
+        QCOMPARE(r[0].name, QString("A"));
+        same(r[0], {100, 200, 300}, {1, 3, 4});
+        same(r[1], {100, 200, 300}, {10, 30, 40});
+        QVERIFY2(r[0].note.contains("1 row without x"), qPrintable(r[0].note));
+        const auto semi = fileio::read(put("nox.csv", "x;A;B\n100;1;10\n;150;20\n200;3;30\n"));
+        same(semi[0], {100, 200}, {1, 3});
+    }
+
+    // 5: quoted headings with ';' or ',' are one cell (CSV quoting, as the data rows)
+    void quotedHeadings() {
+        const auto r = fileio::read(put("quoted.csv", "x,\"Sample; one\",SD,SampleB\n100,1,0.1,10\n200,2,0.2,20\n"));
+        QCOMPARE(int(r.size()), 2);
+        QCOMPARE(r[0].name, QString("Sample; one"));
+        QCOMPARE(r[1].name, QString("SampleB"));
+        same(r[1], {100, 200}, {10, 20});
+        QVERIFY2(r[0].note.contains("SD"), qPrintable(r[0].note));
+        const auto c = fileio::read(put("quoted2.csv", "x;\"a, b\";c\n100;1;5\n200;2;6\n"));
+        QCOMPARE(c[0].name, QString("a, b"));
+        QCOMPARE(c[1].name, QString("c"));
+    }
+
+    // 6: headings with '=' or ':' in their cells are headings; a "key: value" line is not
+    void headingsWithEquals() {
+        const auto r = fileio::read(put("times.csv", "# Laser: 532 nm\nshift,t=0s,t=10s,SD\n100,1,3,0.1\n200,2,4,0.2\n"));
+        QCOMPARE(int(r.size()), 2);
+        QCOMPARE(r[0].name, QString("t=0s"));
+        QCOMPARE(r[1].name, QString("t=10s"));
+        QVERIFY2(r[0].note.contains("SD"), qPrintable(r[0].note));
+        const auto k = fileio::read(put("kv.csv", "Date: 2027-01-01, 12:00\nx,a,b\n100,1,3\n200,2,4\n"));
+        QCOMPARE(k[0].name, QString("a"));
+    }
+
+    // 7: every data column left out: said so, nothing opened
+    void allColumnsLeftOut() {
+        try {
+            fileio::read(put("alloff.csv", "x,SD,n\n100,0.1,3\n200,0.2,3\n"));
+            QFAIL("opened");
+        } catch (const Error& e) {
+            const QString m = QString::fromUtf8(e.what());
+            QVERIFY2(m.contains("no spectrum") && m.contains("SD") && m.contains("\u201Cn\u201D"), qPrintable(m));
+        }
+        // a genuine two-column file still reads its column whatever the heading
+        QCOMPARE(int(fileio::read(put("twosd.csv", "x,SD\n100,0.1\n200,0.2\n"))[0].x.size()), 2);
+    }
+
+    // 8: ragged columns: a column with one point is left out with a note, whatever its position
+    void raggedColumns() {
+        const auto last = fileio::read(put("ragged_b.csv", "x,A,B\n100,1,10\n200,2,\n300,3,\n"));
+        QCOMPARE(int(last.size()), 1);
+        same(last[0], {100, 200, 300}, {1, 2, 3});
+        QVERIFY2(last[0].note.contains("\u201CB\u201D") && last[0].note.contains("fewer than two"), qPrintable(last[0].note));
+        const auto first = fileio::read(put("ragged_a.csv", "x,A,B\n100,10,1\n200,,2\n300,,3\n"));
+        QCOMPARE(int(first.size()), 1);
+        same(first[0], {100, 200, 300}, {1, 2, 3});
+        QVERIFY2(first[0].note.contains("\u201CA\u201D") && first[0].note.contains("fewer than two"), qPrintable(first[0].note));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestFiles)

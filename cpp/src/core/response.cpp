@@ -1,4 +1,5 @@
 #include "response.h"
+#include "fileio.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -170,17 +171,29 @@ Reference readTable(const QString& path) {
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) throw Error(("cannot read " + path).toStdString());
     std::vector<std::pair<double, double>> rows;
     QTextStream in(&f);
-    QString header;                                           // the first cell of the last text line before the data
+    // the first cell of the last heading line before the data, read with CSV quoting; a "# Wavelength (nm)" comment
+    // line is a heading too, a "key: value" line ("# Laser: 532 nm") is not
+    QString header;
     while (!in.atEnd()) {
         const QString line = in.readLine().trimmed();
-        if (line.isEmpty() || line.startsWith(QLatin1Char('#'))) continue;
-        const QStringList t = tableCells(line);
-        bool ok1 = false, ok2 = false;
-        const double a = t.value(0).toDouble(&ok1), b = t.value(1).toDouble(&ok2);
-        if (t.size() >= 2 && ok1 && ok2 && std::isfinite(a) && std::isfinite(b)) rows.emplace_back(a, b);   // header lines skipped
-        else if (rows.empty() && !ok1) header = line.split(QRegularExpression(QStringLiteral("[,;\\t]"))).first().trimmed().toLower();
+        if (line.isEmpty()) continue;
+        const bool comment = line.startsWith(QLatin1Char('#'));
+        bool ok1 = false;
+        if (!comment) {
+            const QStringList t = tableCells(line);
+            bool ok2 = false;
+            const double a = t.value(0).toDouble(&ok1), b = t.value(1).toDouble(&ok2);
+            if (t.size() >= 2 && ok1 && ok2 && std::isfinite(a) && std::isfinite(b)) {
+                rows.emplace_back(a, b);
+                continue;
+            }
+        }
+        if (rows.empty() && !ok1) {
+            const QString first = fileio::headingCells(comment ? line.mid(1) : line).value(0).toLower();
+            if (!first.isEmpty() && !first.contains(QLatin1Char(':')) && !first.contains(QLatin1Char('='))) header = first;
+        }
     }
-    if (header.startsWith(QLatin1String("pixel")))
+    if (fileio::pixelHeading(header))
         throw Error(("the x axis of " + QFileInfo(path).fileName() + " is pixel numbers, not a Raman shift").toStdString());
     static const QRegularExpression nmRe(QStringLiteral(R"((^|[^a-z])(nm|wavelength)([^a-z]|$))")),
         umRe(QStringLiteral(R"((^|[^a-z])(um|µm|μm|micron|micromet))"));
