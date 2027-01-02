@@ -172,8 +172,9 @@ bool looksUtf16(const QByteArray& raw, bool* bigEndian = nullptr) {
         zeroOdd += raw[i + 1] == '\0';
     }
     const int pairs = int(n / 2);
-    if (zeroOdd == pairs && zeroEven == 0) { if (bigEndian) *bigEndian = false; return true; }
-    if (zeroEven == pairs && zeroOdd == 0) { if (bigEndian) *bigEndian = true; return true; }
+    // ASCII in UTF-16 has a zero high byte; allow a few characters above U+00FF ("cm⁻¹", "µ"), none zero on the other side
+    if (zeroOdd * 10 >= pairs * 9 && zeroEven == 0) { if (bigEndian) *bigEndian = false; return true; }
+    if (zeroEven * 10 >= pairs * 9 && zeroOdd == 0) { if (bigEndian) *bigEndian = true; return true; }
     return false;
 }
 
@@ -400,7 +401,7 @@ std::vector<DataSpectrum> readColumns(const QStringList& lines, const QString& b
         } else if (!(parts.size() >= 1 && num(parts[0]))) {
             text += line + '\n';
             static const QRegularExpression cellSep("[,;\t]");
-            if (x.empty() && parts.size() >= 2 && !line.trimmed().startsWith('#'))
+            if (x.empty() && parts.size() >= 2 && !line.trimmed().startsWith('#') && !line.contains(':') && !line.contains('='))   // not "Laser: 532 nm"
                 header = (line.contains(cellSep) ? line.split(cellSep).first() : line).trimmed().toLower();
         }
     }
@@ -409,7 +410,7 @@ std::vector<DataSpectrum> readColumns(const QStringList& lines, const QString& b
     static const QRegularExpression nmRe(R"((^|[^a-z])(nm|wavelength)([^a-z]|$))"), umRe(R"((^|[^a-z])(um|µm|μm|micron|micromet))");
     if (header.startsWith("pixel"))
         fail(QString("%1: the x axis is pixel numbers, not a Raman shift").arg(baseName(path)));
-    if (nmRe.match(header).hasMatch() && !header.contains("cm") && !header.contains("shift")) {
+    if ((nmRe.match(header).hasMatch() || umRe.match(header).hasMatch()) && !header.contains("cm") && !header.contains("shift")) {
         const double laser = laserIn(text);
         const bool um = umRe.match(header).hasMatch();
         if (um) for (double& v : x) v *= 1000.0;
@@ -622,7 +623,8 @@ std::vector<DataSpectrum> readSpc(const QString& path, const QString& base) {
     if (const int fxtype = u[28]; fxtype == 2 || fxtype == 3) {
         QString labels;
         for (const auto& kv : meta)
-            if (kv.first.contains("laser", Qt::CaseInsensitive)) labels += kv.first + '=' + kv.second + '\n';   // the key says power or wavelength
+            if (kv.first.contains("laser", Qt::CaseInsensitive) || kv.second.contains("laser", Qt::CaseInsensitive))
+                    labels += kv.first + '=' + kv.second + '\n';   // a laser key, or a comment naming the laser; the key says power or wavelength
         const double laser = laserIn(labels);
         for (DataSpectrum& d : out) {
             if (fxtype == 2) for (double& v : d.x) v *= 1000.0;
@@ -759,7 +761,7 @@ struct JcampBlock {
         else if (k == "DATA TYPE" && v.trimmed().toUpper() == "LINK") link = true;
     }
     void data(const QString& line) {
-        static const QRegularExpression pairRe(R"(([-+]?[\d.eE+-]+)\s*,\s*([-+]?[\d.eE+-]+))");
+        static const QRegularExpression pairRe(R"(([-+]?[\d.eE+-]+)\s*,\s*([-+]?[\d.eE+-]+|\?))");
 
         if (mode == XyData) {
             const Vec vals = asdfLine(line, difBefore, file);
@@ -782,7 +784,7 @@ struct JcampBlock {
             for (auto it = pairRe.globalMatch(line); it.hasNext();) {
                 const auto m = it.next();
                 x.push_back(toFloat(m.captured(1)) * xf);
-                y.push_back(toFloat(m.captured(2)) * yf);
+                y.push_back(m.captured(2) == "?" ? std::nan("") : toFloat(m.captured(2)) * yf);
             }
         }
     }
@@ -812,7 +814,8 @@ struct JcampBlock {
             if (um) for (double& v : x) v *= 1000.0;
             QString labels;
             for (const auto& kv : meta)
-                if (kv.first.contains("laser", Qt::CaseInsensitive)) labels += kv.first + '=' + kv.second + '\n';   // the key says power or wavelength
+                if (kv.first.contains("laser", Qt::CaseInsensitive) || kv.second.contains("laser", Qt::CaseInsensitive))
+                    labels += kv.first + '=' + kv.second + '\n';   // a laser key, or a comment naming the laser; the key says power or wavelength
             const double laser = laserIn(labels);
             wavelengthToShift(x, meta, laser, baseName(path), um ? "wavelength in µm" : "wavelength in nm");
         }

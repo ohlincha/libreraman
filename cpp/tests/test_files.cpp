@@ -235,6 +235,21 @@ private slots:
         a = fileio::read(put("dif.jdx", "##TITLE=d\n##JCAMP-DX=4.24\n##XUNITS=1/CM\n##YUNITS=COUNTS\n##FIRSTX=100\n##LASTX=103\n##NPOINTS=4\n##XYDATA=(X++(Y..Y))\n100AJJ\n$$ comment\n102CJ\n##END=\n"));
         QCOMPARE(int(a[0].y.size()), 4);
         QCOMPARE(a[0].y[3], 4.0);
+        // agy 01-02
+        a = fileio::read(put("um2.csv", "# Laser: 532 nm\nx (um),Intensity\n0.540,100\n0.545,200\n"));
+        QVERIFY(std::abs(a[0].x.front() - (1e7 / 532 - 1e7 / 540)) < 1e-6);
+        a = fileio::read(put("lz.txt", "Laser: 532 nm\n500 100\n501 120\n"));   // a remark, not the column names
+        QCOMPARE(a[0].x.front(), 500.0);
+        a = fileio::read(put("cm.jdx", "##TITLE=c\n##JCAMP-DX=4.24\n##COMMENTS=Laser wavelength: 532 nm\n##XUNITS=NANOMETERS\n##YUNITS=COUNTS\n##XYPOINTS=(XY..XY)\n540,1\n545,2\n##END=\n"));
+        QVERIFY(std::abs(a[0].x.front() - (1e7 / 532 - 1e7 / 540)) < 1e-6);
+        a = fileio::read(put("qc.jdx", "##TITLE=q\n##JCAMP-DX=4.24\n##XUNITS=1/CM\n##YUNITS=COUNTS\n##NPOINTS=3\n##XYPOINTS=(XY..XY)\n150, 3.6\n160, ?\n170, 4.2\n##END=\n"));
+        QCOMPARE(int(a[0].x.size()), 2);
+        {
+            QByteArray u;
+            for (QChar c : QString::fromUtf8("Shift (cm\u207B\u00B9)\tIntensity\n100\t50\n200\t60\n300\t70\n")) u.append(char(c.unicode() & 0xFF)).append(char(c.unicode() >> 8));
+            a = fileio::read(put("u16.txt", u));
+            QCOMPARE(a[0].y[1], 60.0);
+        }
         // ordinary intensities keep 4 decimals (byte-identical exports)
         fileio::DataSpectrum s;
         s.name = "s";
