@@ -460,6 +460,16 @@ private slots:
         same(first[0], {100, 200, 300}, {1, 2, 3});
         QVERIFY2(first[0].note.contains("\u201CA\u201D") && first[0].note.contains("fewer than two"), qPrintable(first[0].note));
     }
+
+    // agy: an absolute SPC comes out with ascending shifts; a two-column file with a trailing separator is two columns
+    void agyReview() {
+        const double v0 = 1e7 / 532.0;
+        const auto s = fileio::read(put("abs_asc.spc", spc(1, "laser wavelength=532", v0 - 300, v0 - 100, {1, 2, 3})))[0];
+        QVERIFY(s.x.size() == 3 && s.x[0] < s.x[1] && s.x[1] < s.x[2]);
+        QVERIFY(std::abs(s.x[0] - 100) < 1e-6 && s.y[0] == 3);
+        same(fileio::read(put("trail.csv", "Shift,Intensity,\n100,0,\n200,0,\n"))[0], {100, 200}, {0, 0});
+        same(fileio::read(put("trail_err.csv", "Shift,Error,\n100,0.1,\n200,0.2,\n"))[0], {100, 200}, {0.1, 0.2});
+    }
 };
 
 QTEST_GUILESS_MAIN(TestFiles)

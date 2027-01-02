@@ -718,6 +718,13 @@ void WindowCommands::run(const QJsonObject& q, const Reply& reply) {
         // --laser-nm N: the laser line for files with absolute x values and none given (SPC); without it such a
         // file is refused with the reason instead of asking
         double laser = -1;
+        for (int k = 0; k < args.size(); ++k)   // --laser-nm=532 as --laser-nm 532
+            if (args[k].startsWith(u("--laser-nm="))) {
+                const QString v = args[k].mid(11);
+                args[k] = u("--laser-nm");
+                args.insert(k + 1, v);
+                break;
+            }
         if (const int k = int(args.indexOf(u("--laser-nm"))); k >= 0) {
             bool okNum = false;
             laser = args.value(k + 1).toDouble(&okNum);

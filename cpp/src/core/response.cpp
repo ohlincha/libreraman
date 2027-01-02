@@ -155,6 +155,7 @@ QStringList tableCells(const QString& line) {
         c.removeAll(QString());
         return c;
     };
+    if (line.contains(QLatin1Char('"'))) return fixed(fileio::headingCells(line));   // CSV quoting: "540,5","0,85"
     if (line.contains(QLatin1Char(';'))) return fixed(line.split(QLatin1Char(';')));
     if (line.contains(QLatin1Char('\t'))) return fixed(line.split(QLatin1Char('\t')));
     const QStringList w = line.split(blanks, Qt::SkipEmptyParts);
@@ -174,6 +175,8 @@ Reference readTable(const QString& path) {
     // the first cell of the last heading line before the data, read with CSV quoting; a "# Wavelength (nm)" comment
     // line is a heading too, a "key: value" line ("# Laser: 532 nm") is not
     QString header;
+    bool plainHeader = false;   // a heading line that is not a comment: a later "# ..." comment does not replace it
+    static const QRegularExpression axisWord(QStringLiteral(R"(nm|µm|μm|um\b|micron|wave|shift|cm|pixel|px)"));
     while (!in.atEnd()) {
         const QString line = in.readLine().trimmed();
         if (line.isEmpty()) continue;
@@ -190,7 +193,12 @@ Reference readTable(const QString& path) {
         }
         if (rows.empty() && !ok1) {
             const QString first = fileio::headingCells(comment ? line.mid(1) : line).value(0).toLower();
-            if (!first.isEmpty() && !first.contains(QLatin1Char(':')) && !first.contains(QLatin1Char('='))) header = first;
+            // a comment is a heading only when it names an axis ("# Wavelength (nm)"), never over a plain heading line
+            if (!first.isEmpty() && !first.contains(QLatin1Char(':')) && !first.contains(QLatin1Char('=')) &&
+                (!comment || (!plainHeader && first.contains(axisWord)))) {
+                header = first;
+                plainHeader = plainHeader || !comment;
+            }
         }
     }
     if (fileio::pixelHeading(header))
@@ -200,7 +208,7 @@ Reference readTable(const QString& path) {
     const bool um = umRe.match(header).hasMatch();
     const bool nm = (um || nmRe.match(header).hasMatch()) && !header.contains(QLatin1String("cm")) &&
                     !header.contains(QLatin1String("shift"));
-    if (um)
+    if (um && nm)   // a shift heading that mentions µm elsewhere ("cm-1, 10 um spot") stays a shift
         for (auto& r : rows) r.first *= 1000.0;
     if (rows.size() < 2) throw Error(("no (shift, intensity) rows in " + path).toStdString());
     std::sort(rows.begin(), rows.end());

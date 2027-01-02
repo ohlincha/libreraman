@@ -504,6 +504,10 @@ std::vector<DataSpectrum> readColumns(const QStringList& lines, const QString& b
     }
     int ncol = 0;
     for (const QStringList& r : rows) ncol = std::max(ncol, int(r.size()));
+    // a trailing separator ("100,5,") makes an empty last column without a heading: not a column
+    while (ncol > 2 && headings.value(ncol - 1).trimmed().isEmpty() &&
+           std::all_of(rows.begin(), rows.end(), [&](const QStringList& r) { return r.value(ncol - 1).trimmed().isEmpty(); }))
+        --ncol;
     if (ncol <= 2) header = oldHeader;                        // two columns: as before
     // headings separated by blanks ("Raman shift A B") cannot be matched to the columns when the counts differ
     if (headings.size() != ncol && !hasSeparator(headingLine)) headings.clear();
@@ -799,13 +803,14 @@ std::vector<DataSpectrum> readSpc(const QString& path, const QString& base, doub
                                   .arg(baseName(path), what).toStdString());
         for (DataSpectrum& d : out) {
             if (absolute) {
-                for (double& v : d.x) v = 1e7 / laser - v;
+                for (double& v : d.x) v = 1e7 / laser - v;   // ascending wavenumbers give descending shifts: sorted below
                 setMetaIn(d.meta, "x_axis", QString("converted from %1, laser %2 nm").arg(what, QString::number(laser)));
             } else {
                 if (fxtype == 2) for (double& v : d.x) v *= 1000.0;
                 wavelengthToShift(d.x, d.meta, laser, baseName(path), what);
             }
             setMetaIn(d.meta, "laser_nm", QString::number(laser));
+            d.sorted();
         }
         if (!fromFile)
             out.front().note = QString("%1 converted to Raman shift with the laser wavelength given, %2 nm").arg(what, QString::number(laser));

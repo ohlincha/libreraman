@@ -227,6 +227,14 @@ private slots:
         // a "key: value" comment is not the heading; the heading above it still is
         QVERIFY(response::readTable(put("kv.csv", "Wavelength (nm),I\n# Laser: 532 nm\n540,1\n600,2\n")).tableNm);
         QVERIFY(!response::readTable(put("shift.csv", "# created: 2027-01-01\n200,1\n300,2\n")).tableNm);
+        // agy: a later comment does not replace the heading; quoted rows; a shift heading that mentions um elsewhere
+        QVERIFY(response::readTable(put("cmt.csv", "Wavelength (nm),Intensity\n# calibration run 2026-01-01\n540,0.85\n550,0.92\n")).tableNm);
+        QVERIFY_THROWS_EXCEPTION(Error, response::readTable(put("pixc.csv", "Pixel,Intensity\n# run 1\n0,0.5\n1,0.6\n")));
+        const auto q = response::readTable(put("qrows.csv", "\"Wavelength (nm)\",\"Intensity\"\n\"540,5\",\"0,85\"\n\"550,0\",\"0,92\"\n"));
+        QVERIFY(q.tableNm && q.tableShift.size() == 2 && std::abs(q.tableShift[0] - 540.5) < 1e-9 && std::abs(q.tableValue[0] - 0.85) < 1e-9);
+        QCOMPARE(int(response::readTable(put("qshift.csv", "\"Shift (cm-1)\",\"Intensity\"\n\"150.0\",\"0.85\"\n\"200.0\",\"0.92\"\n")).tableShift.size()), 2);
+        const auto spot = response::readTable(put("spot.csv", "\"Raman shift (cm-1, 10 um spot)\",Intensity\n150,0.5\n200,0.8\n"));
+        QVERIFY(!spot.tableNm && spot.tableShift.front() == 150);
     }
 
     void storage() {
