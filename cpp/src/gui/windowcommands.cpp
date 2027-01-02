@@ -2,6 +2,7 @@
 #include "spectrumbrowser.h"
 
 #include <QAbstractButton>
+#include <QPointer>
 #include <QAbstractItemView>
 #include <QAbstractSlider>
 #include <QAction>
@@ -36,6 +37,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <cmath>
+#include <optional>
 
 #include "acquiredialogs.h"
 #include "controller.h"
@@ -707,6 +709,7 @@ void WindowCommands::run(const QJsonObject& q, const Reply& reply) {
     if (m_name == "quit") { finish(ok()); QTimer::singleShot(100, m_w, &QWidget::close); return; }
     QObject* o = nullptr;
     std::function<void()> later;
+    std::optional<double> openLaser;                    // open --laser-nm: belongs to this one call
     if (m_name == "page") {
         const int k = choice(pageAreas(), text);
         if (k < 0) return finish(no(u("Which page?"), pageAreas()));
@@ -722,7 +725,7 @@ void WindowCommands::run(const QJsonObject& q, const Reply& reply) {
             args.remove(k, 2);
         }
         if (args.isEmpty()) return finish(no(u("Which files?"), {"open FILE...", "open FILE... --laser-nm 532"}));
-        if (auto* b = m_w->findChild<SpectrumBrowser*>()) b->setLaserForNextOpen(laser);
+        openLaser = laser;                              // given to the window only when the open goes ahead (below)
         m_answers.prepend(args.join('\n')), args.clear();
         o = find("file.open");
     } else if (m_name == "simulator") {   // the instrument menu, as if chosen there
@@ -742,6 +745,14 @@ void WindowCommands::run(const QJsonObject& q, const Reply& reply) {
     }
     const QJsonObject e = use(o, args, &later);
     if (!e.isEmpty()) return finish(e);
+    if (openLaser)                                      // the laser answer holds for this open only, never a later one
+        if (QPointer<SpectrumBrowser> b = m_w->findChild<SpectrumBrowser*>()) {
+            b->setLaserForNextOpen(*openLaser);
+            later = [later = std::move(later), b] {
+                if (later) later();
+                if (b) b->setLaserForNextOpen(0);
+            };
+        }
     emit m_w->controller()->log(u("From outside: ") + m_name + (text.isEmpty() || (w && qobject_cast<QLineEdit*>(w) && static_cast<QLineEdit*>(w)->echoMode() != QLineEdit::Normal) ? QString() : ' ' + text.left(80)));
     begin(std::move(later));
 }

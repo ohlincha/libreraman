@@ -1,5 +1,6 @@
 // Every control of the window has its command (gui/windowcommands.h), the names stay, and what starts the laser stays guarded.
 #include <QtTest>
+#include <QMessageBox>
 #include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
@@ -9,6 +10,7 @@
 #include "gui/controller.h"
 #include "gui/mainwindow.h"
 #include "gui/page.h"
+#include "gui/spectrumbrowser.h"
 #include "gui/windowcommands.h"
 
 using namespace lr::gui;
@@ -73,6 +75,28 @@ private slots:
         QVERIFY(!run("picture", {"p.png"})["ok"].toBool());
         QVERIFY(run("picture", {"p.png", "--replace"})["ok"].toBool());
         QVERIFY(!run("page", {"nowhere"})["choices"].toArray().isEmpty());
+    }
+    // open --laser-nm belongs to that one call: refused while a question is open, it leaves nothing for a later
+    // File > Open (review 01-02)
+    void openLaserOneCall() {
+        auto* b = m_win->findChild<SpectrumBrowser*>();
+        QVERIFY(b);
+        {
+            QMessageBox box(QMessageBox::Question, "Busy", "Go on?", QMessageBox::Yes | QMessageBox::No, m_win.get());
+            box.setWindowModality(Qt::ApplicationModal);
+            box.show();
+            QTRY_VERIFY(QApplication::activeModalWidget() == &box);
+            QVERIFY(!run("open", {"a.spc", "--laser-nm", "785"})["ok"].toBool());
+            QCOMPARE(b->laserForNextOpen(), 0.0);
+            box.close();
+        }
+        QTRY_VERIFY(!QApplication::activeModalWidget());
+        QCOMPARE(b->laserForNextOpen(), 0.0);
+        QVERIFY(run("open", {"line.csv", "--laser-nm", "785"})["ok"].toBool());
+        QCOMPARE(b->laserForNextOpen(), 0.0);
+        QVERIFY(!run("open", {"none.csv", "--laser-nm", "785"})["ok"].toBool());
+        QTRY_VERIFY(!QApplication::activeModalWidget());
+        QCOMPARE(b->laserForNextOpen(), 0.0);
     }
     // the same through LibreRamanCLI --remote: its answers (JSON) and exit codes
     void commandLine() {

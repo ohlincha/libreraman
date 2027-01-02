@@ -50,6 +50,7 @@ public:
     // The next openFiles() uses this laser wavelength instead of asking (> 0), or refuses without asking (< 0):
     // the remote "open FILE --laser-nm N".
     void setLaserForNextOpen(double nm) { m_nextLaser = nm; }
+    double laserForNextOpen() const { return m_nextLaser; }
     void openFilesDialog();
 
     int currentRow() const;
