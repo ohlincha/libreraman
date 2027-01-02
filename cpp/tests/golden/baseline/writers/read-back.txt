@@ -24,7 +24,8 @@ one.jdx: baseline A, 300 points, x 150..3250.63, y[150] 1.5
   YFACTOR = 1
   XYPOINTS = (XY..XY)
   END = 
-table.csv: table.csv: no intensity column
+table.csv: baseline A, 621 points, x 150..3250, y[150] 0.7232
+table.csv: baseline B, 621 points, x 150..3250, y[150] 1.4465
 multi.jdx: baseline A, 300 points, x 150..3250.63, y[150] 1.5
   instrument = test
   TITLE = baseline A

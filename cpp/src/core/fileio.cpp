@@ -56,13 +56,13 @@ QString fixed(double v, int prec) {                 // f"{v:.{prec}f}"
     return s;
 }
 
-// Intensities to write: 4 decimals, or 10 significant digits when every value is below 1 (processed data, e.g.
-// normalised to unit area, 1e-5 .. 1e-3, which 4 decimals round to 0.0000 .. 0.0010).
+// Intensities to write: 4 decimals, or 10 significant digits when every value is below 0.1 (processed data, e.g.
+// normalised to unit area, 1e-5 .. 1e-3, which 4 decimals round to 0.0000 .. 0.0010; 4 decimals keep less than 3 digits).
 bool smallValues(const Vec& y) {
     double m = 0;
     for (double v : y)
         if (std::isfinite(v)) m = std::max(m, std::abs(v));
-    return m < 1.0;
+    return m < 0.1;
 }
 QString yText(double v, bool small) { return small ? QString::number(v, 'g', 10) : fixed(v, 4); }
 
@@ -190,7 +190,7 @@ QString decodeText(const QByteArray& raw) {
 
 // A number with a decimal comma ("150,07", "-3,6", "1,5E-03")
 bool decimalComma(const QString& s) {
-    static const QRegularExpression re(R"(^[+-]?\d*,\d+(?:[eE][+-]?\d+)?$)");
+    static const QRegularExpression re(R"(^[+-]?\d+,\d+(?:[eE][+-]?\d+)?$)");
     return re.match(s).hasMatch();
 }
 
@@ -206,6 +206,14 @@ QStringList splitCells(const QString& line) {
             if (decimalComma(c)) c.replace(',', '.');
         }
         return p;
+    }
+    if (t.contains('\t')) {   // tabs: each tab ends a cell, empty cells kept ("200<tab><tab>9": no intensity)
+        QStringList q = t.split('\t');
+        for (QString& c : q) c = c.trimmed();
+        if (q.size() >= 2 && std::all_of(q.begin(), q.end(), [](const QString& c) { return !c.contains(',') || decimalComma(c); })) {
+            for (QString& c : q) c.replace(',', '.');
+            return q;
+        }
     }
     QStringList p = t.split(ws, Qt::SkipEmptyParts);
     if (p.size() >= 2 && std::all_of(p.begin(), p.end(), [](const QString& c) { return !c.contains(',') || decimalComma(c); })) {
@@ -398,12 +406,14 @@ std::vector<DataSpectrum> readColumns(const QStringList& lines, const QString& b
     }
     if (x.empty()) fail(QString("%1: no numeric columns found").arg(path));
     Meta meta = {{"format", "columns"}};
-    static const QRegularExpression nmRe(R"((^|[^a-z])(nm|wavelength)([^a-z]|$))");
+    static const QRegularExpression nmRe(R"((^|[^a-z])(nm|wavelength)([^a-z]|$))"), umRe(R"((^|[^a-z])(um|µm|μm|micron|micromet))");
     if (header.startsWith("pixel"))
         fail(QString("%1: the x axis is pixel numbers, not a Raman shift").arg(baseName(path)));
     if (nmRe.match(header).hasMatch() && !header.contains("cm") && !header.contains("shift")) {
         const double laser = laserIn(text);
-        wavelengthToShift(x, meta, laser, baseName(path), "wavelength in nm");
+        const bool um = umRe.match(header).hasMatch();
+        if (um) for (double& v : x) v *= 1000.0;
+        wavelengthToShift(x, meta, laser, baseName(path), um ? "wavelength in µm" : "wavelength in nm");
         setMetaIn(meta, "laser_nm", QString::number(laser));
     }
     DataSpectrum d{base, x, y, meta, path, {}, {}};
@@ -612,7 +622,7 @@ std::vector<DataSpectrum> readSpc(const QString& path, const QString& base) {
     if (const int fxtype = u[28]; fxtype == 2 || fxtype == 3) {
         QString labels;
         for (const auto& kv : meta)
-            if (kv.first.contains("laser", Qt::CaseInsensitive)) labels += "laser=" + kv.second + '\n';
+            if (kv.first.contains("laser", Qt::CaseInsensitive)) labels += kv.first + '=' + kv.second + '\n';   // the key says power or wavelength
         const double laser = laserIn(labels);
         for (DataSpectrum& d : out) {
             if (fxtype == 2) for (double& v : d.x) v *= 1000.0;
@@ -719,6 +729,7 @@ Vec asdfLine(const QString& line, bool& difBefore, const QString& file) {
         }
     }
     flush();
+    if (out.empty()) return out;   // a comment or blank line: the DIF state goes on to the next data line
     if (difBefore && out.size() >= 2) out.erase(out.begin() + 1);   // the Y check value
     difBefore = lastDif;
     return out;
@@ -749,7 +760,7 @@ struct JcampBlock {
     }
     void data(const QString& line) {
         static const QRegularExpression pairRe(R"(([-+]?[\d.eE+-]+)\s*,\s*([-+]?[\d.eE+-]+))");
-        static const QRegularExpression numRe(R"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?)");
+
         if (mode == XyData) {
             const Vec vals = asdfLine(line, difBefore, file);
             if (vals.size() > 1)
@@ -757,7 +768,11 @@ struct JcampBlock {
         } else if (mode == Points) {
             if (!line.contains(',')) {                        // pairs separated by blanks only: "150 3.6 160 4.2"
                 Vec vals;
-                for (auto it = numRe.globalMatch(line); it.hasNext();) vals.push_back(toFloat(it.next().captured(0)));
+                static const QRegularExpression numOrMissing(R"([-+]?\d*\.?\d+(?:[eE][-+]?\d+)?|\?)");
+                for (auto it = numOrMissing.globalMatch(line); it.hasNext();) {
+                    const QString v = it.next().captured(0);
+                    vals.push_back(v == "?" ? std::nan("") : toFloat(v));
+                }
                 for (size_t i = 0; i + 1 < vals.size(); i += 2) {
                     x.push_back(vals[i] * xf);
                     y.push_back(vals[i + 1] * yf);
@@ -781,6 +796,8 @@ struct JcampBlock {
             x = linspace(*firstx, *lastx, n);
             if (x.size() > y.size()) x.resize(y.size());
         }
+        else if (npts && *npts && long(x.size()) != *npts)
+            fail(QString("%1: ##NPOINTS=%2, but the data hold %3 points").arg(baseName(path)).arg(*npts).arg(x.size()));
         // "?" = a missing value: that point is left out
         for (size_t i = y.size(); i-- > 0;)
             if (std::isnan(y[i]) && i < x.size()) {
@@ -795,7 +812,7 @@ struct JcampBlock {
             if (um) for (double& v : x) v *= 1000.0;
             QString labels;
             for (const auto& kv : meta)
-                if (kv.first.contains("laser", Qt::CaseInsensitive)) labels += "laser=" + kv.second + '\n';
+                if (kv.first.contains("laser", Qt::CaseInsensitive)) labels += kv.first + '=' + kv.second + '\n';   // the key says power or wavelength
             const double laser = laserIn(labels);
             wavelengthToShift(x, meta, laser, baseName(path), um ? "wavelength in µm" : "wavelength in nm");
         }
@@ -827,11 +844,6 @@ std::vector<DataSpectrum> readJcamp(const QString& text, const QString& base, co
         if (jcampLabel(line, k, v)) b.label(k, v, k);
         else b.data(line);
     }
-    // our own file: ##$KEY labels back to the metadata keys they were written from (e.g. processing_steps), as for
-    // the compound files
-    if (metaIn(b.meta, "ORIGIN", QString()) == "LibreRaman")
-        for (auto& kv : b.meta)
-            if (kv.first.startsWith('$')) kv.first = kv.first.mid(1).trimmed().toLower();
     QString name = metaIn(b.meta, "TITLE", base);
     if (name.isEmpty()) name = base;
     return {b.finish(name, path)};

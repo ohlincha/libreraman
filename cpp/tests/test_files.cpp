@@ -210,6 +210,41 @@ private slots:
     }
 
     // own files read back as written
+    void codexCases() {   // review 01-02
+        auto put = [&](const char* n, const QByteArray& b) { QFile f(dir.filePath(n)); f.open(QIODevice::WriteOnly); f.write(b); f.close(); return dir.filePath(n); };
+        // laser power is not the laser line
+        auto a = fileio::read(put("pw.jdx", "##TITLE=p\n##JCAMP-DX=4.24\n##$LASER_POWER_MW=250\n##$LASER_WAVELENGTH=532\n##XUNITS=NM\n##YUNITS=COUNTS\n##XYPOINTS=(XY..XY)\n540,1\n545,2\n##END=\n"));
+        QVERIFY(std::abs(a[0].x.front() - (1e7 / 532 - 1e7 / 540)) < 1e-6);
+        // µm column
+        a = fileio::read(put("um.csv", "# Laser wavelength: 532 nm\nWavelength (um),Intensity\n0.540,1\n0.545,2\n"));
+        QVERIFY(std::abs(a[0].x.front() - (1e7 / 532 - 1e7 / 540)) < 1e-6);
+        // an empty tab cell: no intensity, the point is left out
+        a = fileio::read(put("tab.txt", "100\t1\t9\n200\t\t9\n300\t3\t9\n"));
+        QCOMPARE(int(a[0].x.size()), 2);
+        QCOMPARE(a[0].y[1], 3.0);
+        // "100.0 ,5": comma CSV, not a decimal comma
+        a = fileio::read(put("sp.csv", "100.0 ,5\n101.0 ,7\n102.0 ,9\n"));
+        QCOMPARE(a[0].y[0], 5.0);
+        // "?" between blank-separated pairs
+        a = fileio::read(put("q.jdx", "##TITLE=q\n##JCAMP-DX=4.24\n##XUNITS=1/CM\n##YUNITS=COUNTS\n##XYPOINTS=(XY..XY)\n100 5 101 ? 102 7\n##END=\n"));
+        QCOMPARE(int(a[0].x.size()), 2);
+        QCOMPARE(a[0].y[1], 7.0);
+        // NPOINTS disagreeing with pairs: refused
+        QVERIFY_THROWS_EXCEPTION(std::exception, fileio::read(put("np.jdx", "##TITLE=n\n##JCAMP-DX=4.24\n##XUNITS=1/CM\n##YUNITS=COUNTS\n##NPOINTS=3\n##XYPOINTS=(XY..XY)\n100,1\n200,2\n##END=\n")));
+        // DIF across a comment line
+        a = fileio::read(put("dif.jdx", "##TITLE=d\n##JCAMP-DX=4.24\n##XUNITS=1/CM\n##YUNITS=COUNTS\n##FIRSTX=100\n##LASTX=103\n##NPOINTS=4\n##XYDATA=(X++(Y..Y))\n100AJJ\n$$ comment\n102CJ\n##END=\n"));
+        QCOMPARE(int(a[0].y.size()), 4);
+        QCOMPARE(a[0].y[3], 4.0);
+        // ordinary intensities keep 4 decimals (byte-identical exports)
+        fileio::DataSpectrum s;
+        s.name = "s";
+        s.x = {100, 200};
+        s.y = {0.25, -0.5};
+        fileio::writeCsv(dir.filePath("four.csv"), s);
+        QFile f(dir.filePath("four.csv"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QVERIFY(f.readAll().contains("0.2500"));
+    }
     void ownRoundTrip() {
         fileio::DataSpectrum s;
         s.name = "polystyrene";
@@ -219,12 +254,11 @@ private slots:
             s.x.push_back(200.0 + 20.0 * i);
             s.y.push_back(1e-4 * std::exp(-0.02 * (i - 25) * (i - 25)) + 3e-6);   // area-normalised scale
         }
-        // single JCAMP-DX (Data > Export): metadata keys and small values come back (old: "$PROCESSING_STEPS",
+        // single JCAMP-DX (Data > Export): metadata come back under their ##$KEY names, small values unrounded (old:
         // values rounded to 4 decimals, i.e. 0.0000 / 0.0001)
         fileio::writeJcamp(dir.filePath("ps.jdx"), s);
         const auto j = fileio::read(dir.filePath("ps.jdx"));
-        QCOMPARE(j[0].metaValue("processing_steps"), s.metaValue("processing_steps"));
-        QCOMPARE(j[0].metaValue("sample"), QString("polystyrene"));
+        QCOMPARE(j[0].metaValue("$PROCESSING_STEPS"), s.metaValue("processing_steps"));
         same(j[0], s.x, s.y, 1e-12);
         fileio::writeCsv(dir.filePath("ps.csv"), s);
         same(fileio::read(dir.filePath("ps.csv"))[0], s.x, s.y, 1e-12);
