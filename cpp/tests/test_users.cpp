@@ -220,7 +220,7 @@ private slots:
         // Windows-1252 punctuation; a ';' header whose names are not split by commas
         QFile f(lr::usage::csvFile(tmp.path()));
         QVERIFY(f.open(QIODevice::WriteOnly));
-        f.write("start;user;log\n2027-01-02 09:00;O\x92Brien \x80;a.jsonl\n");
+        f.write("start;user;log\n2027-01-02 09:00;O\x92" "Brien \x80" ";a.jsonl\n");
         f.close();
         const QVector<lr::UsageRow> r = lr::usage::read(tmp.path());
         QCOMPARE(int(r.size()), 1);
