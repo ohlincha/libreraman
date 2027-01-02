@@ -38,6 +38,7 @@
 #include <utility>
 #include <vector>
 
+#include "errors.h"
 #include "spectrum.h"
 
 namespace lr::fileio {
@@ -50,6 +51,7 @@ struct DataSpectrum {
     QString source;               // file it was read from
     Vec signal;                   // raw laser frames (LibreRaman files); empty = not available
     Vec background;
+    QString note;                 // what the reader left out or assumed (shown on opening; never written)
 
     DataSpectrum& sorted();       // sort all arrays by x
     QString metaValue(const QString& key, const QString& fallback = {}) const;
@@ -57,6 +59,21 @@ struct DataSpectrum {
 };
 
 std::vector<DataSpectrum> read(const QString& path);
+
+// Reading choices the file itself cannot answer.
+struct ReadOptions {
+    double laserNm = 0;           // laser line (nm) for an SPC file with absolute x and no laser given; 0 = none
+};
+// Thrown (instead of plain Error) when the file needs the laser wavelength and neither it nor the options give it:
+// the window asks for it and reads again with ReadOptions::laserNm; the command line refuses with the reason.
+struct LaserNeeded : Error {
+    using Error::Error;
+};
+std::vector<DataSpectrum> read(const QString& path, const ReadOptions& options);
+// Text columns with 3+ columns (x and two or more data columns, not our own table): one spectrum per data column,
+// named from its heading (the file name when it has none). Columns that are clearly not spectra (headings SD,
+// std, error, err, uncertainty, ±, n) are left out; the first spectrum's note says which.
+// A recording's first line "# Cora 5000 spectrum, <ISO time>" gives meta "instrument" and "acquired".
 
 // Writes atomically (QSaveFile): on any error (disk full, no permission) the file keeps its old contents and Error
 // is thrown. fullPrecision: intensities with 10 significant digits (processed data, e.g. normalised to unit area,

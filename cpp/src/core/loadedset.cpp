@@ -117,9 +117,9 @@ int Set::addFromFile(const fileio::DataSpectrum& sp) {
     return count() - 1;
 }
 
-std::vector<int> Set::openFile(const QString& path) {
+std::vector<int> Set::openFile(const QString& path, const fileio::ReadOptions& options) {
     std::vector<int> rows;
-    for (const fileio::DataSpectrum& d : fileio::read(path)) rows.push_back(addFromFile(d));
+    for (const fileio::DataSpectrum& d : fileio::read(path, options)) rows.push_back(addFromFile(d));
     // a file holding several spectra (series table, JCAMP LINK, SPC) cannot be overwritten by one of them, and a
     // file in another format (SPC, JCAMP-DX, …) not by a CSV: saving then needs a new name (the file stays in the
     // details as where the spectrum came from)

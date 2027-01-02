@@ -263,9 +263,18 @@ std::vector<DataSpectrum> readOwn(const QStringList& lines, const QString& base,
     std::vector<QStringList> rows;
     bool semicolons = false;                                  // saved again by a spreadsheet: "a;b", decimal commas
     bool comments = false;
+    // a recording's banner "# Cora 5000 spectrum, 2026-11-20T18:21:07+01:00" (Spectrum::saveCsv): a title and the
+    // time, not "key: value" (read as key "...T18" = "21:07+01:00" before 0.7.19)
+    static const QRegularExpression banner(R"(^#\s*(.+) spectrum, (\d{4}-\d\d-\d\dT\d\d:\d\d\S*)\s*$)");
+    if (!lines.isEmpty())
+        if (const auto m = banner.match(lines[0]); m.hasMatch()) {
+            setMetaIn(meta, "instrument", m.captured(1).trimmed());
+            setMetaIn(meta, "acquired", m.captured(2));
+        }
     for (const QString& line : lines) {
         if (line.startsWith('#')) {
             comments = true;
+            if (&line == &lines[0] && banner.match(line).hasMatch()) continue;
             const QString t = line.mid(1).trimmed();
             const int c = int(t.indexOf(':'));
             if (c >= 0 && c + 1 < t.size()) setMetaIn(meta, t.left(c).trimmed(), t.mid(c + 1).trimmed());
@@ -383,42 +392,131 @@ std::vector<DataSpectrum> readVendor(const QStringList& lines, const QString& ba
     }
     if (x.empty()) fail(QString("%1: the file contains no spectrum data").arg(baseName(path)));
     setMetaIn(meta, "format", "vendor text");
-    DataSpectrum d{base, x, y, meta, path, {}, {}};
+    DataSpectrum d{base, x, y, meta, path, {}, {}, {}};
     return {std::move(d.sorted())};
 }
 
 // ---- any text with two numeric columns
 // The header of the first column names the x axis: "Wavelength (nm)" is converted with the laser line given in the
 // file, or refused; "Pixel" is refused. A row with an empty cell is left out.
+// Three or more columns (x and two or more data columns): one spectrum per data column, named from its heading (the
+// file name and the column number when it has none); columns that are clearly not spectra (SD, std, error, err,
+// uncertainty, ±, n) are left out and the note says which. A point is left out where that column's cell is empty.
+
+// Cells of a heading row: one separator only (';', tab, ',' or blanks), so "Raman shift (cm-1)" stays one cell
+QStringList headingCells(const QString& line) {
+    const QString t = line.trimmed();
+    QStringList c;
+    if (t.contains(';')) c = t.split(';');
+    else if (t.contains('\t')) c = t.split('\t');
+    else if (t.contains(',')) c = csvRow(t);
+    else c = t.split(QRegularExpression("[ ]+"), Qt::SkipEmptyParts);
+    for (QString& h : c) {
+        h = h.trimmed();
+        if (h.size() >= 2 && h.startsWith('"') && h.endsWith('"')) h = h.mid(1, h.size() - 2).trimmed();
+    }
+    return c;
+}
+
+// A column heading that names something other than a spectrum (a spread or a count)
+bool notSpectrum(const QString& heading) {
+    static const QRegularExpression re(
+        R"((^|[^a-z])(sd|s\.d\.|std|stdev|st\.? ?dev|standard deviation|error|err|uncertainty)([^a-z]|$))");
+    const QString h = heading.trimmed().toLower();
+    return h == "n" || h.contains(QChar(0x00B1)) || h.contains("+/-") || re.match(h).hasMatch();
+}
+
 std::vector<DataSpectrum> readColumns(const QStringList& lines, const QString& base, const QString& path) {
-    Vec x, y;
+    std::vector<QStringList> rows;                            // data rows (x numeric, at least one value)
     QString header, text;                                     // last text row before the data; all text rows
+    QStringList headings;                                     // the cells of that row
+    QString headingLine;
     for (const QString& line : lines) {
         const QStringList parts = splitCells(line);
-        if (parts.size() >= 2 && num(parts[0]) && num(parts[1])) {
-            x.push_back(*num(parts[0]));
-            y.push_back(*num(parts[1]));
-        } else if (!(parts.size() >= 1 && num(parts[0]))) {
+        const bool xNum = parts.size() >= 1 && num(parts[0]).has_value();
+        bool anyY = false;
+        for (int j = 1; j < parts.size() && !anyY; ++j) anyY = num(parts[j]).has_value();
+        if (xNum && parts.size() >= 2 && anyY) {
+            rows.push_back(parts);
+        } else if (!xNum) {
             text += line + '\n';
             static const QRegularExpression cellSep("[,;\t]");
-            if (x.empty() && parts.size() >= 2 && !line.trimmed().startsWith('#') && !line.contains(':') && !line.contains('='))   // not "Laser: 532 nm"
+            if (rows.empty() && parts.size() >= 2 && !line.trimmed().startsWith('#') && !line.contains(':') && !line.contains('=')) {   // not "Laser: 532 nm"
                 header = (line.contains(cellSep) ? line.split(cellSep).first() : line).trimmed().toLower();
+                headings = headingCells(line);
+                headingLine = line;
+            }
         }
     }
-    if (x.empty()) fail(QString("%1: no numeric columns found").arg(path));
+    // the data columns: those with at least two values (a trailing separator makes an empty one)
+    int ncol = 0;
+    for (const QStringList& r : rows) ncol = std::max(ncol, int(r.size()));
+    // headings separated by blanks ("Raman shift A B") cannot be matched to the columns when the counts differ
+    if (headings.size() != ncol && !headingLine.contains(QRegularExpression("[,;\t]"))) headings.clear();
+    // left out: headings that name a spread or a count, and columns with the same value in every row
+    std::vector<int> cols, constant;
+    QStringList skipped;
+    for (int j = 1; j < ncol; ++j) {
+        int n = 0;
+        std::optional<double> first;
+        bool same = true;
+        for (const QStringList& r : rows)
+            if (j < r.size())
+                if (const auto v = num(r[j])) {
+                    ++n;
+                    if (!first) first = v;
+                    same = same && *v == *first;
+                }
+        if (n < 2 && !(j == 1 && n == 1)) continue;
+        const QString h = headings.value(j);
+        if (notSpectrum(h)) skipped << QString("“%1”").arg(h);
+        else if (same && n >= 2) constant.push_back(j);
+        else cols.push_back(j);
+    }
+    if (cols.empty()) {                                       // nothing else: read as before (the first column)
+        cols.push_back(1);
+        skipped.clear();
+        constant.clear();
+    }
+    for (int j : constant)
+        skipped << (headings.value(j).isEmpty() ? QString::number(j + 1) : QString("“%1”").arg(headings.value(j)));
+    if (rows.empty() || cols.empty()) fail(QString("%1: no numeric columns found").arg(path));
     Meta meta = {{"format", "columns"}};
     static const QRegularExpression nmRe(R"((^|[^a-z])(nm|wavelength)([^a-z]|$))"), umRe(R"((^|[^a-z])(um|µm|μm|micron|micromet))");
     if (header.startsWith("pixel"))
         fail(QString("%1: the x axis is pixel numbers, not a Raman shift").arg(baseName(path)));
-    if ((nmRe.match(header).hasMatch() || umRe.match(header).hasMatch()) && !header.contains("cm") && !header.contains("shift")) {
-        const double laser = laserIn(text);
-        const bool um = umRe.match(header).hasMatch();
-        if (um) for (double& v : x) v *= 1000.0;
-        wavelengthToShift(x, meta, laser, baseName(path), um ? "wavelength in µm" : "wavelength in nm");
-        setMetaIn(meta, "laser_nm", QString::number(laser));
+    const bool wavelength = (nmRe.match(header).hasMatch() || umRe.match(header).hasMatch()) && !header.contains("cm") && !header.contains("shift");
+    const bool um = umRe.match(header).hasMatch();
+    const double laser = wavelength ? laserIn(text) : 0;
+    std::vector<DataSpectrum> out;
+    for (int j : cols) {
+        Vec x, y;
+        for (const QStringList& r : rows)
+            if (j < r.size())
+                if (const auto v = num(r[j])) {
+                    x.push_back(*num(r[0]));
+                    y.push_back(*v);
+                }
+        if (x.empty()) continue;
+        Meta m = meta;
+        if (wavelength) {
+            if (um) for (double& v : x) v *= 1000.0;
+            wavelengthToShift(x, m, laser, baseName(path), um ? "wavelength in µm" : "wavelength in nm");
+            setMetaIn(m, "laser_nm", QString::number(laser));
+        }
+        QString name = base;
+        if (cols.size() > 1) {
+            const QString h = headings.value(j);
+            name = h.isEmpty() ? QString("%1 column %2").arg(base).arg(j + 1) : h;
+            setMetaIn(m, "column", QString::number(j + 1));
+        }
+        DataSpectrum d{name, x, y, m, path, {}, {}, {}};
+        out.push_back(std::move(d.sorted()));
     }
-    DataSpectrum d{base, x, y, meta, path, {}, {}};
-    return {std::move(d.sorted())};
+    if (out.empty()) fail(QString("%1: no numeric columns found").arg(path));
+    if (!skipped.isEmpty())
+        out.front().note = QString("%1 left out (not a spectrum)").arg(skipped.size() == 1 ? "column " + skipped[0] : "columns " + skipped.join(", "));
+    return out;
 }
 
 Vec linspace(double a, double b, long n) {          // numpy.linspace
@@ -523,7 +621,7 @@ std::vector<DataSpectrum> readWdf(const QString& path, const QByteArray& b, cons
     return out;
 }
 
-std::vector<DataSpectrum> readSpc(const QString& path, const QString& base) {
+std::vector<DataSpectrum> readSpc(const QString& path, const QString& base, double laserOption) {
     const QByteArray b = readAll(path);
     const auto* u = reinterpret_cast<const uchar*>(b.constData());
     const qsizetype size = b.size();
@@ -619,17 +717,38 @@ std::vector<DataSpectrum> readSpc(const QString& path, const QString& base) {
         d.source = path;
         out.push_back(std::move(d));
     }
-    // x in nm or µm (fxtype 3, 2: absolute wavelength): converted with the laser line named in the comment or log, or refused
-    if (const int fxtype = u[28]; fxtype == 2 || fxtype == 3) {
+    // x in nm or µm (fxtype 3, 2: absolute wavelength), or absolute wavenumbers (fxtype 1 with every x above
+    // 5000 cm-1: no Raman shift of a usable spectrum gets there): converted with the laser line named in the comment
+    // or log, else the one given in the options, or refused (LaserNeeded: the window asks, the command line needs
+    // --laser-nm)
+    const int fxtype = u[28];
+    bool absolute = fxtype == 1 && !out.empty();
+    for (const DataSpectrum& d : out)
+        absolute = absolute && !d.x.empty() && std::all_of(d.x.begin(), d.x.end(), [](double v) { return v > 5000.0; });
+    if (fxtype == 2 || fxtype == 3 || absolute) {
         QString labels;
         for (const auto& kv : meta)
             if (kv.first.contains("laser", Qt::CaseInsensitive) || kv.second.contains("laser", Qt::CaseInsensitive))
                     labels += kv.first + '=' + kv.second + '\n';   // a laser key, or a comment naming the laser; the key says power or wavelength
-        const double laser = laserIn(labels);
+        double laser = laserIn(labels);
+        const bool fromFile = laser > 0;
+        if (!fromFile) laser = laserOption;
+        const QString what = absolute ? "absolute wavenumbers" : fxtype == 2 ? "wavelength in µm" : "wavelength in nm";
+        if (!(laser > 0))
+            throw LaserNeeded(QString("%1: the x axis is %2, not a Raman shift; the file does not give the laser wavelength to convert it")
+                                  .arg(baseName(path), what).toStdString());
         for (DataSpectrum& d : out) {
-            if (fxtype == 2) for (double& v : d.x) v *= 1000.0;
-            wavelengthToShift(d.x, d.meta, laser, baseName(path), fxtype == 2 ? "wavelength in µm" : "wavelength in nm");
+            if (absolute) {
+                for (double& v : d.x) v = 1e7 / laser - v;
+                setMetaIn(d.meta, "x_axis", QString("converted from %1, laser %2 nm").arg(what, QString::number(laser)));
+            } else {
+                if (fxtype == 2) for (double& v : d.x) v *= 1000.0;
+                wavelengthToShift(d.x, d.meta, laser, baseName(path), what);
+            }
+            setMetaIn(d.meta, "laser_nm", QString::number(laser));
         }
+        if (!fromFile)
+            out.front().note = QString("%1 converted to Raman shift with the laser wavelength given, %2 nm").arg(what, QString::number(laser));
     }
     // z values (time series): only when the file says they mean something
     const double fzinc = f32(312);
@@ -944,7 +1063,9 @@ QString DataSpectrum::metaValue(const QString& key, const QString& fallback) con
 void DataSpectrum::setMeta(const QString& key, const QString& value) { setMetaIn(meta, key, value); }
 
 // ----------------------------------------------------------------------------- reading
-std::vector<DataSpectrum> read(const QString& path) {
+std::vector<DataSpectrum> read(const QString& path) { return read(path, ReadOptions{}); }
+
+std::vector<DataSpectrum> read(const QString& path, const ReadOptions& options) {
     const QString base = QFileInfo(path).completeBaseName();
     const QByteArray raw = readAll(path);
     const QByteArray head = raw.left(4);
@@ -954,7 +1075,7 @@ std::vector<DataSpectrum> read(const QString& path) {
     if (path.toLower().endsWith(".spc") ||
         (head.size() > 1 && (uchar(head[1]) == 0x4B || uchar(head[1]) == 0x4C || uchar(head[1]) == 0x4D) &&
          raw.size() >= 256 && raw.left(256).contains('\0') && !looksUtf16(raw)))
-        return readSpc(path, base);
+        return readSpc(path, base, options.laserNm);
     const QString text = decodeText(raw);
     if (text.trimmed().startsWith("##")) {
         static const QRegularExpression blocks(R"(^##\s*BLOCKS\s*=)",

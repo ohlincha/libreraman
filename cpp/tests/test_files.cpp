@@ -298,6 +298,86 @@ private slots:
         QCOMPARE(r[0].signal, (Vec{301.5, 302.5}));
         QCOMPARE(r[0].metaValue("key44"), QString("44"));
     }
+
+    // Decisions of 2 January 2027 (points 44-50 of the check)
+    // 3+ columns: one spectrum per data column, named from its heading; SD-like columns left out with a note (old:
+    // the first data column only, no note)
+    void manyColumns() {
+        const auto three = fileio::read(put("three.csv", "Raman shift (cm-1),toluene,SD\n100,1,0.1\n200,2,0.2\n300,3,0.3\n"));
+        QCOMPARE(int(three.size()), 1);
+        QCOMPARE(three[0].name, QString("three"));
+        same(three[0], {100, 200, 300}, {1, 2, 3});
+        QVERIFY2(three[0].note.contains("SD"), qPrintable(three[0].note));
+        const auto five = fileio::read(put("five.csv", "shift;toluene;cyclohexane;std;polystyrene\n"
+                                                       "100;1,5;10;0,1;100\n200;2,5;;0,2;200\n300;3,5;30;0,3;300\n"));
+        QCOMPARE(int(five.size()), 3);
+        QCOMPARE(five[0].name, QString("toluene"));
+        QCOMPARE(five[1].name, QString("cyclohexane"));
+        QCOMPARE(five[2].name, QString("polystyrene"));
+        same(five[0], {100, 200, 300}, {1.5, 2.5, 3.5});
+        same(five[1], {100, 300}, {10, 30});                  // the empty cell is a missing point
+        same(five[2], {100, 200, 300}, {100, 200, 300});
+        QVERIFY2(five[0].note.contains("std"), qPrintable(five[0].note));
+        QVERIFY(five[1].note.isEmpty());
+        // no headings: the file name and the column number; "n" and "error" columns left out
+        const auto bare = fileio::read(put("bare.txt", "100 1 2\n200 3 4\n300 5 6\n"));
+        QCOMPARE(int(bare.size()), 2);
+        QCOMPARE(bare[0].name, QString("bare column 2"));
+        QCOMPARE(bare[1].name, QString("bare column 3"));
+        same(bare[1], {100, 200, 300}, {2, 4, 6});
+        const auto err = fileio::read(put("err.csv", "x,a,b,error,n\n100,1,2,0.1,3\n200,3,4,0.1,3\n"));
+        QCOMPARE(int(err.size()), 2);
+        QVERIFY(err[0].note.contains("error") && err[0].note.contains("\u201Cn\u201D"));
+        // two columns and a trailing separator: as before, one spectrum named after the file, no note
+        const auto two = fileio::read(put("two.csv", "100,1,\n200,2,\n300,3,\n"));
+        QCOMPARE(int(two.size()), 1);
+        QCOMPARE(two[0].name, QString("two"));
+        QVERIFY(two[0].note.isEmpty());
+    }
+
+    // SPC with absolute wavenumbers (fxtype 1, all x above 5000 cm-1): converted with the file's laser, else the
+    // option's, else LaserNeeded (old: read as Raman shift)
+    void spcAbsolute() {
+        const double laser = 532.0, v0 = 1e7 / laser;
+        const QString none = put("abs.spc", spc(1, "toluene", v0 - 300, v0 - 100, {1, 2, 3}));
+        try {
+            fileio::read(none);
+            QFAIL("not refused");
+        } catch (const fileio::LaserNeeded& e) {
+            QVERIFY(QString::fromUtf8(e.what()).contains("absolute wavenumbers"));
+        }
+        fileio::ReadOptions opt;
+        opt.laserNm = laser;
+        const auto given = fileio::read(none, opt);
+        same(given[0], {100, 200, 300}, {3, 2, 1}, 1e-6);
+        QVERIFY(given[0].note.contains("532"));
+        const auto inFile = fileio::read(put("abs_laser.spc", spc(1, "sample=toluene, laser=532 nm", v0 - 300, v0 - 100, {1, 2, 3})));
+        same(inFile[0], {100, 200, 300}, {3, 2, 1}, 1e-6);
+        QVERIFY(inFile[0].note.isEmpty());
+        // wavenumbers that are a Raman shift (below 5000) stay as they are
+        same(fileio::read(put("shift1.spc", spc(1, "toluene", 100, 300, {1, 2, 3})))[0], {100, 200, 300}, {1, 2, 3});
+        // the option also serves a nm file without a laser
+        same(fileio::read(put("nm_opt.spc", spc(3, "toluene", 1e7 / (v0 - 100), 1e7 / (v0 - 300), {1, 2})), opt)[0],
+             {100, 300}, {1, 2}, 1e-6);
+    }
+
+    // a recording's banner is a title and a time (old: key "Cora 5000 spectrum, 2026-11-20T18" = "21:07+01:00")
+    void bannerLine() {
+        const auto r = fileio::read(put("banner.csv", "# Cora 5000 spectrum, 2026-11-20T18:21:07+01:00\n# channel: 532 nm\n"
+                                                       "raman_shift_cm1,intensity,signal,background\n100.00,1.5,301.5,300\n"
+                                                       "200.00,2.5,302.5,300\n"));
+        QCOMPARE(r[0].metaValue("instrument"), QString("Cora 5000"));
+        QCOMPARE(r[0].metaValue("acquired"), QString("2026-11-20T18:21:07+01:00"));
+        QCOMPARE(r[0].metaValue("channel"), QString("532 nm"));
+        for (const auto& kv : r[0].meta) QVERIFY2(!kv.first.contains("spectrum,"), qPrintable(kv.first));
+        // our exported CSV's first line is still a key ("LibreRaman spectrum: name")
+        fileio::DataSpectrum s;
+        s.name = "toluene";
+        s.x = {100, 200};
+        s.y = {1, 2};
+        fileio::writeCsv(dir.filePath("own.csv"), s);
+        QCOMPARE(fileio::read(dir.filePath("own.csv"))[0].metaValue("LibreRaman spectrum"), QString("toluene"));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestFiles)

@@ -71,7 +71,7 @@ public:
     int addRecorded(const Spectrum& sp, const QString& name);
     // A spectrum read from a file (fileio::read): steps from its metadata; raw unless it lists steps.
     int addFromFile(const fileio::DataSpectrum& sp);
-    std::vector<int> openFile(const QString& path);       // reads (throws lr::Error) and adds every spectrum
+    std::vector<int> openFile(const QString& path, const fileio::ReadOptions& options = {});   // reads (throws lr::Error) and adds every spectrum
 
     int count() const { return int(m_items.size()); }
     const Item& at(int i) const { return m_items.at(std::size_t(i)); }
