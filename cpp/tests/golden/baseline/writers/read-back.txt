@@ -85,7 +85,8 @@ multi.spc: multi t=20s, 300 points, x 150..3250.62988, y[150] 3
   z = 20
   series_elapsed_s = 20
 measurement.csv: baseline, 300 points, x 150..3250.63, y[150] 1.5
-  Cora 5000 spectrum, 2026-12-09T12 = 00:00+01:00
+  instrument = Cora 5000
+  acquired = 2026-12-09T12:00:00+01:00
   channel = 532 nm
   exposure_s = 1.5
   averages = 3
