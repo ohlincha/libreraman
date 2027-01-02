@@ -260,6 +260,21 @@ private slots:
         QCOMPARE(r[0].user, QStringLiteral("Al\"ice"));
         QCOMPARE(r[1].log, QStringLiteral("b.jsonl"));
     }
+    void usageLogEndUnreadableKept() {   // review: an end time that can't be read keeps the file as it is
+        QTemporaryDir tmp;
+        QDir().mkpath(lr::usage::logsDir(tmp.path()));
+        QFile f(lr::usage::csvFile(tmp.path()));
+        const QByteArray b = "start,end,log\n2027-01-02 09:00,02/01/2027 10:00,a.jsonl\n";
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write(b);
+        f.close();
+        lr::UsageRow n;
+        n.start = n.end = QDateTime(QDate(2027, 1, 3), QTime(8, 0));
+        n.log = "n.jsonl";
+        QVERIFY(!lr::usage::upsert(tmp.path(), n));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QCOMPARE(f.readAll(), b);
+    }
 };
 
 QTEST_MAIN(TestUsers)
